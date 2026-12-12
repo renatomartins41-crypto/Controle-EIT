@@ -194,7 +194,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '9.2';
+const VERSAO_APP = '9.3';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -205,6 +205,23 @@ const compacto = s => norm(s).replace(/ /g, '');
 const casa = (texto, q) => { const t = norm(q); if (!t) return true; return norm(texto).includes(t) || compacto(texto).includes(compacto(q)); };
 const normTag = s => String(s ?? '').trim().toUpperCase().replace(/\s+/g, ' ');
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+/* Período do RDO: 'AAAA-MM-DD' (um dia) ou 'FIM|d1,d2,…' (vários dias) ou 'FIM|*' (geral até FIM) */
+const ehPer = p => String(p || '').length > 10;
+const fimP = p => String(p || '').slice(0, 10);
+const _perC = new Map();
+const diasP = p => { if (!ehPer(p)) return [p]; const l = p.slice(11); return l === '*' ? null : l.split(','); };
+const noDia = (d, p) => { if (!d) return false; if (!ehPer(p)) return d === p; if (p.slice(11) === '*') return d <= fimP(p); let S2 = _perC.get(p); if (!S2) { S2 = new Set(diasP(p)); _perC.set(p, S2); } return S2.has(d); };
+const nd = p => !ehPer(p) ? 'no dia' : 'no período';
+const dm = d => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+function rotP(p) {
+  if (!ehPer(p)) return brData(p);
+  const ds = diasP(p), f = fimP(p);
+  if (!ds) return `Geral até ${brData(f)}`;
+  const seq = ds.every((d, i) => !i || dataMenos(d, 1) === ds[i - 1]);
+  if (seq) return `${dm(ds[0])} a ${brData(ds[ds.length - 1])}`;
+  return ds.slice(0, -1).map(dm).join(', ') + ' e ' + brData(ds[ds.length - 1]);
+}
+const arqP = p => !ehPer(p) ? p : diasP(p) ? diasP(p)[0] + '_a_' + fimP(p) : 'geral_ate_' + fimP(p);
 const brData = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(s || ''); };
 const quando = ts => { if (!ts) return ''; const d = new Date(ts); return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
 const num = v => { const n = Number(String(v ?? '').trim().replace(',', '.')); return v === '' || v == null || !Number.isFinite(n) ? (v ?? '') : n; };
@@ -314,17 +331,17 @@ const pendentes = r => MODS[r.mod].etapas.filter(et => !feita(estado(et, r.et[et
 function stats(m, dia) {
   const M = MODS[m], rs = doMod(m);
   const et = M.etapas.map(e => { let ok = 0, na = 0, d = 0;
-    for (const r of rs) { const x = r.et[e.k], s = estado(e, x); if (s === 'ok') { ok++; if (dia && x.data === dia) d++; } if (s === 'na') na++; }
+    for (const r of rs) { const x = r.et[e.k], s = estado(e, x); if (s === 'ok') { ok++; if (dia && noDia(x.data, dia)) d++; } if (s === 'na') na++; }
     return { e, ok, na, d, aplic: rs.length - na }; });
   let conc = 0, concDia = 0;
   const movDia = [];
   for (const r of rs) {
     const st = status(r); if (st.k === 'ok') conc++;
     if (dia) {
-      const feitasDia = M.etapas.filter(e => estado(e, r.et[e.k]) === 'ok' && r.et[e.k].data === dia);
+      const feitasDia = M.etapas.filter(e => estado(e, r.et[e.k]) === 'ok' && noDia(r.et[e.k].data, dia));
       const md = m === 'infra' || m === 'equip' ? metrosItem(r, dia) : null;
       if (feitasDia.length || (md && (md.d || md.ud))) movDia.push({ r, ets: feitasDia, st, md });
-      if (st.k === 'ok') { const datas = M.etapas.map(e => r.et[e.k] && r.et[e.k].st === 'ok' ? r.et[e.k].data || '' : '').filter(Boolean).sort(); if (datas.length && datas[datas.length - 1] === dia) concDia++; }
+      if (st.k === 'ok') { const datas = M.etapas.map(e => r.et[e.k] && r.et[e.k].st === 'ok' ? r.et[e.k].data || '' : '').filter(Boolean).sort(); if (datas.length && noDia(datas[datas.length - 1], dia)) concDia++; }
     }
   }
   movDia.sort((a, b) => porTag(a.r, b.r));
@@ -337,13 +354,13 @@ const meds = r => Object.entries(r.et || {}).filter(([k, v]) => k.startsWith('m_
 const nn = v => { const x = num(v); return typeof x === 'number' ? x : 0; };
 /* Metros de um item: cabo = comprimento lançado (ou o da lista); trecho = soma das medições, ou o comprimento montado */
 function metrosItem(r, dia) {
-  if (r.mod === 'cabos') { const e = r.et.lanc; if (estado({}, e) !== 'ok') return { m: 0, d: 0 }; const m = nn(e.comp) || nn(r.ref.comp); return { m, d: dia && e.data === dia ? m : 0 }; }
+  if (r.mod === 'cabos') { const e = r.et.lanc; if (estado({}, e) !== 'ok') return { m: 0, d: 0 }; const m = nn(e.comp) || nn(r.ref.comp); return { m, d: dia && noDia(e.data, dia) ? m : 0 }; }
   if (r.mod === 'infra' || r.mod === 'equip') {
     const ms = meds(r);
-    if (ms.length) { let m = 0, d = 0, u = 0, ud = 0; for (const x of ms) { const q = nn(x.qtd); if (x.un === 'un') { u += q; if (x.data === dia) ud += q; } else { m += q; if (x.data === dia) d += q; } } return { m, d, u, ud }; }
+    if (ms.length) { let m = 0, d = 0, u = 0, ud = 0; for (const x of ms) { const q = nn(x.qtd); if (x.un === 'un') { u += q; if (noDia(x.data, dia)) ud += q; } else { m += q; if (noDia(x.data, dia)) d += q; } } return { m, d, u, ud }; }
     const e = r.et.mont; if (estado({}, e) !== 'ok') return { m: 0, d: 0, u: 0, ud: 0 };
-    if (r.mod === 'equip') { const u = nn(r.ref.qtd) || 1; return { m: 0, d: 0, u, ud: dia && e.data === dia ? u : 0 }; }
-    const m = nn(e.comp) || nn(r.ref.comp); return { m, d: dia && e.data === dia ? m : 0, u: 0, ud: 0 };
+    if (r.mod === 'equip') { const u = nn(r.ref.qtd) || 1; return { m: 0, d: 0, u, ud: dia && noDia(e.data, dia) ? u : 0 }; }
+    const m = nn(e.comp) || nn(r.ref.comp); return { m, d: dia && noDia(e.data, dia) ? m : 0, u: 0, ud: 0 };
   }
   return { m: 0, d: 0 };
 }
@@ -396,7 +413,7 @@ function situacao(m) {
 }
 /* Etapas concluídas por dia (pela data de execução), nos últimos n dias até "dia" */
 function serie(m, dia, n = 7) {
-  const M = MODS[m], cont = {}; for (let i = n - 1; i >= 0; i--) cont[dataMenos(dia, i)] = 0;
+  const M = MODS[m], cont = {}; for (let i = n - 1; i >= 0; i--) cont[dataMenos(fimP(dia), i)] = 0;
   if (m === 'infra') { for (const r of doMod(m)) { const ms = meds(r); if (ms.length) { for (const x of ms) if (x.un !== 'un' && x.data in cont) cont[x.data] += nn(x.qtd); } else { const e = r.et.mont; if (estado({}, e) === 'ok' && e.data in cont) cont[e.data] += nn(e.comp) || nn(r.ref.comp); } } return Object.entries(cont).map(([d, v]) => [d, Math.round(v * 10) / 10]); }
   for (const r of doMod(m)) for (const e of M.etapas) { const x = r.et[e.k]; if (estado(e, x) === 'ok' && x.data in cont) cont[x.data]++; }
   return Object.entries(cont);
@@ -416,7 +433,7 @@ function barras(st, m) {
 }
 function colunas7(m, dia) {
   const s = serie(m, dia), mx = Math.max(1, ...s.map(x => x[1]));
-  return `<div class="c7" role="img" aria-label="Etapas concluídas nos últimos 7 dias">${s.map(([d, v]) => `<div class="c7c${d === dia ? ' hj' : ''}"><b>${v || ''}</b><i style="height:${Math.max(v ? 6 : 2, v / mx * 100)}%;background:${d === dia ? COR.hoje : COR[m]}"></i><span>${esc(diaCurto(d).split(' ')[0])}</span></div>`).join('')}</div>`;
+  return `<div class="c7" role="img" aria-label="Etapas concluídas nos últimos 7 dias">${s.map(([d, v]) => `<div class="c7c${noDia(d, dia) ? ' hj' : ''}"><b>${v || ''}</b><i style="height:${Math.max(v ? 6 : 2, v / mx * 100)}%;background:${noDia(d, dia) ? COR.hoje : COR[m]}"></i><span>${esc(diaCurto(d).split(' ')[0])}</span></div>`).join('')}</div>`;
 }
 
 /* ================= RDO PARA E-MAIL =================
@@ -452,6 +469,7 @@ function lerLogo(file) {
   });
 }
 function emailRDO(dia) {
+  const ND = nd(dia), NDc = ND[0].toUpperCase() + ND.slice(1), DD = ehPer(dia) ? 'do período' : 'do dia';
   const F = 'font-family:Segoe UI,Arial,Helvetica,sans-serif;', P = `${F}font-size:13px;color:${COR.ink};`;
   const barra = (parts, h = 10) => `<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;background:#ecece8"><tr>${parts.filter(([w]) => w > 0).map(([w, c]) => `<td width="${w.toFixed(1)}%" style="height:${h}px;line-height:${h}px;font-size:1px;background:${c}">&nbsp;</td>`).join('')}${parts.reduce((s, [w]) => s + w, 0) < 99.5 ? `<td style="height:${h}px;line-height:${h}px;font-size:1px">&nbsp;</td>` : ''}</tr></table>`;
   const th = t => `<th style="${F}font-size:11px;color:${COR.mut};text-align:left;font-weight:600;padding:6px 8px;border-bottom:2px solid ${COR.ink}">${t}</th>`;
@@ -460,13 +478,13 @@ function emailRDO(dia) {
   const tdn = (t, x = '') => td(t, 'text-align:right;white-space:nowrap;' + x);
   const h2 = (t, cor) => `<h2 style="${F}font-size:17px;margin:26px 0 8px;color:${cor || COR.ink};border-left:5px solid ${cor || COR.ink};padding-left:8px">${t}</h2>`;
   let out = `<div style="${P}max-width:720px">
-  ${(() => { const L = logoRDO(), dt = esc(new Date(dia + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }));
+  ${(() => { const L = logoRDO(), dt = ehPer(dia) ? esc(rotP(dia)) : esc(new Date(dia + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }));
     return L ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-bottom:4px solid ${COR.ink}"><tr><td style="padding:8px 14px 10px 0;width:1%;white-space:nowrap"><img src="${L.src}" alt="Logo" width="${Math.round(L.w * 46 / L.h)}" height="46" style="display:block;height:46px;width:auto"></td><td style="padding:8px 0 10px"><span style="${F}font-size:18px;font-weight:700;color:${COR.ink}">RDO · Elétrica e Instrumentação · ${esc(OBRA)}</span><br><span style="${F}color:${COR.mut};font-size:13px">${dt}</span></td></tr></table>`
     : `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:${COR.ink}"><tr><td style="padding:14px 16px"><span style="${F}display:inline-block;background:#ffe600;color:${COR.ink};font-weight:700;font-size:13px;padding:2px 8px;border-radius:3px">E&amp;I</span>
   <span style="${F}color:#fff;font-size:18px;font-weight:700;padding-left:8px">RDO · Elétrica e Instrumentação · ${esc(OBRA)}</span><br><span style="${F}color:#cfcfc8;font-size:13px">${dt}</span></td></tr></table>`; })()}`;
   /* Resumo */
   const MS = modsAtivos(), larg = Math.floor(100 / MS.length) + '%';
-  const linhaM = (m, mt) => !mt ? '' : m === 'equip' ? `<b>${fm(mt.un)}</b> de ${fm(mt.prev)} un montadas (${fmt(pct(mt.un, mt.prev), 0)}%)${mt.unDia ? ` · <b>+${fm(mt.unDia)} un</b> no dia` : ''}` : m === 'cabos' ? `<b>${fm(mt.feito)}</b> de ${fm(mt.prev)} m lançados (${fmt(pct(mt.feito, mt.prev), 0)}%)${mt.dia ? ` · <b>+${fm(mt.dia)} m</b> no dia` : ''}` : `<b>${fm(mt.feito)} m</b> montados${mt.un ? ` · ${fm(mt.un)} un` : ''}${mt.prev ? ` de ${fm(mt.prev)} m previstos` : ''}${mt.dia || mt.unDia ? ` · <b>+${fm(mt.dia)} m${mt.unDia ? ` / +${fm(mt.unDia)} un` : ''}</b> no dia` : ''}`;
+  const linhaM = (m, mt) => !mt ? '' : m === 'equip' ? `<b>${fm(mt.un)}</b> de ${fm(mt.prev)} un montadas (${fmt(pct(mt.un, mt.prev), 0)}%)${mt.unDia ? ` · <b>+${fm(mt.unDia)} un</b> ${ND}` : ''}` : m === 'cabos' ? `<b>${fm(mt.feito)}</b> de ${fm(mt.prev)} m lançados (${fmt(pct(mt.feito, mt.prev), 0)}%)${mt.dia ? ` · <b>+${fm(mt.dia)} m</b> ${ND}` : ''}` : `<b>${fm(mt.feito)} m</b> montados${mt.un ? ` · ${fm(mt.un)} un` : ''}${mt.prev ? ` de ${fm(mt.prev)} m previstos` : ''}${mt.dia || mt.unDia ? ` · <b>+${fm(mt.dia)} m${mt.unDia ? ` / +${fm(mt.unDia)} un` : ''}</b> ${ND}` : ''}`;
   out += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:0 10px;margin-top:6px"><tr>`;
   MS.forEach((m, i) => { const s = stats(m, dia), sit = situacao(m), M = MODS[m], tot = s.total || 1;
     out += `${i ? '<td width="8">&nbsp;</td>' : ''}<td width="${larg}" style="vertical-align:top;border:1px solid ${COR.lin};border-top:4px solid ${COR[m]};padding:12px 14px">
@@ -476,14 +494,14 @@ function emailRDO(dia) {
     ${barra([[sit.ok / tot * 100, COR.ok], [sit.and / tot * 100, COR.and], [sit.fail / tot * 100, COR.fail]], 12)}
     <div style="${F}font-size:12px;margin-top:6px;line-height:1.6"><span style="color:${COR.ok}">■</span> ${sit.ok} concluídos &nbsp; <span style="color:${COR.and}">■</span> ${sit.and} em andamento &nbsp; <span style="color:#b5b5ae">■</span> ${sit.nini} não iniciados${sit.fail ? ` &nbsp; <span style="color:${COR.fail}">■</span>${sit.fail === 1 ? " 1 reprovado" : " " + sit.fail + " reprovados"}` : ''}</div>
     ${s.mt ? `<div style="${F}font-size:12px;margin-top:6px">${linhaM(m, s.mt)}</div>` : ''}
-    <div style="${F}font-size:13px;margin-top:8px;padding-top:8px;border-top:1px solid ${COR.lin}"><b>No dia:</b> ${s.etDia} etapa(s) em ${s.movDia.length} ${M.ums}${s.concDia ? ` · <b style="color:${COR.ok}">${s.concDia} concluído(s)</b>` : ''}</div></td>`; });
+    <div style="${F}font-size:13px;margin-top:8px;padding-top:8px;border-top:1px solid ${COR.lin}"><b>${NDc}:</b> ${s.etDia} etapa(s) em ${s.movDia.length} ${M.ums}${s.concDia ? ` · <b style="color:${COR.ok}">${s.concDia} concluído(s)</b>` : ''}</div></td>`; });
   out += `</tr></table>`;
   /* Programação × executado */
-  const LP = progDia(dia).filter(x => ehEI(x.r.ref.disc)), FA = foraAuto(dia, progDia(dia)), FM = foraManual(dia);
+  const LP = progP(dia).filter(x => ehEI(x.r.ref.disc)), FA = foraAutoP(dia), FM = foraManualP(dia);
   if (LP.length || FM.length) {
     const AP = aderencia(LP), corA = AP.pAtiv >= 80 ? COR_A.ok : AP.pAtiv >= 50 ? COR_A.parc : COR_A.nao;
     out += h2('Programação × executado (E&amp;I)');
-    if (LP.length) out += `<p style="${F}font-size:13px;margin:0 0 8px">Aderência do dia: <b style="color:${corA};font-size:16px">${Math.round(AP.pAtiv)}%</b> das atividades (${AP.ok} atendidas, ${AP.parc} parciais, ${AP.nao} não atendidas) · <b>${Math.round(AP.pQtd)}%</b> das quantidades programadas</p>
+    if (LP.length) out += `<p style="${F}font-size:13px;margin:0 0 8px">Aderência ${DD}: <b style="color:${corA};font-size:16px">${Math.round(AP.pAtiv)}%</b> das atividades (${AP.ok} atendidas, ${AP.parc} parciais, ${AP.nao} não atendidas) · <b>${Math.round(AP.pQtd)}%</b> das quantidades programadas</p>
     <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade programada')}${thn('Prog.')}${thn('Real')}${th('Un')}${th('Situação')}</tr>${LP.map(x => `<tr>${td(`${esc(x.r.ref.atividade)}<br><span style="font-size:11px;color:${COR.mut}">${esc([x.r.ref.pai, x.r.ref.disc].filter(Boolean).join(' · '))}</span>`)}${tdn(fm(x.prev))}${tdn(`<b>${fm(x.real)}</b>`)}${td(esc(x.r.ref.un))}${td(`<b style="color:${COR_A[x.st]}">${TXT_A[x.st]}</b>`, 'white-space:nowrap')}</tr>`).join('')}</table>`;
     if (FA.length || FM.length) out += `<p style="${F}font-size:13px;font-weight:700;margin:12px 0 4px">Executado fora da programação</p><table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${[...FA.map(x => [x.l, `${fm(x.q)} ${x.un}`, 'controles do app']), ...FM.map(r => [r.ref.atividade, r.ref.qtd ? `${fm(nn(r.ref.qtd))} ${r.ref.un || ''}` : '', r.ref.obs || ''])].map(l => `<tr>${td(esc(l[0]))}${tdn(esc(l[1]))}${td(esc(l[2]), `font-size:12px;color:${COR.mut}`)}</tr>`).join('')}</table>`;
   }
@@ -493,43 +511,43 @@ function emailRDO(dia) {
     out += h2(M.nome, COR[m]);
     if (s.mt) out += `<p style="${F}font-size:13px;margin:0 0 8px">${linhaM(m, s.mt)}</p>`;
     if (m === 'infra') {
-      const prod = []; for (const r of doMod('infra')) for (const x of meds(r)) if (x.data === dia) prod.push([r, x]);
-      if (prod.length) out += `<p style="${F}font-size:13px;font-weight:700;margin:6px 0 4px">Produção do dia</p><table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-bottom:10px"><tr>${th('Trecho')}${th('Tipo / dimensão / local')}${thn('Quantidade')}${th('Obs.')}</tr>${prod.map(([r, x]) => `<tr>${td(`<b>${esc(r.ref.tag)}</b>`, 'white-space:nowrap')}${td(esc(M.sub(r.ref)), `font-size:12px;color:${COR.mut}`)}${tdn(`${esc(fm(nn(x.qtd)))} ${esc(x.un || 'm')}`)}${td(esc(x.obs || ''))}</tr>`).join('')}</table>`;
+      const prod = []; for (const r of doMod('infra')) for (const x of meds(r)) if (noDia(x.data, dia)) prod.push([r, x]);
+      if (prod.length) out += `<p style="${F}font-size:13px;font-weight:700;margin:6px 0 4px">Produção ${DD}</p><table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-bottom:10px"><tr>${th('Trecho')}${th('Tipo / dimensão / local')}${thn('Quantidade')}${th('Obs.')}</tr>${prod.map(([r, x]) => `<tr>${td(`<b>${esc(r.ref.tag)}</b>`, 'white-space:nowrap')}${td(esc(M.sub(r.ref)), `font-size:12px;color:${COR.mut}`)}${tdn(`${esc(fm(nn(x.qtd)))} ${esc(x.un || 'm')}`)}${td(esc(x.obs || ''))}</tr>`).join('')}</table>`;
     }
-    out += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Etapa')}${thn('Dia')}${thn('Acum.')}${thn('Prev.')}${thn('%')}${th('Avanço <span style="font-weight:400">(■ no dia)</span>').replace('■', `<span style="color:#d4a800">■</span>`)}</tr>
+    out += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Etapa')}${thn(ehPer(dia) ? 'Período' : 'Dia')}${thn('Acum.')}${thn('Prev.')}${thn('%')}${th(`Avanço <span style="font-weight:400">(■ ${ND})</span>`).replace('■', `<span style="color:#d4a800">■</span>`)}</tr>
     ${s.et.map(x => `<tr>${td(esc(x.e.l), x.d ? 'font-weight:700' : '')}${tdn(x.d ? `<b>${x.d}</b>` : '–')}${tdn(x.ok)}${tdn(x.aplic)}${tdn(fmt(pct(x.ok, x.aplic), 0) + '%')}${td(barra([[pct(x.ok - x.d, x.aplic), COR[m]], [pct(x.d, x.aplic), COR.hoje]]), 'width:28%')}</tr>`).join('')}</table>`;
     if (s.movDia.length) {
       const lim = 40;
-      out += `<p style="${F}font-size:13px;font-weight:700;margin:14px 0 4px">Executado no dia · ${s.movDia.length} ${M.ums}</p>
-      <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('TAG')}${th(m === 'cabos' ? 'DE → PARA' : 'Descrição')}${th('Etapas no dia')}${th('Situação')}</tr>
+      out += `<p style="${F}font-size:13px;font-weight:700;margin:14px 0 4px">Executado ${ND} · ${s.movDia.length} ${M.ums}</p>
+      <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('TAG')}${th(m === 'cabos' ? 'DE → PARA' : 'Descrição')}${th(`Etapas ${ND}`)}${th('Situação')}</tr>
       ${s.movDia.slice(0, lim).map(v => `<tr>${td(`<b>${esc(v.r.ref.tag)}</b>`, 'white-space:nowrap')}${td(esc(m === 'cabos' ? `${v.r.ref.origem || '?'} → ${v.r.ref.destino || '?'}${v.r.ref.formacao ? ' · ' + v.r.ref.formacao : ''}` : m === 'infra' ? M.sub(v.r.ref) : (v.r.ref.tipo || '')), `font-size:12px;color:${COR.mut}`)}${td(esc(descMov(v)))}${td(v.st.k === 'ok' ? `<b style="color:${COR.ok}">Concluído</b>` : `${v.st.n}/${v.st.tot}`, 'white-space:nowrap')}</tr>`).join('')}</table>
       ${s.movDia.length > lim ? `<p style="${F}font-size:12px;color:${COR.mut}">… e mais ${s.movDia.length - lim} ${M.ums}.</p>` : ''}`;
-    } else out += `<p style="${F}font-size:13px;color:${COR.mut};margin:10px 0 0">Sem avanço registrado no dia.</p>`;
+    } else out += `<p style="${F}font-size:13px;color:${COR.mut};margin:10px 0 0">Sem avanço registrado ${ND}.</p>`;
   }
   /* Testes e calibrações */
   const TT = testes(dia);
   if (TT.some(t => t.tot)) {
     out += h2('Testes e calibrações');
-    out += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Teste')}${thn('Aprov.')}${thn('Em análise')}${thn('Reprov.')}${thn('A executar')}${thn('Hoje')}${th('Situação')}</tr>${TT.map(t => `<tr>${td(esc(t.l))}${tdn(`<span style="color:${COR_T.aprov}">${t.aprov}</span>`)}${tdn(`<span style="color:${COR_T.anal}">${t.anal}</span>`)}${tdn(`<b style="color:${COR_T.reprov}">${t.reprov || ''}</b>${t.reprov ? '' : '–'}`)}${tdn(t.pend)}${tdn(t.dia ? `<b>${t.dia}</b>` : '–')}${td(barra([[pct(t.aprov, t.tot), COR_T.aprov], [pct(t.anal, t.tot), COR_T.anal], [pct(t.reprov, t.tot), COR_T.reprov]]), 'width:26%')}</tr>`).join('')}</table>`;
+    out += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Teste')}${thn('Aprov.')}${thn('Em análise')}${thn('Reprov.')}${thn('A executar')}${thn(ehPer(dia) ? 'No período' : 'Hoje')}${th('Situação')}</tr>${TT.map(t => `<tr>${td(esc(t.l))}${tdn(`<span style="color:${COR_T.aprov}">${t.aprov}</span>`)}${tdn(`<span style="color:${COR_T.anal}">${t.anal}</span>`)}${tdn(`<b style="color:${COR_T.reprov}">${t.reprov || ''}</b>${t.reprov ? '' : '–'}`)}${tdn(t.pend)}${tdn(t.dia ? `<b>${t.dia}</b>` : '–')}${td(barra([[pct(t.aprov, t.tot), COR_T.aprov], [pct(t.anal, t.tot), COR_T.anal], [pct(t.reprov, t.tot), COR_T.reprov]]), 'width:26%')}</tr>`).join('')}</table>`;
   }
   /* Pendências */
   const RP = resumoP(dia);
   if (RP.ps.length) {
     out += h2('Pendências', COR.fail);
-    out += `<p style="${F}font-size:13px;margin:0 0 8px"><b style="color:${COR.fail}">${RP.ab.length} abertas</b> (${PEND.prior.map(p => `${RP.porP[p]} ${p.toLowerCase()}`).join(', ')}) · ${RP.co.length} concluídas · no dia: ${RP.novas} novas e ${RP.fechadas} concluídas${RP.atrasadas ? ` · <b style="color:${COR.fail}">${RP.atrasadas} com prazo vencido</b>` : ''}</p>`;
+    out += `<p style="${F}font-size:13px;margin:0 0 8px"><b style="color:${COR.fail}">${RP.ab.length} abertas</b> (${PEND.prior.map(p => `${RP.porP[p]} ${p.toLowerCase()}`).join(', ')}) · ${RP.co.length} concluídas · ${ND}: ${RP.novas} novas e ${RP.fechadas} concluídas${RP.atrasadas ? ` · <b style="color:${COR.fail}">${RP.atrasadas} com prazo vencido</b>` : ''}</p>`;
     const lim = 25, ordP = p => PEND.prior.indexOf(p || 'Média'), ab = [...RP.ab].sort((a, b) => ordP(a.ref.prioridade) - ordP(b.ref.prioridade) || (a.ref.abertura || '').localeCompare(b.ref.abertura || ''));
-    if (ab.length) out += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Prior.')}${th('Pendência')}${th('TAG')}${th('Resp.')}${thn('Dias')}</tr>${ab.slice(0, lim).map(r => `<tr>${td(`<b style="color:${COR_P[r.ref.prioridade || 'Média']}">${esc(r.ref.prioridade || 'Média')}</b>`, 'white-space:nowrap')}${td(esc(r.ref.titulo || ''))}${td(esc(r.ref.tag || ''), 'white-space:nowrap')}${td(esc(r.ref.responsavel || ''), `font-size:12px;color:${COR.mut}`)}${tdn(diasEntre(r.ref.abertura, dia))}</tr>`).join('')}</table>${ab.length > lim ? `<p style="${F}font-size:12px;color:${COR.mut}">… e mais ${ab.length - lim} pendências abertas.</p>` : ''}`;
+    if (ab.length) out += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Prior.')}${th('Pendência')}${th('TAG')}${th('Resp.')}${thn('Dias')}</tr>${ab.slice(0, lim).map(r => `<tr>${td(`<b style="color:${COR_P[r.ref.prioridade || 'Média']}">${esc(r.ref.prioridade || 'Média')}</b>`, 'white-space:nowrap')}${td(esc(r.ref.titulo || ''))}${td(esc(r.ref.tag || ''), 'white-space:nowrap')}${td(esc(r.ref.responsavel || ''), `font-size:12px;color:${COR.mut}`)}${tdn(diasEntre(r.ref.abertura, fimP(dia)))}</tr>`).join('')}</table>${ab.length > lim ? `<p style="${F}font-size:12px;color:${COR.mut}">… e mais ${ab.length - lim} pendências abertas.</p>` : ''}`;
   }
   /* Últimos 7 dias */
   out += h2('Ritmo dos últimos 7 dias · etapas concluídas por dia');
   const MR = MS.filter(m => m !== 'infra'), SR = MR.map(m => serie(m, dia)), mx = Math.max(1, ...SR[0].map((x, i) => SR.reduce((t, sr) => t + sr[i][1], 0)));
-  out += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${SR[0].map(([d], i) => `<tr>${td(esc(diaCurto(d)), `white-space:nowrap;width:90px;${d === dia ? 'font-weight:700' : ''}`)}${td(barra(MR.map((m, j) => [SR[j][i][1] / mx * 100, COR[m]]), 12))}${tdn(MR.map((m, j) => `<span style="color:${COR[m]}">${SR[j][i][1]}</span>`).join(' + '), 'width:90px')}</tr>`).join('')}</table>
+  out += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${SR[0].map(([d], i) => `<tr>${td(esc(diaCurto(d)), `white-space:nowrap;width:90px;${noDia(d, dia) ? 'font-weight:700' : ''}`)}${td(barra(MR.map((m, j) => [SR[j][i][1] / mx * 100, COR[m]]), 12))}${tdn(MR.map((m, j) => `<span style="color:${COR[m]}">${SR[j][i][1]}</span>`).join(' + '), 'width:90px')}</tr>`).join('')}</table>
   <p style="${F}font-size:12px;color:${COR.mut};margin:6px 0 0">${MR.map(m => `<span style="color:${COR[m]}">■</span> ${MODS[m].nome}`).join(' &nbsp; ')}</p>
   <p style="${F}font-size:11px;color:${COR.mut};margin:22px 0 0;border-top:1px solid ${COR.lin};padding-top:8px">Gerado pelo app Controle E&amp;I · ${esc(OBRA)} · ${esc(new Date().toLocaleString('pt-BR'))}${S.cfg.user ? ' · ' + esc(S.cfg.user) : ''}</p></div>`;
   return out;
 }
 const hojeDe = ts => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const assuntoRDO = dia => `RDO E&I - ${OBRA} - ${brData(dia)}`;
+const assuntoRDO = dia => `RDO E&I - ${OBRA} - ${rotP(dia)}`;
 async function copiarRico(html, txt, el) {
   try {
     if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) throw new Error('sem ClipboardItem');
@@ -556,7 +574,7 @@ function testes(dia) {
   return TESTES.map(t => { const et = MODS[t.m].etapas.find(e => e.k === t.k), o = { ...t, aprov: 0, reprov: 0, anal: 0, pend: 0, tot: 0, dia: 0 };
     for (const r of doMod(t.m)) { if (t.f && !t.f(r)) continue; const x = r.et[t.k], s = estado(et, x); if (s === 'na') continue; o.tot++;
       if (s === 'ok') o.aprov++; else if (s === 'fail') o.reprov++; else if (s === 'and') o.anal++; else o.pend++;
-      if (x && x.st === 'ok' && x.data === dia) o.dia++; }
+      if (x && x.st === 'ok' && noDia(x.data, dia)) o.dia++; }
     return o; }).filter(o => o.tot || !o.opc);
 }
 const COR_T = { aprov: '#1f7a3a', reprov: '#c0261b', anal: '#c98a00', pend: '#c9c9c3' };
@@ -1029,27 +1047,28 @@ const descMov = (v, longo) => [...v.ets.map(e => longo ? e.l : e.c), v.md && v.m
 const opcional = m => m === 'infra' || m === 'equip';
 const modsAtivos = () => Object.keys(MODS).filter(m => !opcional(m) || doMod(m).length);
 function textoRDO(dia) {
-  const L = [`RDO - Elétrica e Instrumentação - ${OBRA} - ${brData(dia)}`, ''];
-  const LP = progDia(dia).filter(x => ehEI(x.r.ref.disc)), FM = foraManual(dia), FA = foraAuto(dia, progDia(dia));
+  const ND = nd(dia), NDc = ND[0].toUpperCase() + ND.slice(1), DD = ehPer(dia) ? 'do período' : 'do dia';
+  const L = [`RDO - Elétrica e Instrumentação - ${OBRA} - ${rotP(dia)}`, ''];
+  const LP = progP(dia).filter(x => ehEI(x.r.ref.disc)), FM = foraManualP(dia), FA = foraAutoP(dia);
   if (LP.length || FM.length) { const AP = aderencia(LP); L.push('PROGRAMAÇÃO × EXECUTADO'); if (LP.length) { L.push(`Aderência: ${Math.round(AP.pAtiv)}% das atividades (${AP.ok} atendidas, ${AP.parc} parciais, ${AP.nao} não atendidas) · ${Math.round(AP.pQtd)}% das quantidades`); for (const x of LP) L.push(`- ${x.r.ref.atividade}: prog. ${fm(x.prev)} ${x.r.ref.un} · real ${fm(x.real)} ${x.r.ref.un} (${TXT_A[x.st]})`); }
     if (FA.length || FM.length) { L.push('Fora da programação:'); for (const x of FA) L.push(`- ${x.l}: ${fm(x.q)} ${x.un}`); for (const r of FM) L.push(`- ${r.ref.atividade}${r.ref.qtd ? ': ' + fm(nn(r.ref.qtd)) + ' ' + (r.ref.un || '') : ''}`); } L.push(''); }
   for (const m of modsAtivos()) {
     const s = stats(m, dia), M = MODS[m];
     L.push(M.nome.toUpperCase());
-    if (m === 'cabos') L.push(`Metros lançados: ${fm(s.mt.feito)} de ${fm(s.mt.prev)} m (${fmt(pct(s.mt.feito, s.mt.prev), 0)}%)${s.mt.dia ? ` · no dia: ${fm(s.mt.dia)} m` : ''}`);
-    if (m === 'equip') L.push(`Montado: ${fm(s.mt.un)} de ${fm(s.mt.prev)} un${s.mt.unDia ? ` · no dia: ${fm(s.mt.unDia)} un` : ''}`);
-    if (m === 'infra') { L.push(`Montado: ${fm(s.mt.feito)} m${s.mt.un ? ` e ${fm(s.mt.un)} un` : ''}${s.mt.dia || s.mt.unDia ? ` · no dia: ${fm(s.mt.dia)} m${s.mt.unDia ? ` e ${fm(s.mt.unDia)} un` : ''}` : ''}`);
-      for (const r of doMod('infra')) for (const x of meds(r)) if (x.data === dia) L.push(`- ${r.ref.tag} (${M.sub(r.ref)}): ${fm(nn(x.qtd))} ${x.un || 'm'}${x.obs ? ' - ' + x.obs : ''}`); }
+    if (m === 'cabos') L.push(`Metros lançados: ${fm(s.mt.feito)} de ${fm(s.mt.prev)} m (${fmt(pct(s.mt.feito, s.mt.prev), 0)}%)${s.mt.dia ? ` · ${ND}: ${fm(s.mt.dia)} m` : ''}`);
+    if (m === 'equip') L.push(`Montado: ${fm(s.mt.un)} de ${fm(s.mt.prev)} un${s.mt.unDia ? ` · ${ND}: ${fm(s.mt.unDia)} un` : ''}`);
+    if (m === 'infra') { L.push(`Montado: ${fm(s.mt.feito)} m${s.mt.un ? ` e ${fm(s.mt.un)} un` : ''}${s.mt.dia || s.mt.unDia ? ` · ${ND}: ${fm(s.mt.dia)} m${s.mt.unDia ? ` e ${fm(s.mt.unDia)} un` : ''}` : ''}`);
+      for (const r of doMod('infra')) for (const x of meds(r)) if (noDia(x.data, dia)) L.push(`- ${r.ref.tag} (${M.sub(r.ref)}): ${fm(nn(x.qtd))} ${x.un || 'm'}${x.obs ? ' - ' + x.obs : ''}`); }
     const ex = s.et.filter(x => x.d);
-    if (!ex.length) L.push('Executado no dia: sem avanço registrado.');
-    else { L.push('Executado no dia:'); for (const x of ex) L.push(`- ${x.e.l}: ${x.d} (${listaTags(s.movDia.filter(v => v.ets.includes(x.e)).map(v => v.r.ref.tag))})`); }
-    if (s.concDia) L.push(`${M.ums[0].toUpperCase() + M.ums.slice(1)} concluídos no dia: ${s.concDia}`);
+    if (!ex.length) L.push(`Executado ${ND}: sem avanço registrado.`);
+    else { L.push(`Executado ${ND}:`); for (const x of ex) L.push(`- ${x.e.l}: ${x.d} (${listaTags(s.movDia.filter(v => v.ets.includes(x.e)).map(v => v.r.ref.tag))})`); }
+    if (s.concDia) L.push(`${M.ums[0].toUpperCase() + M.ums.slice(1)} concluídos ${ND}: ${s.concDia}`);
     L.push(`Avanço geral: ${s.conc} de ${s.total} ${M.ums} concluídos (${fmt(pct(s.conc, s.total))}%) · ${s.pend} pendentes · avanço por etapas ${fmt(s.fis)}%`, '');
   }
   const TT = testes(dia).filter(t => t.tot);
-  if (TT.length) { L.push('TESTES E CALIBRAÇÕES'); for (const t of TT) L.push(`- ${t.l}: ${t.aprov} aprovados, ${t.anal} em análise, ${t.reprov} reprovados, ${t.pend} a executar${t.dia ? ` (${t.dia} no dia)` : ''}`); L.push(''); }
+  if (TT.length) { L.push('TESTES E CALIBRAÇÕES'); for (const t of TT) L.push(`- ${t.l}: ${t.aprov} aprovados, ${t.anal} em análise, ${t.reprov} reprovados, ${t.pend} a executar${t.dia ? ` (${t.dia} ${ND})` : ''}`); L.push(''); }
   const RP = resumoP(dia);
-  if (RP.ps.length) { L.push('PENDÊNCIAS'); L.push(`${RP.ab.length} abertas (${PEND.prior.map(p => `${RP.porP[p]} ${p.toLowerCase()}`).join(', ')}) · ${RP.co.length} concluídas · no dia: ${RP.novas} novas, ${RP.fechadas} concluídas`); for (const r of RP.ab.filter(r => r.ref.prioridade === 'Alta').slice(0, 15)) L.push(`- [Alta] ${r.ref.tag ? r.ref.tag + ': ' : ''}${r.ref.titulo}`); }
+  if (RP.ps.length) { L.push('PENDÊNCIAS'); L.push(`${RP.ab.length} abertas (${PEND.prior.map(p => `${RP.porP[p]} ${p.toLowerCase()}`).join(', ')}) · ${RP.co.length} concluídas · ${ND}: ${RP.novas} novas, ${RP.fechadas} concluídas`); for (const r of RP.ab.filter(r => r.ref.prioridade === 'Alta').slice(0, 15)) L.push(`- [Alta] ${r.ref.tag ? r.ref.tag + ': ' : ''}${r.ref.titulo}`); }
   return L.join('\n').trim();
 }
 function tabelaDia(s) {
@@ -1113,23 +1132,46 @@ async function gerarControle(m, share) {
   }
   await entregar(blob, nome, share);
 }
+function periodoRDO() {
+  const R = S.rdo || (S.rdo = { modo: 'dia', de: '', ate: '', dias: [] }), h = hoje();
+  if (R.modo === 'geral') return h + '|*';
+  if (R.modo === 'periodo') { let de = R.de || segunda(h), ate = R.ate || h; if (de > ate) [de, ate] = [ate, de]; const L = []; for (let d = de; d <= ate && L.length < 92; d = dataMenos(d, -1)) L.push(d); return L.length > 1 ? ate + '|' + L.join(',') : ate; }
+  if (R.modo === 'varios') { const L = [...new Set(R.dias)].sort(); return !L.length ? h : L.length === 1 ? L[0] : L[L.length - 1] + '|' + L.join(','); }
+  return S.dia || h;
+}
 function vRel() {
-  const dia = S.dia || hoje(); syncPendAuto();
-  V.innerHTML = `<div class="h"><div><h1>Relatório para o RDO</h1><p class="sub">Avanço do dia (pela data informada em cada etapa) e avanço geral acumulado</p></div>
-  <label class="fld" style="min-width:180px"><span>Dia do relatório</span><input type="date" id="rDia" value="${esc(dia)}"></label></div>
+  syncPendAuto();
+  const R = S.rdo || (S.rdo = { modo: 'dia', de: '', ate: '', dias: [] }), dia = periodoRDO(), h = hoje();
+  const cont = {}; for (const m of Object.keys(MODS)) for (const r of doMod(m)) for (const x of Object.values(r.et || {})) if (x && x.data && (x.st === 'ok' || x.st === 'med')) cont[x.data] = (cont[x.data] || 0) + 1;
+  const ult = []; for (let i = 0; i < 14; i++) ult.push(dataMenos(h, i));
+  const sel = new Set(R.dias);
+  V.innerHTML = `<div class="h"><div><h1>Relatório para o RDO</h1><p class="sub">Avanço ${nd(dia)} (pela data informada em cada etapa) e avanço geral acumulado</p></div></div>
+  <section class="card" style="margin-bottom:16px"><div class="seg" role="group" aria-label="Período do relatório" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr))">${[['dia', 'Dia'], ['varios', 'Vários dias'], ['periodo', 'Período'], ['geral', 'Geral']].map(([v, l]) => `<button type="button" data-rm="${v}" aria-pressed="${R.modo === v}" style="padding:8px 2px;font-size:14px;line-height:1.15">${l}</button>`).join('')}</div>
+   <div style="margin-top:10px">${R.modo === 'dia' ? `<label class="fld" style="max-width:220px;margin:0"><span>Dia do relatório</span><input type="date" id="rDia" value="${esc(S.dia || h)}"></label>`
+    : R.modo === 'periodo' ? `<div class="row"><label class="fld" style="margin:0"><span>De</span><input type="date" id="rDe" value="${esc(R.de || segunda(h))}"></label><label class="fld" style="margin:0"><span>Até</span><input type="date" id="rAte" value="${esc(R.ate || h)}"></label></div>`
+    : R.modo === 'varios' ? `<p class="note" style="margin:0 0 6px">Toque nos dias que entram no relatório (o número é a quantidade de lançamentos do dia).</p><div class="chips" style="justify-content:flex-start">${ult.map(d => `<button type="button" class="chip" data-rd="${d}" aria-pressed="${sel.has(d)}" style="min-height:40px;font:inherit;font-size:14px;padding:6px 10px;cursor:pointer;${sel.has(d) ? 'background:#ffe600;color:#141414;border-color:#141414;font-weight:700' : 'background:none'}">${esc(diaCurto(d))}${cont[d] ? ` · ${cont[d]}` : ''}</button>`).join('')}</div>
+      <div class="row" style="margin-top:8px"><label class="fld" style="margin:0"><span>Outro dia</span><input type="date" id="rMais"></label><button class="btn sm" type="button" id="rLimpa">Limpar seleção</button></div>`
+    : `<p class="note" style="margin:0">Tudo o que foi executado desde o início até hoje, com o avanço acumulado.</p>`}</div>
+   <p style="margin:10px 0 0"><b>Relatório:</b> ${esc(rotP(dia))}</p></section>
   <section class="card"><h2 style="font-size:21px">E-mail para o gestor</h2><p class="sub">Toque em <b>Copiar para e-mail</b> e cole no corpo do e-mail: tabelas, cores e barras vão junto.</p>
    <div class="assunto"><span class="note">Assunto</span><b id="rAss">${esc(assuntoRDO(dia))}</b><button class="btn sm" type="button" id="rAssC">Copiar</button></div>
    <div class="row" style="margin-top:12px"><button class="btn pri" type="button" id="rMail">Copiar para e-mail</button><button class="btn" type="button" id="rTxt">Copiar texto simples</button></div>
    <div class="mailprev scroll" id="emailPrev">${emailRDO(dia)}</div></section>
-  <section class="card" style="margin-top:16px"><h2 style="font-size:21px">Arquivos</h2><p class="sub">PDF do dia e Excel com resumo, avanço do dia e o detalhe de cada item.</p>
+  <section class="card" style="margin-top:16px"><h2 style="font-size:21px">Arquivos</h2><p class="sub">PDF e Excel com resumo, avanço ${esc(nd(dia))} e o detalhe de cada item.</p>
    <div class="row" style="margin-top:12px"><button class="btn pri" type="button" data-g="pdf" data-s="1">Compartilhar PDF</button><button class="btn" type="button" data-g="pdf">Baixar PDF</button><button class="btn" type="button" data-g="xlsx" data-s="1">Excel</button></div>
    <label class="chk"><input type="checkbox" id="rPend"> Incluir no PDF a lista de pendências por TAG</label></section>
   <section class="card" style="margin-top:16px"><h2 style="font-size:21px">Planilhas de controle no formato da obra</h2><p class="sub">OK / N/A / Aprovado por etapa, status e observações, com uma aba das datas de execução.</p>
    <div class="row" style="margin-top:12px"><button class="btn pri" type="button" data-c="cabos" data-s="1">Controle de cabos</button><button class="btn" type="button" data-c="cabos">Baixar</button><button class="btn pri" type="button" data-c="instr" data-s="1">Controle de instrumentos</button><button class="btn" type="button" data-c="instr">Baixar</button><button class="btn pri" type="button" data-c="infra" data-s="1">Controle de infraestrutura</button><button class="btn" type="button" data-c="infra">Baixar</button></div></section>
-  ${Object.keys(MODS).map(m => { const s = stats(m, dia), M = MODS[m]; return s.movDia.length ? `<details class="card" style="margin-top:16px"><summary style="font-weight:700;cursor:pointer;min-height:32px">${M.nome}: ${s.movDia.length} ${M.ums} com avanço no dia (abrir itens)</summary><div class="list" style="margin-top:8px">${s.movDia.map(v => `<button class="it" type="button" data-open="${esc(v.r.id)}"><span><span class="tag">${esc(v.r.ref.tag)}</span><span class="d">${esc(descMov(v))}</span></span><span class="chip ${v.st.k === 'ok' ? 'ok' : 'and'}">${v.st.k === 'ok' ? 'Concluído' : v.st.n + '/' + v.st.tot}</span></button>`).join('')}</div></details>` : ''; }).join('')}
+  ${Object.keys(MODS).map(m => { const s = stats(m, dia), M = MODS[m]; return s.movDia.length ? `<details class="card" style="margin-top:16px"><summary style="font-weight:700;cursor:pointer;min-height:32px">${M.nome}: ${s.movDia.length} ${M.ums} com avanço ${nd(dia)} (abrir itens)</summary><div class="list" style="margin-top:8px">${s.movDia.map(v => `<button class="it" type="button" data-open="${esc(v.r.id)}"><span><span class="tag">${esc(v.r.ref.tag)}</span><span class="d">${esc(descMov(v))}</span></span><span class="chip ${v.st.k === 'ok' ? 'ok' : 'and'}">${v.st.k === 'ok' ? 'Concluído' : v.st.n + '/' + v.st.tot}</span></button>`).join('')}</div></details>` : ''; }).join('')}
   <details class="card" style="margin-top:16px"><summary style="font-weight:700;cursor:pointer">Texto simples (WhatsApp)</summary><pre class="rdo" id="rdoTxt">${esc(textoRDO(dia))}</pre></details>`;
   { const box = $('#emailPrev'), inner = box.firstElementChild, ajusta = () => { const w = box.clientWidth - 24; inner.style.zoom = w < 720 ? (w / 720).toFixed(3) : ''; }; ajusta(); const ro = new ResizeObserver(ajusta); ro.observe(box); }
-  $('#rDia').onchange = e => { S.dia = e.target.value || hoje(); vRel(); };
+  if ($('#rDia')) $('#rDia').onchange = e => { S.dia = e.target.value || hoje(); vRel(); };
+  for (const b of V.querySelectorAll('[data-rm]')) b.onclick = () => { R.modo = b.dataset.rm; if (R.modo === 'varios' && !R.dias.length) R.dias = [S.dia || h]; vRel(); };
+  for (const b of V.querySelectorAll('[data-rd]')) b.onclick = () => { const d = b.dataset.rd; R.dias = R.dias.includes(d) ? R.dias.filter(x => x !== d) : [...R.dias, d]; vRel(); };
+  if ($('#rMais')) $('#rMais').onchange = e => { const d = e.target.value; if (d && !R.dias.includes(d)) R.dias = [...R.dias, d]; vRel(); };
+  if ($('#rLimpa')) $('#rLimpa').onclick = () => { R.dias = []; vRel(); };
+  if ($('#rDe')) $('#rDe').onchange = e => { R.de = e.target.value; vRel(); };
+  if ($('#rAte')) $('#rAte').onchange = e => { R.ate = e.target.value; vRel(); };
   $('#rMail').onclick = async () => { const ok = await copiarRico(emailRDO(dia), textoRDO(dia), $('#emailPrev')); toast(ok ? 'Copiado — cole no corpo do e-mail' : 'Selecionei o relatório: toque em Copiar no menu do aparelho', 4000); };
   $('#rAssC').onclick = async () => { try { await navigator.clipboard.writeText(assuntoRDO(dia)); toast('Assunto copiado'); } catch (e) { toast('Não foi possível copiar'); } };
   $('#rTxt').onclick = async () => { const t = textoRDO(dia); try { await navigator.clipboard.writeText(t); toast('Texto copiado'); } catch (e) { const d = $('#rdoTxt').closest('details'); d.open = true; const sel = getSelection(), rg = document.createRange(); rg.selectNodeContents($('#rdoTxt')); sel.removeAllRanges(); sel.addRange(rg); toast('Texto selecionado — use Copiar do aparelho'); } };
@@ -1145,17 +1187,18 @@ function linhasDetalhe(m) {
   return [head, ...rows];
 }
 async function gerarXlsx(dia, share) {
+  const ND = nd(dia), NDc = ND[0].toUpperCase() + ND.slice(1), DD = ehPer(dia) ? 'do período' : 'do dia';
   await load('xlsx');
-  const wb = XLSX.utils.book_new(), res = [[`Relatório diário E&I - ${OBRA} - ${brData(dia)}`], [`Gerado em ${new Date().toLocaleString('pt-BR')} por ${S.cfg.user || '—'}`], []];
-  for (const m of modsAtivos()) { const s = stats(m, dia); res.push([MODS[m].nome], ...(s.mt ? [m === 'equip' ? ['Unidades montadas', s.mt.unDia, s.mt.un, s.mt.prev || '', s.mt.prev ? s.mt.un / s.mt.prev : ''] : [m === 'cabos' ? 'Metros lançados' : 'Metros montados', s.mt.dia, s.mt.feito, s.mt.prev || '', s.mt.prev ? s.mt.feito / s.mt.prev : '']] : []), ['Etapa', 'No dia', 'Acumulado', 'Previsto', '% concluído']); for (const x of s.et) res.push([x.e.l, x.d, x.ok, x.aplic, x.aplic ? x.ok / x.aplic : 0]); res.push(['Itens concluídos', s.concDia, s.conc, s.total, s.total ? s.conc / s.total : 0], []); }
+  const wb = XLSX.utils.book_new(), res = [[`Relatório diário E&I - ${OBRA} - ${rotP(dia)}`], [`Gerado em ${new Date().toLocaleString('pt-BR')} por ${S.cfg.user || '—'}`], []];
+  for (const m of modsAtivos()) { const s = stats(m, dia); res.push([MODS[m].nome], ...(s.mt ? [m === 'equip' ? ['Unidades montadas', s.mt.unDia, s.mt.un, s.mt.prev || '', s.mt.prev ? s.mt.un / s.mt.prev : ''] : [m === 'cabos' ? 'Metros lançados' : 'Metros montados', s.mt.dia, s.mt.feito, s.mt.prev || '', s.mt.prev ? s.mt.feito / s.mt.prev : '']] : []), ['Etapa', `${NDc}`, 'Acumulado', 'Previsto', '% concluído']); for (const x of s.et) res.push([x.e.l, x.d, x.ok, x.aplic, x.aplic ? x.ok / x.aplic : 0]); res.push(['Itens concluídos', s.concDia, s.conc, s.total, s.total ? s.conc / s.total : 0], []); }
   const ws = XLSX.utils.aoa_to_sheet(res); ws['!cols'] = [{ wch: 40 }, { wch: 9 }, { wch: 11 }, { wch: 10 }, { wch: 12 }];
   for (const k of Object.keys(ws)) if (/^E\d+$/.test(k) && typeof ws[k].v === 'number') ws[k].z = '0.0%';
-  XLSX.utils.book_append_sheet(wb, ws, 'Resumo do dia');
-  const mov = [['Atividade', 'TAG', 'Descrição', 'Etapas executadas no dia', 'Situação do item']];
+  XLSX.utils.book_append_sheet(wb, ws, `Resumo ${DD}`);
+  const mov = [['Atividade', 'TAG', 'Descrição', `Etapas executadas ${ND}`, 'Situação do item']];
   for (const m of Object.keys(MODS)) for (const v of stats(m, dia).movDia) mov.push([MODS[m].curto, v.r.ref.tag, MODS[m].sub(v.r.ref), descMov(v, 1), v.st.k === 'ok' ? 'Concluído' : `Pendente (${v.st.n}/${v.st.tot})`]);
-  const wm = XLSX.utils.aoa_to_sheet(mov); wm['!cols'] = [{ wch: 13 }, { wch: 18 }, { wch: 30 }, { wch: 60 }, { wch: 18 }]; XLSX.utils.book_append_sheet(wb, wm, 'Avanço do dia');
+  const wm = XLSX.utils.aoa_to_sheet(mov); wm['!cols'] = [{ wch: 13 }, { wch: 18 }, { wch: 30 }, { wch: 60 }, { wch: 18 }]; XLSX.utils.book_append_sheet(wb, wm, `Avanço ${DD}`);
   for (const m of modsAtivos()) { const a = linhasDetalhe(m), s = XLSX.utils.aoa_to_sheet(a); s['!cols'] = a[0].map(h => ({ wch: Math.min(26, Math.max(10, h.length)) })); s['!autofilter'] = { ref: s['!ref'] }; XLSX.utils.book_append_sheet(wb, s, MODS[m].curto); }
-  await entregar(blobXlsx(wb), `RDO_EI_${OBRA.replace(/\s+/g, '')}_${dia}.xlsx`, share);
+  await entregar(blobXlsx(wb), `RDO_EI_${OBRA.replace(/\s+/g, '')}_${arqP(dia)}.xlsx`, share);
 }
 const pdfTxt = v => String(v ?? '').replace(/→/g, '->').replace(/[–—]/g, '-').replace(/[^\x00-\xFF]/g, '');
 const T = a => a.map(l => l.map(pdfTxt));
@@ -1173,20 +1216,21 @@ function cabecalho(doc, titulo) {
 }
 function titulo(doc, t, y) { doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(pdfTxt(t), 12, y); doc.setFont('helvetica', 'normal'); }
 async function gerarPdf(dia, comPend, share) {
+  const ND = nd(dia), NDc = ND[0].toUpperCase() + ND.slice(1), DD = ehPer(dia) ? 'do período' : 'do dia';
   await load('jspdf'); await load('autotable');
-  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), cab = `Relatório diário E&I - ${brData(dia)}`;
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), cab = `Relatório diário E&I - ${rotP(dia)}`;
   cabecalho(doc, cab); let y = 28;
   for (const m of modsAtivos()) {
     const s = stats(m, dia), M = MODS[m];
     if (y > 230) { doc.addPage(); cabecalho(doc, cab); y = 28; }
-    titulo(doc, `${M.nome} - ${s.conc} de ${s.total} concluídos (${fmt(pct(s.conc, s.total))}%) · ${s.pend} pendentes${s.mt ? (m === 'equip' ? ` · ${fm(s.mt.un)} de ${fm(s.mt.prev)} un` : ` · ${fm(s.mt.feito)} m${m === 'cabos' ? ` de ${fm(s.mt.prev)} m` : ''}${s.mt.dia ? ` (+${fm(s.mt.dia)} m no dia)` : ''}`) : ''}`, y);
-    doc.autoTable({ ...AT, startY: y + 3, head: T([['Etapa', 'No dia', 'Acumulado', 'Previsto', '% concluído']]), body: T([...s.et.map(x => [x.e.l, x.d || '', x.ok, x.aplic, fmt(pct(x.ok, x.aplic)) + '%']), ['Itens concluídos', s.concDia || '', s.conc, s.total, fmt(pct(s.conc, s.total)) + '%']]), columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } }, didParseCell: d => { if (d.section === 'body' && d.row.index === s.et.length) d.cell.styles.fontStyle = 'bold'; } });
+    titulo(doc, `${M.nome} - ${s.conc} de ${s.total} concluídos (${fmt(pct(s.conc, s.total))}%) · ${s.pend} pendentes${s.mt ? (m === 'equip' ? ` · ${fm(s.mt.un)} de ${fm(s.mt.prev)} un` : ` · ${fm(s.mt.feito)} m${m === 'cabos' ? ` de ${fm(s.mt.prev)} m` : ''}${s.mt.dia ? ` (+${fm(s.mt.dia)} m ${ND})` : ''}`) : ''}`, y);
+    doc.autoTable({ ...AT, startY: y + 3, head: T([['Etapa', `${NDc}`, 'Acumulado', 'Previsto', '% concluído']]), body: T([...s.et.map(x => [x.e.l, x.d || '', x.ok, x.aplic, fmt(pct(x.ok, x.aplic)) + '%']), ['Itens concluídos', s.concDia || '', s.conc, s.total, fmt(pct(s.conc, s.total)) + '%']]), columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } }, didParseCell: d => { if (d.section === 'body' && d.row.index === s.et.length) d.cell.styles.fontStyle = 'bold'; } });
     y = doc.lastAutoTable.finalY + 5;
     if (s.movDia.length) {
-      doc.setFontSize(9); doc.text(pdfTxt(`Executado no dia (${s.movDia.length} ${M.ums}):`), 12, y);
-      doc.autoTable({ ...AT, startY: y + 2, head: T([['TAG', m === 'cabos' ? 'DE -> PARA' : 'Descrição', 'Etapas executadas no dia', 'Situação']]), body: T(s.movDia.map(v => [v.r.ref.tag, M.sub(v.r.ref), descMov(v), v.st.k === 'ok' ? 'Concluído' : `${v.st.n}/${v.st.tot}`])) });
+      doc.setFontSize(9); doc.text(pdfTxt(`Executado ${ND} (${s.movDia.length} ${M.ums}):`), 12, y);
+      doc.autoTable({ ...AT, startY: y + 2, head: T([['TAG', m === 'cabos' ? 'DE -> PARA' : 'Descrição', `Etapas executadas ${ND}`, 'Situação']]), body: T(s.movDia.map(v => [v.r.ref.tag, M.sub(v.r.ref), descMov(v), v.st.k === 'ok' ? 'Concluído' : `${v.st.n}/${v.st.tot}`])) });
       y = doc.lastAutoTable.finalY + 10;
-    } else { doc.setFontSize(9); doc.text('Sem avanço registrado no dia.', 12, y); y += 10; }
+    } else { doc.setFontSize(9); doc.text(`Sem avanço registrado ${ND}.`, 12, y); y += 10; }
   }
   if (comPend) for (const m of modsAtivos()) {
     const M = MODS[m], rs = doMod(m).filter(r => status(r).k !== 'ok').sort(porTag); if (!rs.length) continue;
@@ -1195,7 +1239,7 @@ async function gerarPdf(dia, comPend, share) {
   }
   const n = doc.getNumberOfPages(), w = doc.internal.pageSize.getWidth(), h = doc.internal.pageSize.getHeight();
   for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(110); doc.text(`Página ${i} de ${n}`, w - 12, h - 6, { align: 'right' }); }
-  await entregar(doc.output('blob'), `RDO_EI_${OBRA.replace(/\s+/g, '')}_${dia}.pdf`, share);
+  await entregar(doc.output('blob'), `RDO_EI_${OBRA.replace(/\s+/g, '')}_${arqP(dia)}.pdf`, share);
 }
 
 /* ================= PENDÊNCIAS =================
@@ -1239,8 +1283,8 @@ function resumoP(dia) {
   const ps = pends(), ab = ps.filter(r => r.ref.status !== 'Concluída'), co = ps.filter(r => r.ref.status === 'Concluída');
   const porP = Object.fromEntries(PEND.prior.map(p => [p, ab.filter(r => (r.ref.prioridade || 'Média') === p).length]));
   const cat = {}; for (const r of ab) cat[r.ref.categoria || 'Outros'] = (cat[r.ref.categoria || 'Outros'] || 0) + 1;
-  const idade = { '0–7 dias': 0, '8–30 dias': 0, 'mais de 30 dias': 0 }; for (const r of ab) { const x = diasEntre(r.ref.abertura, dia); idade[x <= 7 ? '0–7 dias' : x <= 30 ? '8–30 dias' : 'mais de 30 dias']++; }
-  return { ps, ab, co, porP, cat, idade, novas: ps.filter(r => r.ref.abertura === dia).length, fechadas: co.filter(r => r.ref.conclusao === dia).length, atrasadas: ab.filter(r => r.ref.prazo && r.ref.prazo < dia).length };
+  const idade = { '0–7 dias': 0, '8–30 dias': 0, 'mais de 30 dias': 0 }; for (const r of ab) { const x = diasEntre(r.ref.abertura, fimP(dia)); idade[x <= 7 ? '0–7 dias' : x <= 30 ? '8–30 dias' : 'mais de 30 dias']++; }
+  return { ps, ab, co, porP, cat, idade, novas: ps.filter(r => noDia(r.ref.abertura, dia)).length, fechadas: co.filter(r => noDia(r.ref.conclusao, dia)).length, atrasadas: ab.filter(r => r.ref.prazo && r.ref.prazo < fimP(dia)).length };
 }
 function resumoPend() {
   const R = resumoP(hoje()); if (!R.ps.length) return '';
@@ -1475,6 +1519,25 @@ function foraAuto(d, lista) {
   for (const m of Object.keys(MODS)) for (const e of MODS[m].etapas) add(['etapa', m, e.k], `${MODS[m].curto}: ${e.l}`, realAuto(`etapa:${m}:${e.k}`, d), MODS[m].ums);
   return out;
 }
+function progP(p) {
+  if (!ehPer(p)) return progDia(p);
+  const ds = diasP(p) || [...new Set(ativs().flatMap(r => Object.keys(r.ref.prev || {})))].filter(d => d <= fimP(p)).sort();
+  const A = new Map();
+  for (const d of ds) for (const x of progDia(d)) { const o = A.get(x.r.id) || { r: x.r, prev: 0, real: 0, src: x.src }; o.prev += x.prev; o.real += x.real; A.set(x.r.id, o); }
+  return [...A.values()].map(o => ({ ...o, st: o.real >= o.prev - 1e-9 ? 'ok' : o.real > 0 ? 'parc' : 'nao' }));
+}
+function diasComAvanco(ate) {
+  const D = new Set();
+  for (const m of Object.keys(MODS)) for (const r of doMod(m)) for (const x of Object.values(r.et || {})) if (x && x.data && (x.st === 'ok' || x.st === 'med') && x.data <= ate) D.add(x.data);
+  return [...D].sort();
+}
+function foraAutoP(p) {
+  if (!ehPer(p)) return foraAuto(p, progDia(p));
+  const A = new Map();
+  for (const d of diasP(p) || diasComAvanco(fimP(p))) for (const x of foraAuto(d, progDia(d))) { const o = A.get(x.l) || { ...x, q: 0 }; o.q = Math.round((o.q + x.q) * 10) / 10; A.set(x.l, o); }
+  return [...A.values()];
+}
+const foraManualP = p => doMod('prog').filter(r => r.ref.tipo === 'fora' && noDia(r.ref.data, p));
 const foraManual = d => doMod('prog').filter(r => r.ref.tipo === 'fora' && r.ref.data === d);
 const semanas = () => [...new Set(doMod('prog').filter(r => r.ref.tipo === 'semana').map(r => r.ref.seg))].sort().reverse();
 const diasDaSemana = seg => [...new Set(doMod('prog').filter(r => r.ref.tipo === 'semana' && r.ref.seg === seg).flatMap(r => r.ref.dias || []))].sort();
