@@ -1,0 +1,2013 @@
+'use strict';
+{
+/* ================= CONFIGURAÇÃO DAS ATIVIDADES =================
+   "ref"    = dados de cadastro (vêm da lista de cabos / lista de instrumentos). sin = nomes de coluna aceitos na importação.
+   "etapas" = checklist de campo. Cada etapa tem: Feito / Pendente / N/A, data, observação e, se precisar, campos extras (x).
+   teste: 1 → a etapa só conta como concluída com Resultado = Aprovado.
+   Para mudar etapas ou campos, edite estas listas e aumente VERSAO no sw.js. */
+const RES = { k: 'res', l: 'Resultado', t: 'sel', o: ['Aprovado', 'Reprovado'] };
+const NA = v => /^(n\s*\/?\s*a|-+|na)$/i.test(String(v ?? '').trim());
+const TIPOS_EQ = ['Transformador', 'Placas fotovoltaicas', 'Poste de iluminação', 'Poste da concessionária', 'Medidor de energia', 'Poste de SPDA', 'Malha de aterramento', 'Hastes de aterramento', 'Caixa / poço de inspeção', 'Biruta', 'Compressor', 'Painel / eletrocentro', 'Outro'];
+const MODS = {
+  cabos: {
+    nome: 'Lançamento de cabos', curto: 'Cabos', um: 'cabo', ums: 'cabos',
+    titulo: 'CONTROLE DE LANÇAMENTO DE CABOS',
+    filtro: { k: 'disc', l: 'Todas disciplinas', o: ['Elétrica', 'Instrumentação', 'Automação', 'Fibra óptica'] },
+    /* Um mesmo circuito pode ter vários cabos (trechos para PARA diferentes, ou um cabo por cor).
+       Por isso o cabo é identificado por TAG + PARA + formação. */
+    chave: r => [r.tag, r.destino, r.formacao].map(normTag).join('|'),
+    sub: r => `${r.origem || '?'} → ${r.destino || '?'}${r.formacao ? ' · ' + r.formacao : ''}`,
+    sub2: r => [r.disc, r.classe ? 'classe ' + r.classe : '', r.comp ? r.comp + ' m' : '', r.rota].filter(Boolean).join(' · '),
+    ref: [
+      { k: 'tag', l: 'TAG do circuito', sin: ['circuito', 'tag do circuito', 'tag', 'cabo', 'n cabo', 'numero do cabo', 'cable tag'] },
+      { k: 'disc', l: 'Disciplina', o: ['Elétrica', 'Instrumentação', 'Automação', 'Fibra óptica'], sin: ['disciplina', 'discipline'] },
+      { k: 'formacao', l: 'Formação', sin: ['formacao do cabo', 'formacao', 'tipo de cabo', 'especificacao'] },
+      { k: 'classe', l: 'Classe de isolação', sin: ['classe de isolacao do cabo', 'classe de isolacao', 'classe'] },
+      { k: 'origem', l: 'DE (origem)', sin: ['origem de', 'origem', 'de', 'from'] },
+      { k: 'areaDe', l: 'Área do DE', sin: ['origem area', 'area de', 'area origem'] },
+      { k: 'destino', l: 'PARA (destino)', sin: ['destino para', 'destino', 'para', 'to'] },
+      { k: 'areaPara', l: 'Área do PARA', sin: ['destino area', 'area para', 'area destino'] },
+      { k: 'tensao', l: 'Tensão de serviço', sin: ['tensao de servico v', 'tensao de servico', 'tensao'] },
+      { k: 'comp', l: 'Comprimento (m)', t: 'num', sin: ['compr cabo', 'comprimento do cabo', 'comprimento', 'compr circuito', 'comp'] },
+      { k: 'rota', l: 'Rota', sin: ['rota', 'encaminhamento', 'route'] },
+      { k: 'obsLista', l: 'Observação da lista', sin: ['observacao', 'observacoes', 'notas', 'nota'] },
+      { k: 'rev', l: 'Revisão na lista', sin: ['rev', 'revisao'] },
+      { k: 'doc', l: 'Lista de origem', sin: ['documento', 'lista'] }
+    ],
+    etapas: [
+      { k: 'lanc', l: 'Lançamento conforme DE x PARA', c: 'Lançamento', x: [{ k: 'comp', l: 'Comprimento lançado (m)', t: 'num' }] },
+      { k: 'amar', l: 'Amarração', c: 'Amarração' },
+      { k: 'term1', l: 'Terminação 1ª ponta', c: 'Term. 1ª' },
+      { k: 'term2', l: 'Terminação 2ª ponta', c: 'Term. 2ª' },
+      { k: 'ident1', l: 'Identificação 1ª ponta', c: 'Ident. 1ª' },
+      { k: 'ident2', l: 'Identificação 2ª ponta', c: 'Ident. 2ª' },
+      { k: 'teste', l: 'Cabo testado', c: 'Testado', teste: 1, x: [{ k: 'cert', l: 'Nº do relatório' }, RES] }
+    ],
+    /* Planilha de controle no formato da obra: [cabeçalho, valor] */
+    modelo: [
+      ['Tag do Circuito', r => r.ref.tag, 17], ['Formação', r => r.ref.formacao, 16], ['Classe', r => r.ref.classe, 9],
+      ['De', r => r.ref.origem, 16], ['Para', r => r.ref.destino, 16], ['Comprimento', r => num(r.ref.comp), 10],
+      ['Lançamento', 'lanc', 10], ['Amarração', 'amar', 9], ['Terminação 1ª Ponta', 'term1', 10], ['Terminação 2ª Ponta', 'term2', 10],
+      ['Identificação 1ª Ponta', 'ident1', 10], ['Identificação 2ª Ponta', 'ident2', 10], ['Cabo Testado', 'teste', 10],
+      ['N° do Relatório', r => (r.et.teste || {}).cert, 12]
+    ]
+  },
+  instr: {
+    nome: 'Montagem de instrumentos', curto: 'Instrumentos', um: 'instrumento', ums: 'instrumentos',
+    titulo: 'CONTROLE DE MONTAGEM DE INSTRUMENTOS',
+    chave: r => normTag(r.tag),
+    sub: r => [r.tipo, r.servico].filter(Boolean).join(' · ') || '—',
+    sub2: r => [r.integrado ? 'integrado ao ' + r.integrado : '', r.area, r.fabricante, r.modelo, r.lista].filter(Boolean).join(' · '),
+    ref: [
+      { k: 'tag', l: 'TAG do instrumento', sin: ['identificacao', 'tag instrumento', 'tag do instrumento', 'tag', 'instrumento', 'instrument tag'] },
+      { k: 'tipo', l: 'Tipo', sin: ['tipo de instrumento', 'descricao', 'tipo', 'type', 'description'] },
+      { k: 'servico', l: 'Serviço / linha / equipamento', sin: ['servico linha ou equipamento', 'servico', 'service', 'linha', 'equipamento'] },
+      { k: 'area', l: 'Área', sin: ['area', 'unidade'] },
+      { k: 'pid', l: 'P&ID', sin: ['p id', 'pid', 'fluxograma'] },
+      { k: 'fd', l: 'Folha de dados', sin: ['folha de dados', 'datasheet'] },
+      { k: 'tipProc', l: 'Típico de montagem · processo', sin: ['diagramas de instrumentacao detalhe tipico de montagem processo', 'detalhe tipico de montagem processo', 'tipico de processo', 'processo'] },
+      { k: 'tipEle', l: 'Típico de montagem · elétrica', sin: ['eletrica', 'tipico eletrico', 'tipico de eletrica'] },
+      { k: 'suporte', l: 'Típico de suporte', sin: ['suportes', 'suporte'] },
+      { k: 'malha', l: 'Diagrama de malha', sin: ['diagrama de malha', 'malha'] },
+      { k: 'fabricante', l: 'Fabricante', sin: ['fabricante', 'manufacturer'] },
+      { k: 'modelo', l: 'Modelo', sin: ['modelo', 'model'] },
+      { k: 'obsLista', l: 'Notas da lista', sin: ['notas', 'nota', 'observacao', 'observacoes'] },
+      { k: 'lista', l: 'Lista de origem', sin: ['lista', 'documento'] }
+    ],
+    etapas: [
+      { k: 'calib', l: 'Calibração do instrumento', c: 'Calibração', teste: 1, x: [{ k: 'cert', l: 'Nº do certificado de calibração' }, RES] },
+      { k: 'plaq', l: 'Plaqueta de identificação', c: 'Plaqueta' },
+      { k: 'local', l: 'Instalação no local', c: 'Instalação' },
+      { k: 'infra', l: 'Infraestrutura (eletroduto/eletrocalha) montada e suportada', c: 'Infra' },
+      { k: 'aterr', l: 'Aterramento', c: 'Aterramento' },
+      { k: 'conex', l: 'Conexão elétrica', c: 'Conexão elét.' },
+      { k: 'proc', l: 'Instalação ao processo', c: 'Processo' },
+      { k: 'anilha', l: 'Anilhas estranguladas', c: 'Anilhas' },
+      { k: 'ttub', l: 'Teste da linha de processo (tubing)', c: 'Teste tubing', teste: 1, x: [{ k: 'cert', l: 'Nº do relatório de teste do tubing' }, RES] },
+      { k: 'tmalha', l: 'Teste de malha', c: 'Teste malha', teste: 1, x: [{ k: 'cert', l: 'Nº do relatório de teste de malha' }, RES] }
+    ],
+    /* Etapas marcadas N/A na importação quando a lista de instrumentos indica N/A */
+    autoNA: [
+      { campo: 'tipEle', etapas: ['infra', 'aterr', 'conex'], motivo: 'típico elétrico N/A na lista' },
+      { campo: 'malha', etapas: ['tmalha'], motivo: 'diagrama de malha N/A na lista' },
+      { campo: 'tipProc', etapas: ['proc', 'anilha', 'ttub'], motivo: 'típico de processo N/A na lista' }
+    ],
+    /* Lista de painel do fornecedor (WHCP): os itens já vêm montados de fábrica.
+       Só entram os que ainda têm atividade em campo; as demais etapas ficam N/A. */
+    fornecedor: {
+      detecta: /whcp|lin ig 0000 200/,
+      area: 'Painel WHCP',
+      motivo: 'N/A: montado de fábrica no painel WHCP',
+      regras: [
+        { re: /^(PIT|PT|PDIT|PDT|LIT|LT|TIT|TT|FIT|FT)$/, desc: /transmissor/i, nome: 'transmissores', aplica: ['calib', 'infra', 'aterr', 'conex', 'tmalha'] },
+        { re: /^(XY|XSV|SOV|SV)$/, desc: /solen/i, nome: 'solenoides', aplica: ['infra', 'aterr', 'conex', 'tmalha'], obs: { calib: 'N/A: calibração não se aplica a solenoide' } },
+        { re: /^(PCV|PG|PI|PSV|PS|PSH|PSHH|PSL|PSLL|PSHL|TG|TI)$/, nome: 'PCVs, manômetros, pressostatos e PSVs (só calibração)', aplica: ['calib'] },
+        { re: /^(XV|LG)$/, nome: 'XVs e visor de nível (processo, anilhas e teste do tubing)', aplica: ['proc', 'anilha', 'ttub'] }
+      ],
+      /* O próprio painel entra como item, para a montagem dele e dos tubings que o interligam ao processo (não constam nas listas) */
+      painel: { tag: '08-0000-UH-001', tipo: 'PAINEL WHCP', servico: 'Montagem do painel e tubings de interligação ao processo', na: { calib: 'N/A: calibração não se aplica ao painel' } }
+    },
+    modelo: [
+      ['Tag do Instrumento', r => r.ref.tag, 17], ['Tipo', r => r.ref.tipo, 16],
+      ['Calibração do Instrumento', 'calib', 11], ['N° do Certificado de Calibração', r => (r.et.calib || {}).cert, 13],
+      ['Plaqueta de Identificação', 'plaq', 10], ['Instalação no Local', 'local', 11], ['Infraestrutura Montada e Suportada', 'infra', 12], ['Aterramento', 'aterr', 10], ['Conexão Elétrica', 'conex', 10],
+      ['Instalação ao Processo', 'proc', 11], ['Anilhas Estranguladas', 'anilha', 10], ['Teste da Linha de Processo (Tubing)', 'ttub', 11],
+      ['N° do Relatório de Teste do Tubing', r => (r.et.ttub || {}).cert, 12], ['Teste de Malha', 'tmalha', 10],
+      ['N° do Relatório de Teste de Malha', r => (r.et.tmalha || {}).cert, 12]
+    ]
+  },
+  infra: {
+    nome: 'Infraestrutura', curto: 'Infraestrutura', um: 'trecho', ums: 'trechos',
+    titulo: 'CONTROLE DE MONTAGEM DE INFRAESTRUTURA',
+    filtro: { k: 'tipo', l: 'Todos os tipos', o: ['Banco de dutos', 'Eletrocalha', 'Eletroduto', 'Leito', 'Perfilado', 'Caixa de passagem'] },
+    chave: r => normTag(r.tag),
+    sub: r => [r.tipo, r.dimensao, r.local].filter(Boolean).join(' · ') || '—',
+    sub2: r => [r.comp ? 'previsto ' + r.comp + ' m' : '', r.doc].filter(Boolean).join(' · '),
+    ref: [
+      { k: 'tag', l: 'Identificação do trecho', sin: ['trecho', 'tag', 'identificacao'] },
+      { k: 'tipo', l: 'Tipo', o: ['Banco de dutos', 'Eletrocalha', 'Eletroduto', 'Leito', 'Perfilado', 'Caixa de passagem'], sin: ['tipo'] },
+      { k: 'dimensao', l: 'Dimensão (ex.: 1", 300x100)', sin: ['dimensao', 'diametro', 'bitola'] },
+      { k: 'local', l: 'Local / de - para', sin: ['local', 'area'] },
+      { k: 'comp', l: 'Comprimento previsto (m)', t: 'num', sin: ['comprimento', 'metros'] },
+      { k: 'doc', l: 'Documento / referência', sin: ['documento', 'desenho'] }
+    ],
+    etapas: [
+      { k: 'mont', l: 'Montado', c: 'Montado', x: [{ k: 'comp', l: 'Comprimento montado (m)', t: 'num' }] },
+      { k: 'sup', l: 'Suportado', c: 'Suportado' },
+      { k: 'aterr', l: 'Aterrado / equipotencializado', c: 'Aterrado' }
+    ],
+    /* N/A automático conforme o tipo do trecho */
+    naTipo: { 'Banco de dutos': { sup: 'N/A: banco de dutos enterrado', aterr: 'N/A: banco de dutos enterrado' }, 'Eletroduto': { aterr: 'N/A: eletroduto (altere se precisar)' }, 'Caixa de passagem': { aterr: 'N/A: caixa de passagem (altere se precisar)' } },
+    modelo: [
+      ['Trecho', r => r.ref.tag, 16], ['Tipo', r => r.ref.tipo, 14], ['Dimensão', r => r.ref.dimensao, 11], ['Local', r => r.ref.local, 22],
+      ['Comprimento Previsto (m)', r => num(r.ref.comp), 11], ['Montado', 'mont', 10], ['Metros Montados', r => metrosItem(r).m || '', 10],
+      ['Suportado', 'sup', 10], ['Aterrado', 'aterr', 10]
+    ]
+  },
+  equip: {
+    nome: 'Montagem de equipamentos', curto: 'Equipamentos', um: 'equipamento', ums: 'equipamentos',
+    titulo: 'CONTROLE DE MONTAGEM DE EQUIPAMENTOS',
+    filtro: { k: 'tipo', l: 'Todos os tipos', o: TIPOS_EQ },
+    chave: r => normTag(r.tag),
+    sub: r => [r.tipo, r.descricao, r.local].filter(Boolean).join(' · ') || '—',
+    sub2: r => [r.qtd ? 'previsto ' + r.qtd + ' un' : '', r.doc].filter(Boolean).join(' · '),
+    ref: [
+      { k: 'tag', l: 'TAG / identificação', sin: ['tag', 'identificacao'] },
+      { k: 'tipo', l: 'Tipo', o: TIPOS_EQ, sin: ['tipo'] },
+      { k: 'descricao', l: 'Descrição (potência, modelo…)', sin: ['descricao'] },
+      { k: 'local', l: 'Local', sin: ['local', 'area'] },
+      { k: 'qtd', l: 'Quantidade prevista (un) — se for um conjunto', t: 'num', sin: ['quantidade'] },
+      { k: 'doc', l: 'Documento / referência', sin: ['documento', 'desenho'] }
+    ],
+    etapas: [
+      { k: 'base', l: 'Base / fundação liberada', c: 'Base' },
+      { k: 'mont', l: 'Montagem / posicionamento', c: 'Montagem' },
+      { k: 'fix', l: 'Fixação / nivelamento', c: 'Fixação' },
+      { k: 'aterr', l: 'Aterramento', c: 'Aterramento' },
+      { k: 'conex', l: 'Conexão elétrica', c: 'Conexão elét.' },
+      { k: 'ident', l: 'Identificação / plaquetas', c: 'Identificação' },
+      { k: 'teste', l: 'Teste / energização', c: 'Teste', teste: 1, x: [{ k: 'cert', l: 'Nº do relatório' }, RES] }
+    ],
+    naTipo: {
+      'Biruta': { conex: 'N/A: biruta sem ligação elétrica (altere se tiver iluminação)', teste: 'N/A (altere se precisar)' },
+      'Poste da concessionária': { fix: 'N/A (altere se precisar)', aterr: 'N/A (altere se precisar)', conex: 'N/A: rede da concessionária', ident: 'N/A (altere se precisar)', teste: 'N/A (altere se precisar)' },
+      'Medidor de energia': { base: 'N/A (altere se precisar)' },
+      'Poste de SPDA': { fix: 'N/A (altere se precisar)', conex: 'N/A (altere se precisar)', ident: 'N/A (altere se precisar)', teste: 'N/A (altere se precisar)' },
+      'Malha de aterramento': { base: 'N/A', fix: 'N/A', aterr: 'N/A: é o próprio aterramento', conex: 'N/A (altere se precisar)', ident: 'N/A', teste: 'N/A (altere se tiver medição de resistência)' },
+      'Hastes de aterramento': { base: 'N/A', fix: 'N/A', aterr: 'N/A: é o próprio aterramento', conex: 'N/A (altere se precisar)', ident: 'N/A', teste: 'N/A (altere se precisar)' },
+      'Caixa / poço de inspeção': { fix: 'N/A', aterr: 'N/A', conex: 'N/A', teste: 'N/A' }
+    },
+    modelo: [
+      ['TAG', r => r.ref.tag, 18], ['Tipo', r => r.ref.tipo, 16], ['Descrição', r => r.ref.descricao, 22], ['Local', r => r.ref.local, 18],
+      ['Base', 'base', 9], ['Montagem', 'mont', 10], ['Unid. Montadas', r => metrosItem(r).u || '', 9], ['Fixação', 'fix', 9], ['Aterramento', 'aterr', 10],
+      ['Conexão Elétrica', 'conex', 10], ['Identificação', 'ident', 10], ['Teste / Energização', 'teste', 11], ['N° do Relatório', r => (r.et.teste || {}).cert, 12]
+    ]
+  }
+};
+const LIBS = {
+  xlsx: 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+  jspdf: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+  autotable: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js',
+  pdfjs: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+  pdfw: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
+  exceljs: 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js',
+  jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
+};
+let OBRA = 'Cluster 8';
+const VERSAO_APP = '9.2';
+
+/* ================= UTILIDADES ================= */
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/* Busca tolerante: ignora traços, barras, espaços e acentos (PIT001 encontra 08-0000-PIT-001) */
+const compacto = s => norm(s).replace(/ /g, '');
+const casa = (texto, q) => { const t = norm(q); if (!t) return true; return norm(texto).includes(t) || compacto(texto).includes(compacto(q)); };
+const normTag = s => String(s ?? '').trim().toUpperCase().replace(/\s+/g, ' ');
+const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const brData = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(s || ''); };
+const quando = ts => { if (!ts) return ''; const d = new Date(ts); return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
+const num = v => { const n = Number(String(v ?? '').trim().replace(',', '.')); return v === '' || v == null || !Number.isFinite(n) ? (v ?? '') : n; };
+const fmt = (v, d = 1) => Number.isFinite(v) ? v.toLocaleString('pt-BR', { maximumFractionDigits: d }) : '';
+const pct = (a, b) => b ? a / b * 100 : 0;
+const loaded = {};
+const load = name => loaded[name] || (loaded[name] = new Promise((ok, ko) => {
+  const s = document.createElement('script'); s.src = LIBS[name]; s.onload = ok;
+  s.onerror = () => { delete loaded[name]; ko(new Error('Biblioteca indisponível. Abra o app uma vez com internet para guardá-la no aparelho.')); };
+  document.head.appendChild(s);
+}));
+let toastT;
+const toast = (m, ms = 2600) => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); };
+
+/* ================= BANCO LOCAL (IndexedDB) ================= */
+const idb = {
+  db: null,
+  open(nome) { return new Promise((ok, ko) => { if (this.db) { try { this.db.close(); } catch (e) {} this.db = null; } const r = indexedDB.open(nome, 1); r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('rec', { keyPath: 'id' }); d.createObjectStore('kv', { keyPath: 'k' }); }; r.onsuccess = () => { this.db = r.result; ok(); }; r.onerror = () => ko(r.error); }); },
+  all(s) { return new Promise((ok, ko) => { const q = this.db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => ok(q.result); q.onerror = () => ko(q.error); }); },
+  put(s, vals) { return new Promise((ok, ko) => { const t = this.db.transaction(s, 'readwrite'); const o = t.objectStore(s); for (const v of [].concat(vals)) o.put(v); t.oncomplete = ok; t.onerror = () => ko(t.error); }); },
+  del(s, keys) { return new Promise((ok, ko) => { const t = this.db.transaction(s, 'readwrite'); const o = t.objectStore(s); for (const k of [].concat(keys)) o.delete(k); t.oncomplete = ok; t.onerror = () => ko(t.error); }); }
+};
+const S = { recs: new Map(), cfg: { user: '', url: '', codigo: '', perfil: '', bloq: false, lastSrv: 0, lastSync: 0 }, syncing: false, syncErr: '', lim: 150, q: { cabos: { t: '', f: 'pend', d: '' }, instr: { t: '', f: 'pend', d: '' }, infra: { t: '', f: '', d: '' }, equip: { t: '', f: '', d: '' }, pend: { t: '', st: 'Aberta', or: '', mo: '', pr: '' } }, imp: null, dia: '' };
+/* ---------- Obras: cada obra tem o seu banco no aparelho e a sua aba no servidor ---------- */
+const OBRA_PADRAO = { id: 'cluster-8', nome: 'Cluster 8' };
+const OB = { lista: [OBRA_PADRAO], atual: 'cluster-8' };
+const dbObra = id => id === 'cluster-8' ? 'controle-ei-v2' : 'controle-ei-' + id;
+const IDENT = ['user', 'url', 'codigo', 'perfil', 'bloq'];
+const gdb = {
+  db: null,
+  open() { return new Promise((ok, ko) => { const r = indexedDB.open('controle-ei-global', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv', { keyPath: 'k' }); r.onsuccess = () => { this.db = r.result; ok(); }; r.onerror = () => ko(r.error); }); },
+  get(k) { return new Promise(ok => { try { const q = this.db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result ? q.result.v : null); q.onerror = () => ok(null); } catch (e) { ok(null); } }); },
+  put(k, v) { return new Promise(ok => { try { const t = this.db.transaction('kv', 'readwrite'); t.objectStore('kv').put({ k, v }); t.oncomplete = ok; t.onerror = () => ok(); } catch (e) { ok(); } }); }
+};
+const saveCfg = () => { const id = {}, ob = {}; for (const [k, v] of Object.entries(S.cfg)) (IDENT.includes(k) ? id : ob)[k] = v; gdb.put('ident', id); gdb.put('obras', OB); return idb.put('kv', { k: 'cfg', v: ob }).catch(() => {}); };
+async function abrirObra(id) {
+  const o = OB.lista.find(x => x.id === id) || OB.lista[0];
+  OB.atual = o.id; OBRA = o.nome; gdb.put('obras', OB);
+  await idb.open(dbObra(o.id));
+  S.recs = new Map(); S.imp = null; S.dia = ''; S.syncErr = ''; S.progSeg = ''; S.progDia = '';
+  for (const k of Object.keys(S.q)) S.q[k] = k === 'pend' ? { t: '', st: 'Aberta', or: '', mo: '', pr: '' } : { t: '', f: k === 'cabos' || k === 'instr' ? 'pend' : '', d: '' };
+  for (const r of await idb.all('rec')) S.recs.set(r.id, r);
+  const c = (await idb.all('kv')).find(x => x.k === 'cfg'); S.cfg.lastSrv = 0; S.cfg.lastSync = 0;
+  if (c) for (const [k, v] of Object.entries(c.v)) if (!IDENT.includes(k)) S.cfg[k] = v;
+  const b = $('#brandTxt'); if (b) b.textContent = OBRA;
+}
+const slug = t => norm(t).replace(/\s+/g, '-').slice(0, 40) || 'obra';
+function mesclarObras(lista) {
+  let mud = false;
+  for (const o of lista || []) { if (!o || !o.id) continue; const x = OB.lista.find(y => y.id === o.id); if (!x) { OB.lista.push({ id: o.id, nome: o.nome }); mud = true; } else if (o.nome && x.nome !== o.nome) { x.nome = o.nome; mud = true; if (o.id === OB.atual) OBRA = o.nome; } }
+  if (mud) gdb.put('obras', OB);
+  return mud;
+}
+async function novaObra(nome) {
+  nome = String(nome || '').trim(); if (!nome) throw new Error('Informe o nome da obra');
+  let id = slug(nome), n = 2; while (OB.lista.some(o => o.id === id)) id = slug(nome) + '-' + n++;
+  if (S.cfg.url) await api({ action: 'obra', nova: { id, nome } });
+  if (!OB.lista.some(o => o.id === id)) OB.lista.push({ id, nome }); gdb.put('obras', OB);
+  const logo = S.recs.get('cfg:logo');
+  if (vivo(logo)) { const ant = OB.atual; await abrirObra(id); tocar({ ...logo, srv: 0, upd: Date.now(), dirty: 1, refAt: Date.now() }); await abrirObra(ant); }
+  return id;
+}
+function vObras() {
+  V.innerHTML = `<div class="h"><div><h1>Obras</h1><p class="sub">Escolha a obra para acompanhar. Cada obra tem os seus cabos, instrumentos, infraestrutura e pendências.</p></div></div>
+  <div class="home">${OB.lista.map(o => `<button type="button" class="mod obra${o.id === OB.atual ? ' atual' : ''}" data-obra="${esc(o.id)}" style="--mc:${o.id === OB.atual ? '#141414' : '#8a8a84'}"><div class="mt"><div><h2>${esc(o.nome)}</h2><p class="note" style="margin:2px 0 0">${o.id === OB.atual ? 'Obra aberta agora' : 'Toque para abrir'}</p></div><span class="seta" aria-hidden="true">›</span></div></button>`).join('')}</div>
+  ${pode('admin') ? `<form id="fObra" class="card" style="margin-top:18px"><h2 style="font-size:20px;margin-bottom:8px">Nova obra</h2><div class="fields"><label class="fld"><span>Nome da obra / contrato</span><input name="nome" required placeholder="Ex.: Cluster 9"></label><div class="fld"><span>&nbsp;</span><button class="btn pri" type="submit">Criar obra</button></div></div><p class="note">A equipe passa a ver a nova obra na próxima sincronização. Os integrantes são os mesmos para todas as obras.</p></form>` : ''}`;
+  for (const b of V.querySelectorAll('[data-obra]')) b.onclick = async () => { await abrirObra(b.dataset.obra); location.hash = 'inicio'; render(); setSyncUI(); sync(); };
+  const f = $('#fObra'); if (f) f.onsubmit = async ev => { ev.preventDefault(); try { const id = await novaObra(new FormData(f).get('nome')); toast('Obra criada'); await abrirObra(id); location.hash = 'inicio'; render(); setSyncUI(); } catch (e) { toast(e.message, 5000); } };
+}
+const persist = recs => idb.put('rec', recs).catch(e => toast('Erro ao gravar no aparelho: ' + e.message, 5000));
+
+/* Mescla: cadastro e cada etapa ficam com a versão mais recente (vale para a equipe inteira). */
+function merge(a, b) {
+  if (!a) return b; if (!b) return a;
+  const r = { id: a.id, mod: a.mod, ref: a.ref, refAt: a.refAt || 0, et: {}, upd: Math.max(a.upd || 0, b.upd || 0), srv: Math.max(a.srv || 0, b.srv || 0) };
+  if (a.ex || b.ex) r.ex = 1;
+  if ((b.refAt || 0) > (a.refAt || 0)) { r.ref = b.ref; r.refAt = b.refAt; }
+  const ea = a.et || {}, eb = b.et || {};
+  for (const k of new Set([...Object.keys(ea), ...Object.keys(eb)])) { const x = ea[k], y = eb[k]; r.et[k] = !x ? y : !y ? x : ((y.at || 0) > (x.at || 0) ? y : x); }
+  return r;
+}
+const vivo = r => r && r.ref && !r.ref._del;
+const doMod = m => [...S.recs.values()].filter(r => r.mod === m && vivo(r));
+const porTag = (a, b) => a.ref.tag.localeCompare(b.ref.tag, 'pt-BR', { numeric: true });
+
+/* ================= STATUS ================= */
+/* estado da etapa: 'ok' concluída · 'na' não se aplica · 'fail' teste reprovado · 'and' feito, falta resultado · '' pendente */
+function estado(et, e) {
+  if (!e) return '';
+  if (e.st === 'na') return 'na';
+  if (e.st !== 'ok') return '';
+  if (et.teste) { if (e.res === 'Reprovado') return 'fail'; if (e.res !== 'Aprovado') return 'and'; }
+  return 'ok';
+}
+const feita = s => s === 'ok' || s === 'na';
+function status(r) {
+  const M = MODS[r.mod]; let n = 0, fail = 0, any = 0;
+  for (const et of M.etapas) { const s = estado(et, r.et[et.k]); if (feita(s)) n++; if (s === 'fail') fail++; if (s) any++; }
+  const tot = M.etapas.length;
+  if (!any && (r.mod === 'infra' || r.mod === 'equip') && meds(r).length) any = 1;
+  if (n === tot) return { k: 'ok', l: 'Concluído', n, tot };
+  return { k: fail ? 'fail' : 'pend', l: fail ? 'Pendente · teste reprovado' : any ? 'Pendente' : 'Não iniciado', n, tot, ini: !!any };
+}
+const pendentes = r => MODS[r.mod].etapas.filter(et => !feita(estado(et, r.et[et.k])));
+
+/* Estatísticas: acumulado e do dia (data informada na etapa). */
+function stats(m, dia) {
+  const M = MODS[m], rs = doMod(m);
+  const et = M.etapas.map(e => { let ok = 0, na = 0, d = 0;
+    for (const r of rs) { const x = r.et[e.k], s = estado(e, x); if (s === 'ok') { ok++; if (dia && x.data === dia) d++; } if (s === 'na') na++; }
+    return { e, ok, na, d, aplic: rs.length - na }; });
+  let conc = 0, concDia = 0;
+  const movDia = [];
+  for (const r of rs) {
+    const st = status(r); if (st.k === 'ok') conc++;
+    if (dia) {
+      const feitasDia = M.etapas.filter(e => estado(e, r.et[e.k]) === 'ok' && r.et[e.k].data === dia);
+      const md = m === 'infra' || m === 'equip' ? metrosItem(r, dia) : null;
+      if (feitasDia.length || (md && (md.d || md.ud))) movDia.push({ r, ets: feitasDia, st, md });
+      if (st.k === 'ok') { const datas = M.etapas.map(e => r.et[e.k] && r.et[e.k].st === 'ok' ? r.et[e.k].data || '' : '').filter(Boolean).sort(); if (datas.length && datas[datas.length - 1] === dia) concDia++; }
+    }
+  }
+  movDia.sort((a, b) => porTag(a.r, b.r));
+  const okT = et.reduce((s, x) => s + x.ok, 0), apT = et.reduce((s, x) => s + x.aplic, 0);
+  return { total: rs.length, conc, pend: rs.length - conc, concDia, et, movDia, fis: pct(okT, apT), etDia: et.reduce((s, x) => s + x.d, 0), mt: m === 'instr' ? null : metros(m, dia) };
+}
+
+/* ================= METROS, ROTAS E INFRAESTRUTURA ================= */
+const meds = r => Object.entries(r.et || {}).filter(([k, v]) => k.startsWith('m_') && v && v.st === 'med').map(([k, v]) => ({ k, ...v })).sort((a, b) => (a.data || '').localeCompare(b.data || '') || a.at - b.at);
+const nn = v => { const x = num(v); return typeof x === 'number' ? x : 0; };
+/* Metros de um item: cabo = comprimento lançado (ou o da lista); trecho = soma das medições, ou o comprimento montado */
+function metrosItem(r, dia) {
+  if (r.mod === 'cabos') { const e = r.et.lanc; if (estado({}, e) !== 'ok') return { m: 0, d: 0 }; const m = nn(e.comp) || nn(r.ref.comp); return { m, d: dia && e.data === dia ? m : 0 }; }
+  if (r.mod === 'infra' || r.mod === 'equip') {
+    const ms = meds(r);
+    if (ms.length) { let m = 0, d = 0, u = 0, ud = 0; for (const x of ms) { const q = nn(x.qtd); if (x.un === 'un') { u += q; if (x.data === dia) ud += q; } else { m += q; if (x.data === dia) d += q; } } return { m, d, u, ud }; }
+    const e = r.et.mont; if (estado({}, e) !== 'ok') return { m: 0, d: 0, u: 0, ud: 0 };
+    if (r.mod === 'equip') { const u = nn(r.ref.qtd) || 1; return { m: 0, d: 0, u, ud: dia && e.data === dia ? u : 0 }; }
+    const m = nn(e.comp) || nn(r.ref.comp); return { m, d: dia && e.data === dia ? m : 0, u: 0, ud: 0 };
+  }
+  return { m: 0, d: 0 };
+}
+function metros(m, dia) {
+  const o = { prev: 0, feito: 0, dia: 0, un: 0, unDia: 0, semPrev: 0 };
+  for (const r of doMod(m)) { const p = m === 'equip' ? nn(r.ref.qtd) || 1 : nn(r.ref.comp); o.prev += p; if (!p) o.semPrev++; const x = metrosItem(r, dia); o.feito += x.m; o.dia += x.d; o.un += x.u || 0; o.unDia += x.ud || 0; }
+  return o;
+}
+const fm = v => fmt(Math.round(v * 10) / 10, 1);
+/* Trechos da rota de um cabo: S-xx-xx banco de dutos, EC-... eletrocalha, ELE-xx eletroduto; "ELETRODUTO" sem número = eletroduto exposto sem identificação */
+function partesRota(rota) {
+  return String(rota || '').split('/').map(x => normTag(x)).filter(Boolean).map(t =>
+    /^S-\d+-\d+$/.test(t) ? { t, tipo: 'Banco de dutos' } : /^EC-/.test(t) ? { t, tipo: 'Eletrocalha' } : /^ELE-\d+/.test(t) ? { t, tipo: 'Eletroduto' } : t === 'ELETRODUTO' ? { t, tipo: 'exposto' } : null).filter(Boolean);
+}
+function situacaoRota(r) {
+  const ps = partesRota(r.ref.rota); if (!ps.length) return null;
+  const itens = ps.map(p => { if (p.tipo === 'exposto') return { ...p, k: 'exp' }; const ir = S.recs.get('infra:' + p.t); const st = vivo(ir) ? status(ir) : null; return { ...p, id: vivo(ir) ? ir.id : '', k: !st ? 'nc' : st.k === 'ok' ? 'ok' : 'pend' }; });
+  return { itens, liberada: itens.every(x => x.k === 'ok' || x.k === 'exp'), temExp: itens.some(x => x.k === 'exp') };
+}
+function aplicaNaTipo(r, now, quem) {
+  const na = ((MODS[r.mod] || {}).naTipo || {})[r.ref.tipo] || {};
+  for (const [k, obs] of Object.entries(na)) if (!r.et[k]) r.et[k] = { st: 'na', auto: 1, obs, at: now, by: quem };
+}
+/* Cria os trechos identificados a partir das rotas da lista de cabos (sem apagar nada) */
+function gerarTrechos() {
+  const now = Date.now(), mud = [], usos = {};
+  for (const c of doMod('cabos')) for (const p of partesRota(c.ref.rota)) if (p.tipo !== 'exposto') { usos[p.t] = usos[p.t] || { tipo: p.tipo, n: 0 }; usos[p.t].n++; }
+  for (const [t, u] of Object.entries(usos)) {
+    const id = 'infra:' + t, old = S.recs.get(id); if (vivo(old)) continue;
+    const r = { id, mod: 'infra', ref: { tag: t, tipo: u.tipo, doc: 'Rotas da lista de cabos' }, refAt: now, et: old ? old.et : {}, upd: now, dirty: 1 };
+    aplicaNaTipo(r, now, S.cfg.user); S.recs.set(id, r); mud.push(r);
+  }
+  if (mud.length) { persist(mud); agendaSync(); }
+  return mud.length;
+}
+const cabosDoTrecho = t => doMod('cabos').filter(c => partesRota(c.ref.rota).some(p => p.t === t)).sort(porTag);
+function proximoExp() { let n = 0; for (const r of doMod('infra')) { const m = /^EXP-(\d+)$/.exec(r.ref.tag); if (m) n = Math.max(n, +m[1]); } return 'EXP-' + String(n + 1).padStart(3, '0'); }
+
+/* ================= TELAS ================= */
+const V = $('#view');
+/* ================= GRÁFICOS ================= */
+const COR = { cabos: '#1d5fd1', instr: '#0f7a6c', infra: '#a4561a', equip: '#6a3fb0', ok: '#1f7a3a', and: '#c98a00', nini: '#c9c9c3', fail: '#c0261b', hoje: '#ffd600', ink: '#141414', mut: '#6b6b66', lin: '#e2e2dd' };
+const dataMenos = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() - n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+const diaCurto = d => { const x = new Date(d + 'T12:00:00'); return x.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '') + ' ' + brData(d).slice(0, 5); };
+/* Situação dos itens: concluídos, em andamento, não iniciados e com teste reprovado */
+function situacao(m) {
+  const o = { ok: 0, and: 0, nini: 0, fail: 0 };
+  for (const r of doMod(m)) { const st = status(r); if (st.k === 'ok') o.ok++; else if (st.k === 'fail') o.fail++; else if (st.ini) o.and++; else o.nini++; }
+  return o;
+}
+/* Etapas concluídas por dia (pela data de execução), nos últimos n dias até "dia" */
+function serie(m, dia, n = 7) {
+  const M = MODS[m], cont = {}; for (let i = n - 1; i >= 0; i--) cont[dataMenos(dia, i)] = 0;
+  if (m === 'infra') { for (const r of doMod(m)) { const ms = meds(r); if (ms.length) { for (const x of ms) if (x.un !== 'un' && x.data in cont) cont[x.data] += nn(x.qtd); } else { const e = r.et.mont; if (estado({}, e) === 'ok' && e.data in cont) cont[e.data] += nn(e.comp) || nn(r.ref.comp); } } return Object.entries(cont).map(([d, v]) => [d, Math.round(v * 10) / 10]); }
+  for (const r of doMod(m)) for (const e of M.etapas) { const x = r.et[e.k]; if (estado(e, x) === 'ok' && x.data in cont) cont[x.data]++; }
+  return Object.entries(cont);
+}
+function rosca(sit, tam = 112) {
+  const tot = sit.ok + sit.and + sit.nini + sit.fail, r = 46, c = 2 * Math.PI * r; let ac = 0;
+  const seg = [['ok', COR.ok], ['and', COR.and], ['fail', COR.fail]].map(([k, cor]) => { const v = tot ? sit[k] / tot : 0, s = `<circle cx="56" cy="56" r="${r}" fill="none" stroke="${cor}" stroke-width="14" stroke-dasharray="${c * v} ${c}" stroke-dashoffset="${-c * ac}" transform="rotate(-90 56 56)"/>`; ac += v; return v ? s : ''; }).join('');
+  const p = pct(sit.ok, tot);
+  return `<svg class="rosca" viewBox="0 0 112 112" width="${tam}" height="${tam}" role="img" aria-label="${fmt(p)}% concluído"><circle cx="56" cy="56" r="${r}" fill="none" stroke="var(--con)" stroke-width="14"/>${seg}<text x="56" y="58" text-anchor="middle" font-size="23" font-weight="700" fill="var(--ink)">${Math.round(p)}%</text><text x="56" y="76" text-anchor="middle" font-size="10" fill="var(--mut)">concluído</text></svg>`;
+}
+const legendaSit = sit => `<div class="leg">${[['ok', 'Concluídos'], ['and', 'Em andamento'], ['nini', 'Não iniciados'], ['fail', 'Teste reprovado']].filter(([k]) => k !== 'fail' || sit.fail).map(([k, l]) => `<span><i style="background:${COR[k]}"></i><b>${sit[k]}</b> ${l}</span>`).join('')}</div>`;
+function barras(st, m) {
+  return `<div class="leg leg-s"><span><i style="background:${COR[m]}"></i>Acumulado</span><span><i style="background:${COR.hoje}"></i>Executado no dia</span></div>` + st.et.map(x => {
+    const a = pct(x.ok - x.d, x.aplic), h = pct(x.d, x.aplic);
+    return `<div class="bar"><span>${esc(x.e.l)}</span><div class="trk" role="img" aria-label="${esc(x.e.l)}: ${x.ok} de ${x.aplic}, ${x.d} no dia"><i style="width:${a}%;background:${COR[m]}"></i><i style="width:${h}%;background:${COR.hoje}"></i></div><span class="num">${x.ok}/${x.aplic} · ${Math.round(pct(x.ok, x.aplic))}%</span></div>`;
+  }).join('');
+}
+function colunas7(m, dia) {
+  const s = serie(m, dia), mx = Math.max(1, ...s.map(x => x[1]));
+  return `<div class="c7" role="img" aria-label="Etapas concluídas nos últimos 7 dias">${s.map(([d, v]) => `<div class="c7c${d === dia ? ' hj' : ''}"><b>${v || ''}</b><i style="height:${Math.max(v ? 6 : 2, v / mx * 100)}%;background:${d === dia ? COR.hoje : COR[m]}"></i><span>${esc(diaCurto(d).split(' ')[0])}</span></div>`).join('')}</div>`;
+}
+
+/* ================= RDO PARA E-MAIL =================
+   HTML com estilos na própria linha e tabelas, para colar no corpo do e-mail (Outlook, Gmail, Mail do iPhone). */
+/* ---------- Logo do relatório (enviado pelo administrador, sincronizado com a equipe) ---------- */
+const logoRDO = () => { const r = S.recs.get('cfg:logo'); return vivo(r) && r.ref.logo ? { src: r.ref.logo, w: +r.ref.w || 200, h: +r.ref.h || 60 } : r && r.ref && r.ref._del ? null : S.logoPadrao || null; };
+/* Logo padrão que acompanha o app (arquivo logo-rdo.png na pasta do app) */
+async function carregarLogoPadrao() {
+  try {
+    const r = await fetch('logo-rdo.png'); if (!r.ok) return;
+    const b = await r.blob(), src = await new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); });
+    const img = new Image(); await new Promise(ok => { img.onload = ok; img.onerror = ok; img.src = src; });
+    if (img.naturalWidth) S.logoPadrao = { src, w: img.naturalWidth, h: img.naturalHeight };
+  } catch (e) {}
+}
+function lerLogo(file) {
+  return new Promise((ok, ko) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let k = Math.min(1, 140 / img.naturalHeight, 520 / img.naturalWidth), dados, w, h;
+      for (let t = 0; t < 4; t++) {
+        w = Math.max(1, Math.round(img.naturalWidth * k)); h = Math.max(1, Math.round(img.naturalHeight * k));
+        const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(img, 0, 0, w, h);
+        dados = c.toDataURL('image/png');
+        if (dados.length > 42000) { g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); dados = c.toDataURL('image/jpeg', 0.9); }
+        if (dados.length <= 42000) break; k *= 0.75;
+      }
+      ok({ logo: dados, w, h });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('Não foi possível ler a imagem. Use PNG ou JPG.')); };
+    img.src = url;
+  });
+}
+function emailRDO(dia) {
+  const F = 'font-family:Segoe UI,Arial,Helvetica,sans-serif;', P = `${F}font-size:13px;color:${COR.ink};`;
+  const barra = (parts, h = 10) => `<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;background:#ecece8"><tr>${parts.filter(([w]) => w > 0).map(([w, c]) => `<td width="${w.toFixed(1)}%" style="height:${h}px;line-height:${h}px;font-size:1px;background:${c}">&nbsp;</td>`).join('')}${parts.reduce((s, [w]) => s + w, 0) < 99.5 ? `<td style="height:${h}px;line-height:${h}px;font-size:1px">&nbsp;</td>` : ''}</tr></table>`;
+  const th = t => `<th style="${F}font-size:11px;color:${COR.mut};text-align:left;font-weight:600;padding:6px 8px;border-bottom:2px solid ${COR.ink}">${t}</th>`;
+  const thn = t => th(t).replace('text-align:left', 'text-align:right');
+  const td = (t, x = '') => `<td style="${P}padding:6px 8px;border-bottom:1px solid ${COR.lin};vertical-align:middle;${x}">${t}</td>`;
+  const tdn = (t, x = '') => td(t, 'text-align:right;white-space:nowrap;' + x);
+  const h2 = (t, cor) => `<h2 style="${F}font-size:17px;margin:26px 0 8px;color:${cor || COR.ink};border-left:5px solid ${cor || COR.ink};padding-left:8px">${t}</h2>`;
+  let out = `<div style="${P}max-width:720px">
+  ${(() => { const L = logoRDO(), dt = esc(new Date(dia + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }));
+    return L ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-bottom:4px solid ${COR.ink}"><tr><td style="padding:8px 14px 10px 0;width:1%;white-space:nowrap"><img src="${L.src}" alt="Logo" width="${Math.round(L.w * 46 / L.h)}" height="46" style="display:block;height:46px;width:auto"></td><td style="padding:8px 0 10px"><span style="${F}font-size:18px;font-weight:700;color:${COR.ink}">RDO · Elétrica e Instrumentação · ${esc(OBRA)}</span><br><span style="${F}color:${COR.mut};font-size:13px">${dt}</span></td></tr></table>`
+    : `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:${COR.ink}"><tr><td style="padding:14px 16px"><span style="${F}display:inline-block;background:#ffe600;color:${COR.ink};font-weight:700;font-size:13px;padding:2px 8px;border-radius:3px">E&amp;I</span>
+  <span style="${F}color:#fff;font-size:18px;font-weight:700;padding-left:8px">RDO · Elétrica e Instrumentação · ${esc(OBRA)}</span><br><span style="${F}color:#cfcfc8;font-size:13px">${dt}</span></td></tr></table>`; })()}`;
+  /* Resumo */
+  const MS = modsAtivos(), larg = Math.floor(100 / MS.length) + '%';
+  const linhaM = (m, mt) => !mt ? '' : m === 'equip' ? `<b>${fm(mt.un)}</b> de ${fm(mt.prev)} un montadas (${fmt(pct(mt.un, mt.prev), 0)}%)${mt.unDia ? ` · <b>+${fm(mt.unDia)} un</b> no dia` : ''}` : m === 'cabos' ? `<b>${fm(mt.feito)}</b> de ${fm(mt.prev)} m lançados (${fmt(pct(mt.feito, mt.prev), 0)}%)${mt.dia ? ` · <b>+${fm(mt.dia)} m</b> no dia` : ''}` : `<b>${fm(mt.feito)} m</b> montados${mt.un ? ` · ${fm(mt.un)} un` : ''}${mt.prev ? ` de ${fm(mt.prev)} m previstos` : ''}${mt.dia || mt.unDia ? ` · <b>+${fm(mt.dia)} m${mt.unDia ? ` / +${fm(mt.unDia)} un` : ''}</b> no dia` : ''}`;
+  out += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:0 10px;margin-top:6px"><tr>`;
+  MS.forEach((m, i) => { const s = stats(m, dia), sit = situacao(m), M = MODS[m], tot = s.total || 1;
+    out += `${i ? '<td width="8">&nbsp;</td>' : ''}<td width="${larg}" style="vertical-align:top;border:1px solid ${COR.lin};border-top:4px solid ${COR[m]};padding:12px 14px">
+    <div style="${F}font-size:14px;font-weight:700;color:${COR[m]}">${M.nome}</div>
+    <div style="${F}font-size:30px;font-weight:700;line-height:1.2;margin:4px 0">${fmt(pct(s.conc, s.total))}%</div>
+    <div style="${F}font-size:12px;color:${COR.mut};margin-bottom:8px">${s.conc} de ${s.total} ${M.ums} concluídos · etapas ${fmt(s.fis)}%</div>
+    ${barra([[sit.ok / tot * 100, COR.ok], [sit.and / tot * 100, COR.and], [sit.fail / tot * 100, COR.fail]], 12)}
+    <div style="${F}font-size:12px;margin-top:6px;line-height:1.6"><span style="color:${COR.ok}">■</span> ${sit.ok} concluídos &nbsp; <span style="color:${COR.and}">■</span> ${sit.and} em andamento &nbsp; <span style="color:#b5b5ae">■</span> ${sit.nini} não iniciados${sit.fail ? ` &nbsp; <span style="color:${COR.fail}">■</span>${sit.fail === 1 ? " 1 reprovado" : " " + sit.fail + " reprovados"}` : ''}</div>
+    ${s.mt ? `<div style="${F}font-size:12px;margin-top:6px">${linhaM(m, s.mt)}</div>` : ''}
+    <div style="${F}font-size:13px;margin-top:8px;padding-top:8px;border-top:1px solid ${COR.lin}"><b>No dia:</b> ${s.etDia} etapa(s) em ${s.movDia.length} ${M.ums}${s.concDia ? ` · <b style="color:${COR.ok}">${s.concDia} concluído(s)</b>` : ''}</div></td>`; });
+  out += `</tr></table>`;
+  /* Programação × executado */
+  const LP = progDia(dia).filter(x => ehEI(x.r.ref.disc)), FA = foraAuto(dia, progDia(dia)), FM = foraManual(dia);
+  if (LP.length || FM.length) {
+    const AP = aderencia(LP), corA = AP.pAtiv >= 80 ? COR_A.ok : AP.pAtiv >= 50 ? COR_A.parc : COR_A.nao;
+    out += h2('Programação × executado (E&amp;I)');
+    if (LP.length) out += `<p style="${F}font-size:13px;margin:0 0 8px">Aderência do dia: <b style="color:${corA};font-size:16px">${Math.round(AP.pAtiv)}%</b> das atividades (${AP.ok} atendidas, ${AP.parc} parciais, ${AP.nao} não atendidas) · <b>${Math.round(AP.pQtd)}%</b> das quantidades programadas</p>
+    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade programada')}${thn('Prog.')}${thn('Real')}${th('Un')}${th('Situação')}</tr>${LP.map(x => `<tr>${td(`${esc(x.r.ref.atividade)}<br><span style="font-size:11px;color:${COR.mut}">${esc([x.r.ref.pai, x.r.ref.disc].filter(Boolean).join(' · '))}</span>`)}${tdn(fm(x.prev))}${tdn(`<b>${fm(x.real)}</b>`)}${td(esc(x.r.ref.un))}${td(`<b style="color:${COR_A[x.st]}">${TXT_A[x.st]}</b>`, 'white-space:nowrap')}</tr>`).join('')}</table>`;
+    if (FA.length || FM.length) out += `<p style="${F}font-size:13px;font-weight:700;margin:12px 0 4px">Executado fora da programação</p><table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${[...FA.map(x => [x.l, `${fm(x.q)} ${x.un}`, 'controles do app']), ...FM.map(r => [r.ref.atividade, r.ref.qtd ? `${fm(nn(r.ref.qtd))} ${r.ref.un || ''}` : '', r.ref.obs || ''])].map(l => `<tr>${td(esc(l[0]))}${tdn(esc(l[1]))}${td(esc(l[2]), `font-size:12px;color:${COR.mut}`)}</tr>`).join('')}</table>`;
+  }
+  /* Por atividade */
+  for (const m of MS) {
+    const s = stats(m, dia), M = MODS[m];
+    out += h2(M.nome, COR[m]);
+    if (s.mt) out += `<p style="${F}font-size:13px;margin:0 0 8px">${linhaM(m, s.mt)}</p>`;
+    if (m === 'infra') {
+      const prod = []; for (const r of doMod('infra')) for (const x of meds(r)) if (x.data === dia) prod.push([r, x]);
+      if (prod.length) out += `<p style="${F}font-size:13px;font-weight:700;margin:6px 0 4px">Produção do dia</p><table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-bottom:10px"><tr>${th('Trecho')}${th('Tipo / dimensão / local')}${thn('Quantidade')}${th('Obs.')}</tr>${prod.map(([r, x]) => `<tr>${td(`<b>${esc(r.ref.tag)}</b>`, 'white-space:nowrap')}${td(esc(M.sub(r.ref)), `font-size:12px;color:${COR.mut}`)}${tdn(`${esc(fm(nn(x.qtd)))} ${esc(x.un || 'm')}`)}${td(esc(x.obs || ''))}</tr>`).join('')}</table>`;
+    }
+    out += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Etapa')}${thn('Dia')}${thn('Acum.')}${thn('Prev.')}${thn('%')}${th('Avanço <span style="font-weight:400">(■ no dia)</span>').replace('■', `<span style="color:#d4a800">■</span>`)}</tr>
+    ${s.et.map(x => `<tr>${td(esc(x.e.l), x.d ? 'font-weight:700' : '')}${tdn(x.d ? `<b>${x.d}</b>` : '–')}${tdn(x.ok)}${tdn(x.aplic)}${tdn(fmt(pct(x.ok, x.aplic), 0) + '%')}${td(barra([[pct(x.ok - x.d, x.aplic), COR[m]], [pct(x.d, x.aplic), COR.hoje]]), 'width:28%')}</tr>`).join('')}</table>`;
+    if (s.movDia.length) {
+      const lim = 40;
+      out += `<p style="${F}font-size:13px;font-weight:700;margin:14px 0 4px">Executado no dia · ${s.movDia.length} ${M.ums}</p>
+      <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('TAG')}${th(m === 'cabos' ? 'DE → PARA' : 'Descrição')}${th('Etapas no dia')}${th('Situação')}</tr>
+      ${s.movDia.slice(0, lim).map(v => `<tr>${td(`<b>${esc(v.r.ref.tag)}</b>`, 'white-space:nowrap')}${td(esc(m === 'cabos' ? `${v.r.ref.origem || '?'} → ${v.r.ref.destino || '?'}${v.r.ref.formacao ? ' · ' + v.r.ref.formacao : ''}` : m === 'infra' ? M.sub(v.r.ref) : (v.r.ref.tipo || '')), `font-size:12px;color:${COR.mut}`)}${td(esc(descMov(v)))}${td(v.st.k === 'ok' ? `<b style="color:${COR.ok}">Concluído</b>` : `${v.st.n}/${v.st.tot}`, 'white-space:nowrap')}</tr>`).join('')}</table>
+      ${s.movDia.length > lim ? `<p style="${F}font-size:12px;color:${COR.mut}">… e mais ${s.movDia.length - lim} ${M.ums}.</p>` : ''}`;
+    } else out += `<p style="${F}font-size:13px;color:${COR.mut};margin:10px 0 0">Sem avanço registrado no dia.</p>`;
+  }
+  /* Testes e calibrações */
+  const TT = testes(dia);
+  if (TT.some(t => t.tot)) {
+    out += h2('Testes e calibrações');
+    out += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Teste')}${thn('Aprov.')}${thn('Em análise')}${thn('Reprov.')}${thn('A executar')}${thn('Hoje')}${th('Situação')}</tr>${TT.map(t => `<tr>${td(esc(t.l))}${tdn(`<span style="color:${COR_T.aprov}">${t.aprov}</span>`)}${tdn(`<span style="color:${COR_T.anal}">${t.anal}</span>`)}${tdn(`<b style="color:${COR_T.reprov}">${t.reprov || ''}</b>${t.reprov ? '' : '–'}`)}${tdn(t.pend)}${tdn(t.dia ? `<b>${t.dia}</b>` : '–')}${td(barra([[pct(t.aprov, t.tot), COR_T.aprov], [pct(t.anal, t.tot), COR_T.anal], [pct(t.reprov, t.tot), COR_T.reprov]]), 'width:26%')}</tr>`).join('')}</table>`;
+  }
+  /* Pendências */
+  const RP = resumoP(dia);
+  if (RP.ps.length) {
+    out += h2('Pendências', COR.fail);
+    out += `<p style="${F}font-size:13px;margin:0 0 8px"><b style="color:${COR.fail}">${RP.ab.length} abertas</b> (${PEND.prior.map(p => `${RP.porP[p]} ${p.toLowerCase()}`).join(', ')}) · ${RP.co.length} concluídas · no dia: ${RP.novas} novas e ${RP.fechadas} concluídas${RP.atrasadas ? ` · <b style="color:${COR.fail}">${RP.atrasadas} com prazo vencido</b>` : ''}</p>`;
+    const lim = 25, ordP = p => PEND.prior.indexOf(p || 'Média'), ab = [...RP.ab].sort((a, b) => ordP(a.ref.prioridade) - ordP(b.ref.prioridade) || (a.ref.abertura || '').localeCompare(b.ref.abertura || ''));
+    if (ab.length) out += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Prior.')}${th('Pendência')}${th('TAG')}${th('Resp.')}${thn('Dias')}</tr>${ab.slice(0, lim).map(r => `<tr>${td(`<b style="color:${COR_P[r.ref.prioridade || 'Média']}">${esc(r.ref.prioridade || 'Média')}</b>`, 'white-space:nowrap')}${td(esc(r.ref.titulo || ''))}${td(esc(r.ref.tag || ''), 'white-space:nowrap')}${td(esc(r.ref.responsavel || ''), `font-size:12px;color:${COR.mut}`)}${tdn(diasEntre(r.ref.abertura, dia))}</tr>`).join('')}</table>${ab.length > lim ? `<p style="${F}font-size:12px;color:${COR.mut}">… e mais ${ab.length - lim} pendências abertas.</p>` : ''}`;
+  }
+  /* Últimos 7 dias */
+  out += h2('Ritmo dos últimos 7 dias · etapas concluídas por dia');
+  const MR = MS.filter(m => m !== 'infra'), SR = MR.map(m => serie(m, dia)), mx = Math.max(1, ...SR[0].map((x, i) => SR.reduce((t, sr) => t + sr[i][1], 0)));
+  out += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${SR[0].map(([d], i) => `<tr>${td(esc(diaCurto(d)), `white-space:nowrap;width:90px;${d === dia ? 'font-weight:700' : ''}`)}${td(barra(MR.map((m, j) => [SR[j][i][1] / mx * 100, COR[m]]), 12))}${tdn(MR.map((m, j) => `<span style="color:${COR[m]}">${SR[j][i][1]}</span>`).join(' + '), 'width:90px')}</tr>`).join('')}</table>
+  <p style="${F}font-size:12px;color:${COR.mut};margin:6px 0 0">${MR.map(m => `<span style="color:${COR[m]}">■</span> ${MODS[m].nome}`).join(' &nbsp; ')}</p>
+  <p style="${F}font-size:11px;color:${COR.mut};margin:22px 0 0;border-top:1px solid ${COR.lin};padding-top:8px">Gerado pelo app Controle E&amp;I · ${esc(OBRA)} · ${esc(new Date().toLocaleString('pt-BR'))}${S.cfg.user ? ' · ' + esc(S.cfg.user) : ''}</p></div>`;
+  return out;
+}
+const hojeDe = ts => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const assuntoRDO = dia => `RDO E&I - ${OBRA} - ${brData(dia)}`;
+async function copiarRico(html, txt, el) {
+  try {
+    if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) throw new Error('sem ClipboardItem');
+    await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([txt], { type: 'text/plain' }) })]);
+    return true;
+  } catch (e) {
+    const sel = getSelection(), rg = document.createRange(); rg.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(rg);
+    let ok = false; try { ok = document.execCommand('copy'); } catch (x) {}
+    if (ok) sel.removeAllRanges();
+    return ok;
+  }
+}
+
+/* ---------- Testes e calibrações ---------- */
+const TESTES = [
+  { l: 'Calibração de instrumentos', m: 'instr', k: 'calib' },
+  { l: 'Teste de cabos', m: 'cabos', k: 'teste', f: r => r.ref.disc !== 'Fibra óptica' },
+  { l: 'Teste de fibra óptica', m: 'cabos', k: 'teste', f: r => r.ref.disc === 'Fibra óptica', opc: 1 },
+  { l: 'Teste de tubing', m: 'instr', k: 'ttub' },
+  { l: 'Teste de malha', m: 'instr', k: 'tmalha' },
+  { l: 'Teste / energização de equipamentos', m: 'equip', k: 'teste', opc: 1 }
+];
+function testes(dia) {
+  return TESTES.map(t => { const et = MODS[t.m].etapas.find(e => e.k === t.k), o = { ...t, aprov: 0, reprov: 0, anal: 0, pend: 0, tot: 0, dia: 0 };
+    for (const r of doMod(t.m)) { if (t.f && !t.f(r)) continue; const x = r.et[t.k], s = estado(et, x); if (s === 'na') continue; o.tot++;
+      if (s === 'ok') o.aprov++; else if (s === 'fail') o.reprov++; else if (s === 'and') o.anal++; else o.pend++;
+      if (x && x.st === 'ok' && x.data === dia) o.dia++; }
+    return o; }).filter(o => o.tot || !o.opc);
+}
+const COR_T = { aprov: '#1f7a3a', reprov: '#c0261b', anal: '#c98a00', pend: '#c9c9c3' };
+function painelTestes(dia) {
+  const T = testes(dia); if (!T.some(t => t.tot)) return '';
+  return `<section class="card testes" style="margin-top:16px"><h2 style="font-size:21px">Testes e calibrações</h2>
+  <div class="leg leg-s"><span><i style="background:${COR_T.aprov}"></i>Aprovado</span><span><i style="background:${COR_T.anal}"></i>Em análise (sem resultado)</span><span><i style="background:${COR_T.reprov}"></i>Reprovado</span><span><i style="background:${COR_T.pend}"></i>A executar</span></div>
+  ${T.map(t => `<div class="tst"><div class="row" style="justify-content:space-between"><b>${esc(t.l)}</b><span class="note">${t.aprov + t.reprov + t.anal} de ${t.tot} executados${t.dia ? ` · <b style="color:var(--ink)">${t.dia}</b> hoje` : ''}</span></div>
+   <div class="trk" role="img" aria-label="${esc(t.l)}: ${t.aprov} aprovados, ${t.anal} em análise, ${t.reprov} reprovados, ${t.pend} a executar">${['aprov', 'anal', 'reprov'].map(k => `<i style="width:${pct(t[k], t.tot)}%;background:${COR_T[k]}"></i>`).join('')}</div>
+   <div class="tn"><span style="color:${COR_T.aprov}"><b>${t.aprov}</b> aprovados</span><span style="color:${COR_T.anal}"><b>${t.anal}</b> em análise</span><span style="color:${COR_T.reprov}"><b>${t.reprov}</b> reprovados</span><span class="note"><b>${t.pend}</b> a executar</span></div></div>`).join('')}</section>`;
+}
+function metroBox(m, mt) {
+  if (m === 'equip') return `<div class="mtr"><div class="row" style="justify-content:space-between"><span><b>${fm(mt.un)}</b> de ${fm(mt.prev)} unidades montadas</span><span class="note">${fmt(pct(mt.un, mt.prev), 0)}%${mt.unDia ? ` · <b style="color:var(--ink)">+${fm(mt.unDia)} un</b> hoje` : ''}</span></div><div class="trk"><i style="width:${pct(mt.un - mt.unDia, mt.prev)}%;background:${COR.equip}"></i><i style="width:${pct(mt.unDia, mt.prev)}%;background:${COR.hoje}"></i></div></div>`;
+  if (m === 'cabos') return `<div class="mtr"><div class="row" style="justify-content:space-between"><span><b>${fm(mt.feito)}</b> de ${fm(mt.prev)} m lançados</span><span class="note">${fmt(pct(mt.feito, mt.prev), 0)}%${mt.dia ? ` · <b style="color:var(--ink)">+${fm(mt.dia)} m</b> hoje` : ''}</span></div><div class="trk"><i style="width:${pct(mt.feito - mt.dia, mt.prev)}%;background:${COR.cabos}"></i><i style="width:${pct(mt.dia, mt.prev)}%;background:${COR.hoje}"></i></div></div>`;
+  return `<div class="mtr"><div class="row" style="justify-content:space-between"><span><b>${fm(mt.feito)} m</b> montados${mt.un ? ` · <b>${fm(mt.un)}</b> un` : ''}${mt.prev ? ` de ${fm(mt.prev)} m previstos` : ''}</span><span class="note">${mt.dia ? `<b style="color:var(--ink)">+${fm(mt.dia)} m</b> hoje` : 'sem produção hoje'}</span></div>${mt.prev ? `<div class="trk"><i style="width:${pct(mt.feito - mt.dia, mt.prev)}%;background:${COR.infra}"></i><i style="width:${pct(mt.dia, mt.prev)}%;background:${COR.hoje}"></i></div>` : ''}</div>`;
+}
+function vInicio() {
+  const d = hoje(), ST = Object.fromEntries(Object.keys(MODS).map(m => [m, stats(m, d)]));
+  const nada = !ST.cabos.total && !ST.instr.total;
+  V.innerHTML = `<div class="h"><div><h1>Acompanhamento E&amp;I</h1><p class="sub">${esc(OBRA)} · ${esc(new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }))}</p></div></div>
+  <div class="busca-geral"><input class="inp" id="bg" type="search" placeholder="Buscar TAG de cabo ou instrumento" aria-label="Buscar TAG"><div id="bgRes"></div></div>
+  ${pode('editar') ? '<div class="row" style="margin-top:8px"><a class="btn" href="#msg">Lançar por mensagem do WhatsApp</a></div>' : ''}
+  ${nada ? `<div class="empty" style="margin-top:16px"><h3>Nenhum cabo ou instrumento cadastrado</h3><p>Importe a lista de cabos e a de instrumentos, cadastre pela busca, ou carregue um exemplo para conhecer o app.</p>${pode('admin') ? '<div class="row" style="justify-content:center"><a class="btn pri" href="#importar">Importar listas</a><button class="btn" id="exBtn" type="button">Carregar exemplo</button></div>' : '<p class="note">Assim que a equipe sincronizar, os itens aparecem aqui.</p>'}</div>` : ''}
+  <div class="home">
+  ${Object.entries(ST).map(([m, s]) => { const sit = situacao(m); if (opcional(m) && !s.total) return ''; return `<a class="mod" href="#${m}" style="--mc:${COR[m]}"><div class="mt"><div><h2>${MODS[m].nome}</h2><p class="note" style="margin:2px 0 0">${s.total} ${MODS[m].ums} · avanço por etapas ${fmt(s.fis)}%</p></div><span class="seta" aria-hidden="true">›</span></div>
+   <div class="mg">${rosca(sit)}${legendaSit(sit)}</div>
+   ${s.mt ? metroBox(m, s.mt) : ''}
+   <div class="m7"><div class="row" style="justify-content:space-between"><span class="note">${m === 'infra' ? 'Metros montados' : 'Etapas concluídas'} · últimos 7 dias</span><span class="note"><b style="color:var(--ink)">${m === 'infra' ? fm(s.mt.dia) + ' m' : s.etDia}</b> hoje</span></div>${colunas7(m, d)}</div></a>`; }).join('')}
+  </div>
+  ${cardProgHoje()}${painelTestes(d)}${resumoPend()}
+  <div class="row" style="margin-top:18px"><a class="btn dk" href="#relatorios">Relatório do dia para o RDO</a></div>`;
+  const ex = $('#exBtn'); if (ex) ex.onclick = exemplo;
+  const bg = $('#bg');
+  bg.oninput = () => {
+    const t = norm(bg.value), out = $('#bgRes');
+    if (!t) { out.innerHTML = ''; return; }
+    const rs = [...S.recs.values()].filter(r => vivo(r) && Object.hasOwn(MODS, r.mod) && casa(r.ref.tag, bg.value)).sort(porTag).slice(0, 8);
+    out.innerHTML = `<div class="list">${rs.map(r => linha(r, 1)).join('')}</div>${rs.length ? '' : `<div class="nf"><p><b>${esc(normTag(bg.value))}</b> não está cadastrado.</p>${pode('editar') ? '<div class="row"><button class="btn pri" type="button" data-cad="cabos">Cadastrar como cabo</button><button class="btn pri" type="button" data-cad="instr">Cadastrar como instrumento</button></div>' : '<p class="note">Seu perfil é de consulta: peça o cadastro a um técnico ou ao administrador.</p>'}</div>`}`;
+    for (const b of out.querySelectorAll('[data-cad]')) b.onclick = () => cadastro(b.dataset.cad, bg.value);
+  };
+}
+
+function vLista(m) {
+  const M = MODS[m], q = S.q[m], s = stats(m, hoje());
+  const t = norm(q.t);
+  let rs = doMod(m).filter(r => {
+    if (t && !casa(r.ref.tag, q.t) && !casa(Object.values(r.ref).join(' '), q.t)) return false;
+    if (q.d && M.filtro && (r.ref[M.filtro.k] || '') !== q.d) return false;
+    const st = status(r);
+    if (q.f === 'pend' && st.k === 'ok') return false;
+    if (q.f === 'conc' && st.k !== 'ok') return false;
+    if (q.f === 'nini' && (st.k === 'ok' || st.ini)) return false;
+    if (q.f === 'rep' && st.k !== 'fail') return false;
+    if (q.f === 'lib' || q.f === 'blq') { if (feita(estado(M.etapas[0], r.et.lanc))) return false; const sr = situacaoRota(r); if (!sr || sr.liberada !== (q.f === 'lib')) return false; }
+    if (q.f.startsWith('et:')) { const et = M.etapas.find(e => e.k === q.f.slice(3)); if (feita(estado(et, r.et[et.k]))) return false; }
+    return true;
+  });
+  if (t) { const c = compacto(q.t), pos = r => { const x = compacto(r.ref.tag); return x === c ? 0 : x.endsWith(c) ? 1 : x.includes(c) ? 2 : 3; }; rs.sort((a, b) => pos(a) - pos(b) || porTag(a, b)); } else rs.sort(porTag);
+  const tot = rs.length; rs = rs.slice(0, S.lim);
+  V.innerHTML = `<div class="h"><div><h1>${M.nome}</h1><p class="sub">${s.total} ${M.ums} · ${s.conc} concluídos · ${s.pend} pendentes${m === 'cabos' ? ` · <b>${fm(s.mt.feito)}</b> de ${fm(s.mt.prev)} m lançados` : m === 'infra' ? ` · <b>${fm(s.mt.feito)} m</b> montados${s.mt.un ? ` · ${fm(s.mt.un)} un` : ''}` : m === 'equip' ? ` · <b>${fm(s.mt.un)}</b> de ${fm(s.mt.prev)} un montadas` : ''}</p></div>${pode('editar') ? `<button class="btn pri" id="novo" type="button">+ Cadastrar ${M.um}</button>` : ''}</div>
+  ${m === 'equip' && pode('editar') ? `<div class="row" style="margin:-6px 0 14px"><button class="btn sm" id="sugE" type="button">Sugestões da lista de cabos</button></div>` : ''}
+  ${m === 'infra' && pode('editar') ? `<div class="row" style="margin:-6px 0 14px"><button class="btn sm" id="gerT" type="button">Gerar trechos das rotas dos cabos</button>${pode('admin') ? '<button class="btn sm" id="lote" type="button">Concluir trechos em lote</button>' : ''}</div>` : ''}
+  <details class="card resumo" style="--mc:${COR[m]}"><summary>Avanço por etapa · ${fmt(s.fis)}%</summary>${legendaSit(situacao(m))}${barras(s, m)}</details>
+  <div class="tools"><input class="inp q" id="busca" type="search" placeholder="Buscar TAG${m === 'cabos' ? ', DE, PARA' : ', tipo, área'}…" value="${esc(q.t)}" aria-label="Buscar">
+   <select class="inp" id="filtro" aria-label="Filtro"><option value="">Todos</option><option value="pend">Pendentes</option><option value="conc">Concluídos</option><option value="nini">Não iniciados</option><option value="rep">Teste reprovado</option>${m === 'cabos' ? '<option value="lib">A lançar com rota liberada</option><option value="blq">A lançar com rota pendente</option>' : ''}${M.etapas.map(e => `<option value="et:${e.k}">Falta: ${esc(e.l)}</option>`).join('')}</select>
+   ${M.filtro ? `<select class="inp" id="disc" aria-label="${esc(M.filtro.l)}"><option value="">${esc(M.filtro.l)}</option>${M.filtro.o.map(o => `<option>${esc(o)}</option>`).join('')}</select>` : '<span></span>'}</div>
+  ${tot ? `<p class="note" style="margin:0 0 6px">${tot} encontrado(s)</p><div class="list">${rs.map(linha).join('')}</div>${tot > S.lim ? `<p style="text-align:center"><button class="btn" id="mais" type="button">Mostrar mais (${tot - S.lim})</button></p>` : ''}`
+    : q.t ? `<div class="nf"><p><b>${esc(normTag(q.t))}</b> não encontrado${q.f ? ' com este filtro' : ''}.</p><div class="row">${q.f ? '<button class="btn" type="button" id="semF">Buscar em todos</button>' : ''}${pode('editar') ? `<button class="btn pri" type="button" id="cadQ">Cadastrar ${esc(normTag(q.t))}</button>` : ''}</div></div>`
+    : `<div class="empty"><h3>${doMod(m).length ? 'Nada com este filtro' : 'Lista vazia'}</h3><p>${doMod(m).length ? 'Troque o filtro para ver os demais.' : m === 'infra' ? 'Gere os trechos identificados (banco de dutos S-, eletrocalhas EC-, eletrodutos ELE-) a partir das rotas da lista de cabos e cadastre os trechos expostos no campo.' : 'Importe a lista da obra ou cadastre manualmente.'}</p>${doMod(m).length || !pode('admin') ? '' : '<a class="btn pri" href="#importar">Importar lista</a>'}</div>`}`;
+  $('#filtro').value = q.f; if ($('#disc')) $('#disc').value = q.d;
+  $('#busca').oninput = e => { q.t = e.target.value; S.lim = 150; const pos = e.target.selectionStart; vLista(m); const b = $('#busca'); b.focus(); try { b.setSelectionRange(pos, pos); } catch (x) {} };
+  $('#filtro').onchange = e => { q.f = e.target.value; S.lim = 150; vLista(m); };
+  if ($('#disc')) $('#disc').onchange = e => { q.d = e.target.value; vLista(m); };
+  if ($('#mais')) $('#mais').onclick = () => { S.lim += 300; vLista(m); };
+  if ($('#semF')) $('#semF').onclick = () => { q.f = ''; q.d = ''; vLista(m); };
+  if ($('#cadQ')) $('#cadQ').onclick = () => cadastro(m, q.t);
+  if ($('#novo')) $('#novo').onclick = () => cadastro(m, q.t);
+  if ($('#sugE')) $('#sugE').onclick = sugerirEquip;
+  if ($('#gerT')) $('#gerT').onclick = () => { const n = gerarTrechos(); toast(n ? `${n} trechos criados a partir das rotas dos cabos` : 'Nenhum trecho novo: todos já estão cadastrados'); vLista(m); };
+  if ($('#lote')) $('#lote').onclick = () => loteInfra(rsTodos());
+  function rsTodos() { const keep = S.lim; S.lim = 1e9; const r = doMod(m).filter(r => (!q.d || r.ref.tipo === q.d) && status(r).k !== 'ok'); S.lim = keep; return r; }
+}
+/* Equipamentos citados como DE/PARA na lista de cabos (postes, biruta, compressor…) + itens comuns sem lista */
+function sugerirEquip() {
+  const tipoDe = t => /POSTE/.test(t) ? 'Poste de iluminação' : /BIRUTA/.test(t) ? 'Biruta' : /-K-\d/.test(t) ? 'Compressor' : /TRANSF|TRAFO/.test(t) ? 'Transformador' : /FOTOVOLT|SOLAR/.test(t) ? 'Placas fotovoltaicas' : 'Outro';
+  const vist = new Map();
+  for (const c of doMod('cabos')) for (const [t, a] of [[c.ref.destino, c.ref.areaPara], [c.ref.origem, c.ref.areaDe]]) {
+    const n = normTag(t); if (!n || vist.has(n)) continue;
+    if (/POSTE|BIRUTA|FOTOC|TRANSF|TRAFO|FOTOVOLT|SOLAR/.test(n) || /-K-\d+[A-Z]?$/.test(n)) vist.set(n, { tag: n, tipo: tipoDe(n), local: a || '', descricao: '', origem: 'lista de cabos' });
+  }
+  for (const x of [{ tag: 'TRAFO-CONCESSIONARIA', tipo: 'Transformador', descricao: 'Transformador monofásico da concessionária (alimentação do eletrocentro)' }, { tag: 'PLACAS-FV', tipo: 'Placas fotovoltaicas', descricao: 'Conjunto de placas fotovoltaicas', qtd: '' }]) vist.set(x.tag, { ...x, origem: 'item comum' });
+  const lista = [...vist.values()].filter(x => !vivo(S.recs.get('equip:' + x.tag)));
+  if (!lista.length) return toast('Todas as sugestões já estão cadastradas');
+  modal(`<h3>Sugestões de equipamentos</h3><p class="sub">Marque o que quer cadastrar. Dá para completar os dados depois.</p>
+  <div class="list" style="margin-top:8px">${lista.map((x, i) => `<label class="chk" style="margin:0;border-bottom:1px solid var(--con)"><input type="checkbox" data-i="${i}" checked><span><b>${esc(x.tag)}</b> · ${esc(x.tipo)}<span class="d note" style="display:block">${esc([x.descricao, x.local, 'da ' + x.origem].filter(Boolean).join(' · '))}</span></span></label>`).join('')}</div>
+  <div class="row"><button class="btn" type="button" data-x>Cancelar</button><button class="btn pri" type="button" id="sgOk">Cadastrar marcados</button></div>`);
+  $('#sgOk').onclick = () => { const now = Date.now(); let n = 0;
+    for (const cb of document.querySelectorAll('#mbox [data-i]')) if (cb.checked) { const x = lista[+cb.dataset.i], ref = { tag: x.tag, tipo: x.tipo, descricao: x.descricao || '', local: x.local || '', qtd: x.qtd || '', doc: '', criadoPor: S.cfg.user }, r = { id: 'equip:' + x.tag, mod: 'equip', ref, refAt: now, et: {} }; aplicaNaTipo(r, now, S.cfg.user); tocar(r); n++; }
+    fechaModal(); toast(`${n} equipamento(s) cadastrados`); render(); };
+}
+function loteInfra(lista) {
+  const tipos = [...new Set(lista.map(r => r.ref.tipo || 'Sem tipo'))];
+  if (!lista.length) return toast('Nenhum trecho pendente neste filtro');
+  modal(`<h3>Concluir trechos em lote</h3><p class="sub">Marca como feitas as etapas pendentes (as N/A ficam como estão).</p>
+  <div class="fields" style="margin-top:10px"><label class="fld"><span>Tipo</span><select id="lTipo">${tipos.map(t => `<option${t === 'Banco de dutos' ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+  <label class="fld"><span>Data de execução</span><input type="date" id="lData" disabled></label></div>
+  <label class="chk"><input type="checkbox" id="lSem" checked> Já estava pronto (sem data: não conta no avanço do dia)</label>
+  <p class="note" id="lInfo"></p><div class="row"><button class="btn" type="button" data-x>Cancelar</button><button class="btn pri" type="button" id="lOk">Concluir</button></div>`);
+  const info = () => { const n = lista.filter(r => (r.ref.tipo || 'Sem tipo') === $('#lTipo').value).length; $('#lInfo').textContent = `${n} trecho(s) pendente(s) deste tipo serão concluídos.`; };
+  info(); $('#lTipo').onchange = info;
+  $('#lSem').onchange = e => { $('#lData').disabled = e.target.checked; if (!e.target.checked && !$('#lData').value) $('#lData').value = hoje(); };
+  $('#lOk').onclick = () => {
+    const tipo = $('#lTipo').value, data = $('#lSem').checked ? '' : ($('#lData').value || hoje()), now = Date.now(); let n = 0;
+    for (const r of lista) if ((r.ref.tipo || 'Sem tipo') === tipo) { for (const et of MODS.infra.etapas) if (!feita(estado(et, r.et[et.k]))) r.et[et.k] = { ...(r.et[et.k] || {}), st: 'ok', data, obs: (r.et[et.k] || {}).obs || (data ? '' : 'Concluído em lote (já executado)'), at: now, by: S.cfg.user }; tocar(r); n++; }
+    fechaModal(); toast(`${n} trecho(s) concluídos`); render();
+  };
+}
+function linha(r, mostraMod) {
+  const M = MODS[r.mod], st = status(r);
+  return `<button class="it" type="button" data-open="${esc(r.id)}"><span><span class="tag">${esc(r.ref.tag)}</span>${r.dirty ? ' <span class="note">· não sincronizado</span>' : ''}<span class="d">${mostraMod ? `<b>${esc(M.curto)}</b> · ` : ''}${esc(M.sub(r.ref))}${r.mod === 'infra' && metrosItem(r).m ? ` · ${fm(metrosItem(r).m)} m montados` : ''}</span></span>
+  <span class="ir"><span class="mini" aria-hidden="true"><i style="width:${pct(st.n, st.tot)}%"></i></span><span class="num note">${st.n}/${st.tot}</span><span class="chip ${st.k === 'ok' ? 'ok' : st.k === 'fail' ? 'fail' : st.ini ? 'and' : ''}">${st.k === 'ok' ? 'Concluído' : st.k === 'fail' ? 'Reprovado' : 'Pendente'}</span></span></button>`;
+}
+
+/* ---------- Ficha do item: checklist ---------- */
+function campo(f, val, pref = '') {
+  const n = pref + f.k, v = val ?? '', lab = `<span>${esc(f.l)}</span>`;
+  if (f.t === 'sel') return `<label class="fld">${lab}<select name="${n}"><option value=""></option>${f.o.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+  if (f.t === 'txt') return `<label class="fld" style="grid-column:1/-1">${lab}<textarea name="${n}" rows="2">${esc(v)}</textarea></label>`;
+  const typ = f.t === 'date' ? 'date' : 'text', im = f.t === 'num' ? ' inputmode="decimal"' : '', dl = f.o ? ` list="dl-${f.k}"` : '';
+  return `<label class="fld">${lab}<input name="${n}" type="${typ}"${im}${dl} value="${esc(v)}">${f.o ? `<datalist id="dl-${f.k}">${f.o.map(o => `<option value="${esc(o)}">`).join('')}</datalist>` : ''}</label>`;
+}
+const SLAB = { ok: 'Concluída', na: 'Não se aplica', fail: 'Teste reprovado', and: 'Falta resultado do teste', '': 'Pendente' };
+function etapaHTML(r, et, i, aberta) {
+  const e = r.et[et.k] || {}, s = estado(et, r.et[et.k]), sel = e.st || '';
+  const extras = (et.x || []).map(f => campo(f, e[f.k])).join('');
+  const resumo = [e.st === 'ok' && e.data ? brData(e.data) : '', e.cert ? 'Nº ' + e.cert : '', e.obs ? 'obs.: ' + e.obs : ''].filter(Boolean).join(' · ');
+  return `<div class="stp ${s}" data-k="${et.k}"><div class="sh"><span class="sn">${i + 1}</span><span class="sl">${esc(et.l)}<small>${esc(SLAB[s])}${resumo ? ' · ' + esc(resumo) : ''}</small></span></div>
+  <div class="seg" role="group" aria-label="${esc(et.l)}">${[['', 'Pendente'], ['ok', 'Feito'], ['na', 'N/A']].map(([v, l]) => `<button type="button" data-st="${v}" aria-pressed="${sel === v}"${pode('editar') ? '' : ' disabled'}>${l}</button>`).join('')}</div>
+  <details ${aberta ? 'open' : ''}><summary>${e.st === 'ok' ? 'Data, ' + (extras ? (et.x || []).map(f => f.l.toLowerCase()).join(', ') + ' e ' : '') + 'observação' : extras ? (et.x || []).map(f => f.l).join(', ') + ' e observação' : e.obs ? 'Ver observação' : 'Adicionar observação'}</summary>
+  <div class="fields">${e.st === 'ok' ? campo({ k: 'data', l: 'Data de execução', t: 'date' }, e.data) : ''}${extras}${campo({ k: 'obs', l: 'Observação', t: 'txt' }, e.obs)}</div>
+  ${e.at ? `<p class="stamp">Atualizado por ${esc(e.by || '—')} em ${esc(quando(e.at))}</p>` : ''}</details></div>`;
+}
+function abrir(id, manter) {
+  const r = S.recs.get(id); if (!vivo(r)) return;
+  const M = MODS[r.mod], st = status(r), pane = $('#pane');
+  const abertas = new Set(manter ? [...pane.querySelectorAll('.stp details[open]')].map(d => d.closest('.stp').dataset.k) : []);
+  const topo = manter ? pane.scrollTop : 0;
+  pane.innerHTML = `<div class="ph"><button class="btn sm" id="fechar" type="button" aria-label="Voltar">←</button><h2><span class="tag">${esc(r.ref.tag)}</span></h2><span class="chip ${st.k === 'ok' ? 'ok' : st.k === 'fail' ? 'fail' : 'and'}">${st.k === 'ok' ? 'Concluído' : 'Pendente'}</span></div>
+  <div class="pb">
+  ${r.mod === 'cabos' ? `<div class="dexpara"><div><span>DE${r.ref.areaDe ? ' · ' + esc(r.ref.areaDe) : ''}</span><b>${esc(r.ref.origem || '—')}</b></div><i aria-hidden="true">→</i><div><span>PARA${r.ref.areaPara ? ' · ' + esc(r.ref.areaPara) : ''}</span><b>${esc(r.ref.destino || '—')}</b></div></div>${r.ref.formacao ? `<p class="lead" style="font-size:17px;margin-top:8px">${esc(r.ref.formacao)}</p>` : ''}` : `<p class="lead">${esc(M.sub(r.ref))}</p>`}
+  <p class="sub" style="margin:6px 0 10px">${esc(M.sub2(r.ref))}</p>
+  <div class="prog"><div class="trk"><i class="a" style="width:${pct(st.n, st.tot)}%"></i></div><span class="num">${st.n} de ${st.tot} etapas</span></div>
+  ${st.k !== 'ok' ? `<p class="note">Falta: ${esc(pendentes(r).map(e => e.c).join(', '))}</p>` : ''}
+  ${r.mod === 'cabos' ? blocoRota(r) : ''}
+  <div class="stps">${M.etapas.map((et, i) => etapaHTML(r, et, i, abertas.has(et.k))).join('')}</div>
+  ${r.mod === 'infra' || r.mod === 'equip' ? blocoInfra(r) : ''}
+  <details class="card" style="margin-top:16px"><summary style="font-weight:700;cursor:pointer;min-height:32px">Dados de cadastro</summary><form id="fref" style="margin-top:10px"><div class="fields">${M.ref.map(f => campo(f, r.ref[f.k], 'ref_')).join('')}</div>
+  ${pode('editar') ? `<div class="row" style="margin-top:12px"><button class="btn dk" type="submit">Salvar cadastro</button>${pode('admin') ? `<button class="btn sm del" type="button" id="excluir">Excluir ${M.um}</button>` : ''}</div>` : ''}</form></details>
+  ${r.ref.criadoPor ? `<p class="stamp">Cadastrado por ${esc(r.ref.criadoPor)}</p>` : ''}</div>`;
+  $('#sheet').classList.add('open'); document.body.style.overflow = 'hidden'; pane.scrollTop = topo;
+  $('#fechar').onclick = fechar;
+  for (const box of pane.querySelectorAll('.stp')) {
+    const k = box.dataset.k, et = M.etapas.find(x => x.k === k);
+    for (const b of box.querySelectorAll('[data-st]')) b.onclick = () => {
+      const cur = S.recs.get(id).et[k] || {}, p = { st: b.dataset.st };
+      if (p.st === 'ok' && !cur.data) p.data = hoje();
+      if (p.st === 'ok' && k === 'lanc' && !cur.comp && r.ref.comp) p.comp = r.ref.comp;
+      setEtapa(id, k, p);
+      if (p.st === 'ok' && et.teste && !cur.res) { abrir(id, true); const d = pane.querySelector(`.stp[data-k="${k}"] details`); d.open = true; const c = d.querySelector('[name=cert]'); if (c) c.focus(); toast('Informe o nº e o resultado do teste'); }
+      else abrir(id, true);
+    };
+    for (const inp of box.querySelectorAll('input,select,textarea')) inp.onchange = () => { setEtapa(id, k, { [inp.name]: inp.value.trim() }); abrir(id, true); };
+  }
+  if (!pode('editar')) for (const el of pane.querySelectorAll('.stp input,.stp select,.stp textarea,#fref input,#fref select,#fMed input,#fMed select,#fMed button')) el.disabled = true;
+  const fm2 = $('#fMed'); if (fm2) fm2.onsubmit = ev => { ev.preventDefault(); if (!pode('editar')) return; const fd = Object.fromEntries(new FormData(fm2)); const q = num(fd.qtd); if (typeof q !== 'number' || q <= 0) return toast('Informe a quantidade');
+    setEtapa(id, 'm_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), { st: 'med', data: fd.data || hoje(), qtd: String(q), un: fd.un, obs: String(fd.obs || '').trim() }); abrir(id, true); };
+  for (const b of pane.querySelectorAll('[data-delmed]')) b.onclick = () => confirmar('Apagar esta medição?', 'Apagar', () => { setEtapa(id, b.dataset.delmed, { st: 'del' }); abrir(id, true); });
+  $('#fref').onsubmit = ev => { ev.preventDefault(); if (pode('editar')) salvarRef(id, ev.target); };
+  if ($('#excluir')) $('#excluir').onclick = () => confirmar(`Excluir ${r.ref.tag}? O item sai da lista de toda a equipe após sincronizar.`, 'Excluir', () => { const rr = S.recs.get(id); rr.ref = { ...rr.ref, _del: 1 }; rr.refAt = Date.now(); tocar(rr); fechar(); toast('Excluído'); });
+}
+function blocoRota(r) {
+  const sr = situacaoRota(r); if (!sr) return '';
+  const lanc = feita(estado(MODS.cabos.etapas[0], r.et.lanc));
+  const cls = { ok: 'ok', pend: 'and', nc: '', exp: '' }, txt = { ok: 'concluído', pend: 'pendente', nc: 'não cadastrado', exp: 'exposto, sem identificação' };
+  return `<div class="rota ${sr.liberada ? 'lib' : 'blq'}"><b>${lanc ? 'Rota' : sr.liberada ? 'Rota liberada para lançamento' : 'Rota com trecho pendente'}</b>
+  <div class="chips" style="justify-content:flex-start;margin-top:6px">${sr.itens.map(x => x.id ? `<button type="button" class="chip ${cls[x.k]}" data-open="${esc(x.id)}">${esc(x.t)} · ${txt[x.k]}</button>` : `<span class="chip ${cls[x.k]}">${esc(x.t === 'ELETRODUTO' ? 'Eletroduto' : x.t)} · ${txt[x.k]}</span>`).join('')}</div>
+  ${sr.temExp ? '<p class="note" style="margin:6px 0 0">O eletroduto exposto final não tem identificação: confira no campo ou cadastre o trecho em Infraestrutura.</p>' : ''}</div>`;
+}
+function blocoInfra(r) {
+  const ms = meds(r), x = metrosItem(r), cab = /^(S-|EC-|ELE-)/.test(r.ref.tag) ? cabosDoTrecho(r.ref.tag) : [];
+  const eq = r.mod === 'equip';
+  if (eq && !nn(r.ref.qtd) && !ms.length) return `<p class="note" style="margin-top:12px">Para conjuntos (ex.: placas fotovoltaicas), informe a quantidade prevista no cadastro e lance aqui a produção diária em unidades.</p>`;
+  return `<section class="card" style="margin-top:14px"><h3 style="font-size:18px">Produção</h3><p class="sub">Lance as quantidades montadas por dia. Total: ${eq ? `<b>${fm(x.u)} un</b>${nn(r.ref.qtd) ? ` de ${fm(nn(r.ref.qtd))} previstas (${fmt(pct(x.u, nn(r.ref.qtd)), 0)}%)` : ''}` : `<b>${fm(x.m)} m</b>${x.u ? ` · <b>${fm(x.u)} un</b>` : ''}${nn(r.ref.comp) ? ` de ${fm(nn(r.ref.comp))} m previstos (${fmt(pct(x.m, nn(r.ref.comp)), 0)}%)` : ''}`}</p>
+  ${ms.length ? `<div class="scroll" style="margin-top:8px"><table class="tbl"><thead><tr><th>Data</th><th class="num">Qtd.</th><th>Obs.</th><th>Por</th><th></th></tr></thead><tbody>${ms.map(m => `<tr><td>${esc(brData(m.data))}</td><td class="num">${esc(fm(nn(m.qtd)))} ${esc(m.un || 'm')}</td><td>${esc(m.obs || '')}</td><td class="note">${esc(m.by || '')}</td><td>${pode('editar') ? `<button class="btn sm del" type="button" data-delmed="${esc(m.k)}" aria-label="Apagar medição">×</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+  <form id="fMed" class="fields" style="margin-top:10px"><label class="fld"><span>Data</span><input type="date" name="data" value="${hoje()}"></label><label class="fld"><span>Quantidade</span><input name="qtd" inputmode="decimal" required></label>
+  <label class="fld"><span>Unidade</span><select name="un">${eq ? '<option value="un">unidades</option><option value="m">metros</option>' : '<option value="m">metros</option><option value="un">unidades</option>'}</select></label><label class="fld"><span>Observação</span><input name="obs"></label><div class="fld"><span>&nbsp;</span><button class="btn dk" type="submit">Lançar produção</button></div></form></section>
+  ${cab.length ? `<details class="card" style="margin-top:14px"><summary style="font-weight:700;cursor:pointer;min-height:32px">${cab.length} cabo(s) passam por este trecho</summary><div class="list" style="margin-top:8px">${cab.map(linha).join('')}</div></details>` : ''}`;
+}
+function fechar() { $('#sheet').classList.remove('open'); document.body.style.overflow = ''; render(); }
+function tocar(r) { r.upd = Date.now(); r.dirty = 1; S.recs.set(r.id, r); persist(r); agendaSync(); }
+function setEtapa(id, k, patch) {
+  if (!pode('editar')) return toast('Seu perfil é de consulta');
+  const r = S.recs.get(id), ctl = Object.hasOwn(MODS, r.mod), antes = ctl ? status(r).k : '';
+  r.et[k] = { ...(r.et[k] || {}), ...patch, at: Date.now(), by: S.cfg.user };
+  tocar(r);
+  if (ctl && antes !== 'ok' && status(r).k === 'ok') toast(`${r.ref.tag} concluído ✓`);
+  else toast(S.cfg.url && !navigator.onLine ? 'Salvo no aparelho · envia quando houver sinal' : 'Salvo', 1400);
+}
+function salvarRef(id, f) {
+  const r = S.recs.get(id), M = MODS[r.mod], ref = { ...r.ref };
+  for (const fl of M.ref) ref[fl.k] = String(f.elements['ref_' + fl.k].value).trim();
+  ref.tag = normTag(ref.tag); if (!ref.tag) return toast('Informe a TAG');
+  const nid = r.mod + ':' + M.chave(ref);
+  if (nid !== id) {
+    if (vivo(S.recs.get(nid))) return toast(r.mod === 'cabos' ? 'Já existe este cabo (mesma TAG, PARA e formação)' : 'Já existe um instrumento com essa TAG');
+    const nr = { id: nid, mod: r.mod, ref, refAt: Date.now(), et: { ...r.et } };
+    if (S.recs.get(nid)) nr.srv = S.recs.get(nid).srv;
+    tocar(nr); r.ref = { ...r.ref, _del: 1 }; r.refAt = Date.now(); tocar(r); abrir(nid);
+  } else { r.ref = ref; r.refAt = Date.now(); tocar(r); abrir(id, true); }
+  toast('Cadastro salvo');
+}
+function cadastro(m, tag) {
+  const M = MODS[m];
+  modal(`<h3>Cadastrar ${M.um}</h3><p class="note">${m === 'infra' ? 'Trecho exposto sem identificação? Deixe a identificação vazia que o app cria uma (EXP-001, EXP-002…).' : 'Preencha o que tiver; dá para completar depois.'}</p><form id="fn">${campo(M.ref[0], normTag(tag))}<div class="aviso" id="fnAviso" hidden></div><div class="fields" style="margin-top:12px">${M.ref.slice(1).map(f => campo(f, '')).join('')}</div><div class="row"><button class="btn" type="button" data-x>Cancelar</button><button class="btn pri" type="submit">Cadastrar</button></div></form>`);
+  const avisoVivo = () => { const t = normTag($('#fn [name=tag]').value), box = $('#fnAviso'); delete $('#fn').dataset.confirmado; if (!t) { box.hidden = true; return; } const ps = doMod(m).filter(r => compacto(r.ref.tag) === compacto(t)); if (!ps.length) { box.hidden = true; return; } box.hidden = false; box.innerHTML = `Já cadastrado: ${ps.map(r => `<button type="button" class="chip" data-abrir="${esc(r.id)}">${esc(r.ref.tag)}${m === 'cabos' ? ' → ' + esc(r.ref.destino || '?') : ''}</button>`).join(' ')}`; for (const b of box.querySelectorAll('[data-abrir]')) b.onclick = () => { fechaModal(); abrir(b.dataset.abrir); }; };
+  $('#fn [name=tag]').addEventListener('input', avisoVivo); avisoVivo();
+  for (const el of $('#fn').querySelectorAll('input,select')) if (el.name !== 'tag') el.addEventListener('input', () => { delete $('#fn').dataset.confirmado; });
+  $('#fn').onsubmit = ev => {
+    ev.preventDefault(); const fd = Object.fromEntries(new FormData(ev.target)), t = normTag(fd.tag) || (m === 'infra' ? proximoExp() : '');
+    if (!t) return toast('Informe a TAG');
+    const ref = {}; for (const f of M.ref) ref[f.k] = String(fd[f.k] || '').trim(); ref.tag = t; ref.criadoPor = S.cfg.user;
+    const id = m + ':' + M.chave(ref);
+    if (vivo(S.recs.get(id))) { fechaModal(); abrir(id); return toast(`${t} já está cadastrado — abri o item existente`, 4000); }
+    const parecidos = doMod(m).filter(r => compacto(r.ref.tag) === compacto(t));
+    if (parecidos.length && !ev.target.dataset.confirmado) {
+      const aviso = $('#fnAviso');
+      aviso.innerHTML = `<b>Atenção: já existe${parecidos.length > 1 ? 'm' : ''} ${parecidos.length} ${parecidos.length > 1 ? M.ums : M.um} com esta TAG${parecidos.some(r => r.ref.tag !== t) ? ' (escrita parecida)' : ''}:</b><div class="list" style="margin:6px 0">${parecidos.map(r => `<button class="it" type="button" data-abrir="${esc(r.id)}"><span><span class="tag">${esc(r.ref.tag)}</span><span class="d">${esc(M.sub(r.ref))}</span></span><span class="seta">›</span></button>`).join('')}</div>${m === 'cabos' ? 'Se for outro cabo do mesmo circuito (outro PARA ou outra formação), toque em Cadastrar de novo.' : 'Toque no item para abri-lo, ou em Cadastrar de novo para criar mesmo assim.'}`;
+      aviso.hidden = false; ev.target.dataset.confirmado = '1'; aviso.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      for (const b of aviso.querySelectorAll('[data-abrir]')) b.onclick = () => { fechaModal(); abrir(b.dataset.abrir); };
+      return;
+    }
+    const old = S.recs.get(id), r = { id, mod: m, ref, refAt: Date.now(), et: old ? old.et : {} };
+    if (MODS[m].naTipo) aplicaNaTipo(r, Date.now(), S.cfg.user);
+    tocar(r); fechaModal(); abrir(id); toast('Cadastrado');
+  };
+}
+
+/* ---------- Diálogos ---------- */
+function modal(html) { $('#mbox').innerHTML = html; $('#modal').classList.add('open'); for (const b of $('#mbox').querySelectorAll('[data-x]')) b.onclick = fechaModal; const i = $('#mbox').querySelector('input,select'); if (i) i.focus(); }
+function fechaModal() { $('#modal').classList.remove('open'); }
+function confirmar(txt, ok, fn) { modal(`<h3>Confirmar</h3><p>${esc(txt)}</p><div class="row"><button class="btn" type="button" data-x>Cancelar</button><button class="btn del" type="button" id="cOk">${esc(ok)}</button></div>`); $('#cOk').onclick = () => { fechaModal(); fn(); }; }
+
+/* ================= IMPORTAÇÃO ================= */
+/* Lê Excel (todas as abas), repete o valor das células mescladas em toda a área mesclada
+   e junta cabeçalhos de várias linhas (ex.: ORIGEM / DE / ÁREA) — formato das listas LCA e LIN da obra. */
+async function lerArquivo(file) {
+  const buf = await file.arrayBuffer();
+  if (file.name.toLowerCase().endsWith('.pdf')) return { tipo: 'pdf', abas: { PDF: await pdfLinhas(buf) } };
+  await load('xlsx');
+  const wb = XLSX.read(buf, { type: 'array', cellDates: true }), abas = {};
+  for (const n of wb.SheetNames) {
+    const ws = wb.Sheets[n]; if (!ws || !ws['!ref']) continue;
+    const rg = XLSX.utils.decode_range(ws['!ref']);
+    const op = { header: 1, defval: '', blankrows: true, dateNF: 'yyyy-mm-dd', range: { s: { r: 0, c: 0 }, e: rg.e } };
+    const A = XLSX.utils.sheet_to_json(ws, { ...op, raw: false }), B = XLSX.utils.sheet_to_json(ws, { ...op, raw: true });
+    for (const m of ws['!merges'] || []) for (const T of [A, B]) {
+      const v = (T[m.s.r] || [])[m.s.c] ?? '';
+      for (let r = m.s.r; r <= m.e.r; r++) { T[r] = T[r] || []; for (let c = m.s.c; c <= m.e.c; c++) if (!(r === m.s.r && c === m.s.c)) T[r][c] = v; }
+    }
+    abas[n] = A.map((l, i) => Array.from(l || [], (c, j) => ({ s: String(c ?? '').replace(/\s+/g, ' ').trim(), v: ((B[i] || [])[j]) ?? '' })));
+  }
+  return { tipo: 'xlsx', abas };
+}
+let pdfWorker;
+async function pdfLinhas(buf) {
+  await load('pdfjs');
+  if (!pdfWorker) pdfWorker = URL.createObjectURL(await (await fetch(LIBS.pdfw, { mode: 'cors' })).blob());
+  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
+  const doc = await pdfjsLib.getDocument({ data: buf }).promise, out = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const tc = await (await doc.getPage(p)).getTextContent(), lines = [];
+    for (const it of tc.items) {
+      if (!it.str || !it.str.trim()) continue;
+      const x = it.transform[4], y = it.transform[5];
+      let L = lines.find(l => Math.abs(l.y - y) < 3); if (!L) { L = { y, its: [] }; lines.push(L); }
+      L.its.push({ x, w: it.width, s: it.str });
+    }
+    lines.sort((a, b) => b.y - a.y);
+    for (const L of lines) {
+      L.its.sort((a, b) => a.x - b.x); const cells = []; let cur = null;
+      for (const it of L.its) { if (cur && it.x - (cur.x + cur.w) < 5) { cur.s += (it.x - (cur.x + cur.w) > 1.2 ? ' ' : '') + it.s; cur.w = it.x + it.w - cur.x; } else { cur = { ...it }; cells.push(cur); } }
+      out.push(cells.map(c => ({ s: c.s.trim(), x: c.x })));
+    }
+  }
+  return out;
+}
+/* Cabeçalho = linha h + linhas seguintes sem números (continuação do cabeçalho), no máximo 4. */
+function tabela(L, h, tipo) {
+  const head = L[h] || [];
+  if (tipo === 'pdf') {
+    const xs = head.map(c => c.x);
+    return { cols: head.map(c => c.s), rows: L.slice(h + 1).map(l => { const o = xs.map(() => ''); for (const c of l) { let k = 0; for (let j = 0; j < xs.length; j++) if (c.x >= xs[j] - 6) k = j; o[k] = (o[k] ? o[k] + ' ' : '') + c.s; } return o; }) };
+  }
+  let k = h + 1;
+  while (k < L.length && k <= h + 4 && !(L[k] || []).some(c => /\d/.test(c.s))) k++;
+  const n = Math.max(0, ...L.slice(h, k).map(l => (l || []).length)), cols = [];
+  for (let j = 0; j < n; j++) { const w = []; for (let r = h; r < k; r++) { const t = ((L[r] || [])[j] || {}).s; if (t && w[w.length - 1] !== t) w.push(t); } cols.push(w.join(' ')); }
+  return { cols, rows: L.slice(k).map(l => (l || []).map(c => c.s)) };
+}
+function pontua(textos, M) {
+  const n = textos.map(norm); let s = 0;
+  for (const f of M.ref) if (n.some(x => x && f.sin.includes(x))) s += 2; else if (n.some(x => x && f.sin.some(y => y.length > 3 && x.includes(y)))) s += 1;
+  return s;
+}
+function acharCab(L, M) {
+  let best = 0, bs = -1;
+  for (let i = 0; i < Math.min(40, L.length); i++) { const s = pontua((L[i] || []).map(c => c.s), M); if (s > bs) { bs = s; best = i; } }
+  return { h: best, score: bs };
+}
+function adivinhar(cols, M) {
+  const n = cols.map(norm), map = {}, usado = new Set();
+  for (const pass of [0, 1]) for (const f of M.ref) {
+    if (map[f.k] != null) continue;
+    for (const y of f.sin) {
+      const j = n.findIndex((x, i) => !usado.has(i) && x && (pass === 0 ? x === y : y.length > 3 && x.includes(y)));
+      if (j >= 0) { map[f.k] = j; usado.add(j); break; }
+    }
+  }
+  return map;
+}
+const tagValida = t => t.length >= 3 && t.length <= 45 && /^[A-Z0-9][A-Z0-9\-_/.#()]*$/.test(t) && /[A-Z]/.test(t) && /\d/.test(t);
+const letrasTag = t => { const m = /-([A-Z]+)-\d+[A-Z]?$/.exec(t); return m ? m[1] : ''; };
+const regraForn = (M, ref) => M.fornecedor && M.fornecedor.regras.find(x => x.re.test(letrasTag(ref.tag)) && (!x.desc || x.desc.test(ref.tipo || '')));
+const nomeLista = nome => { const b = nome.replace(/\.[^.]+$/, ''); const m = /^([0-9][\w-]*?)(?:[_ ]+-[_ ]+|$)/.exec(b); return (m ? m[1] : b).slice(0, 60); };
+function analisar(I, aba, mapa) {
+  const M = MODS[I.mod], L = I.abas[aba] || [];
+  const { h, score } = acharCab(L, M), T = tabela(L, h, I.tipo), map = mapa || adivinhar(T.cols, M);
+  const itens = [];
+  if (map.tag != null && score >= 5) for (const row of T.rows) {
+    const tag = normTag(row[map.tag]); if (!tagValida(tag)) continue;
+    const ref = {};
+    for (const f of M.ref) if (map[f.k] != null) { let v = String(row[map[f.k]] ?? '').trim(); if (f.t === 'num' && v) { const x = num(v); v = typeof x === 'number' ? String(Math.round(x * 100) / 100) : v; } if (v !== '') ref[f.k] = v; }
+    ref.tag = tag;
+    if (I.mod === 'cabos') { if (I.disc && !ref.disc) ref.disc = I.disc; if (!ref.doc) ref.doc = nomeLista(I.nome); }
+    else if (!ref.lista) ref.lista = nomeLista(I.nome);
+    itens.push(ref);
+  }
+  return { h, cols: T.cols, map, itens };
+}
+function vImportar() {
+  if (!pode('admin')) { V.innerHTML = '<div class="empty"><h3>Importação restrita ao administrador</h3><p>Peça ao administrador para importar ou atualizar as listas da obra.</p></div>'; return; }
+  V.innerHTML = `<div class="h"><div><h1>Importar listas da obra</h1><p class="sub">Listas de cabos (LCA) e de instrumentos (LIN) em Excel, como vêm do projeto. Reimportar uma revisão atualiza o cadastro e mantém as etapas já lançadas.</p></div></div>
+  <section class="card"><div class="fields"><label class="fld"><span>Importar para</span><select id="iMod"><option value="cabos">Lista de cabos</option><option value="instr">Lista de instrumentos</option></select></label>
+  <label class="fld"><span>Arquivo (.xlsx, .xls, .csv ou .pdf)</span><input type="file" id="iArq" accept=".xlsx,.xls,.xlsm,.csv,.pdf"></label></div>
+  <div class="row" style="margin-top:12px"><button class="btn sm" id="modeloC" type="button">Modelo simples · cabos</button><button class="btn sm" id="modeloI" type="button">Modelo simples · instrumentos</button></div>
+  <p class="note">As listas ficam só no seu servidor da equipe (planilha Google), não no código do app.</p></section><div id="iPrev"></div>`;
+  $('#iMod').value = S.imp ? S.imp.mod : 'cabos';
+  $('#iMod').onchange = () => { if (S.imp) { S.imp.mod = $('#iMod').value; prepImp(); } };
+  $('#iArq').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; $('#iPrev').innerHTML = '<p>Lendo arquivo…</p>';
+    const nl = norm(f.name);
+    if (/\blin\b|instrumentos/.test(nl) && !/cabos/.test(nl)) $('#iMod').value = 'instr'; else if (/\blca\b|cabos/.test(nl)) $('#iMod').value = 'cabos';
+    try { const d = await lerArquivo(f); S.imp = { ...d, nome: f.name, mod: $('#iMod').value, na: true, forn: MODS.instr.fornecedor.detecta.test(nl), disc: /eletrica/.test(nl) ? 'Elétrica' : /instrumentac/.test(nl) ? 'Instrumentação' : /automac/.test(nl) ? 'Automação' : '' }; prepImp(); }
+    catch (err) { $('#iPrev').innerHTML = `<p class="note" style="color:var(--bad)">Não foi possível ler: ${esc(err.message)}</p>`; }
+  };
+  $('#modeloC').onclick = () => modelo('cabos'); $('#modeloI').onclick = () => modelo('instr');
+  if (S.imp) prevImp();
+}
+function prepImp() {
+  const I = S.imp;
+  I.res = {}; for (const a of Object.keys(I.abas)) I.res[a] = analisar(I, a);
+  const boas = Object.keys(I.res).filter(a => I.res[a].itens.length);
+  I.aba = boas.length > 1 ? '*' : boas[0] || Object.keys(I.abas)[0];
+  prevImp();
+}
+/* TAG dupla da lista (ex.: 08-0000-TIT/TE-001) vira dois instrumentos: 08-0000-TIT-001 e 08-0000-TE-001 */
+const TIPO_ELEM = { TE: 'ELEMENTO DE TEMPERATURA', PE: 'ELEMENTO DE PRESSÃO', FE: 'ELEMENTO DE VAZÃO', LE: 'ELEMENTO DE NÍVEL' };
+function dividirTag(ref) {
+  const m = /^(.*-)([A-Z]+)\/([A-Z]+)(-\d+[A-Z]?)$/.exec(ref.tag || ''); if (!m) return [ref];
+  const a = m[1] + m[2] + m[4], b = m[1] + m[3] + m[4];
+  return [{ ...ref, tag: a, origemTag: ref.tag, integrado: b }, { ...ref, tag: b, tipo: TIPO_ELEM[m[3]] || ref.tipo, origemTag: ref.tag, integrado: a }];
+}
+function itensImp(I) {
+  const abas = I.aba === '*' ? Object.keys(I.res) : [I.aba], M = MODS[I.mod], vistos = new Map();
+  for (const a of abas) for (const ref0 of I.res[a].itens) for (const ref of I.mod === 'instr' ? dividirTag(ref0) : [ref0]) { if (I.mod === 'instr' && I.forn && !regraForn(M, ref)) continue; const k = M.chave(ref); vistos.set(k, { ...(vistos.get(k) || {}), ...ref }); }
+  return [...vistos.values()];
+}
+const abasTot = I => new Set((I.aba === '*' ? Object.keys(I.res) : [I.aba]).flatMap(a => I.res[a].itens.map(r => r.tag))).size;
+function prevImp() {
+  const I = S.imp, M = MODS[I.mod], uma = I.aba !== '*', R = uma ? I.res[I.aba] : null;
+  const itens = itensImp(I), novos = itens.filter(r => !vivo(S.recs.get(I.mod + ':' + M.chave(r)))).length;
+  const nNA = I.mod === 'instr' && I.na && !I.forn ? itens.reduce((s, r) => s + (M.autoNA || []).filter(x => NA(r[x.campo])).reduce((t, x) => t + x.etapas.length, 0), 0) : 0;
+  const abasOk = Object.keys(I.res).filter(a => I.res[a].itens.length);
+  const opt = sel => `<option value="">— não importar —</option>${R.cols.map((c, j) => `<option value="${j}"${sel === j ? ' selected' : ''}>${esc((c || 'Coluna ' + (j + 1)).slice(0, 60))}</option>`).join('')}`;
+  const mostra = M.ref.filter(f => itens.some(r => r[f.k]));
+  $('#iPrev').innerHTML = `<section style="margin-top:18px"><h3>${esc(I.nome)}</h3>
+  <div class="fields" style="margin:12px 0"><label class="fld"><span>Aba</span><select id="iAba">${abasOk.length > 1 ? `<option value="*"${I.aba === '*' ? ' selected' : ''}>Todas as abas com lista (${abasOk.length})</option>` : ''}${Object.keys(I.abas).map(a => `<option value="${esc(a)}"${a === I.aba ? ' selected' : ''}>${esc(a)} · ${I.res[a].itens.length} itens</option>`).join('')}</select></label>
+  ${uma ? `<label class="fld"><span>Linha do cabeçalho</span><input id="iH" type="number" min="1" value="${R.h + 1}" inputmode="numeric"></label>` : ''}
+  ${I.mod === 'cabos' ? `<label class="fld"><span>Disciplina desta lista</span><select id="iDisc"><option value="">Não informar</option>${M.ref[1].o.map(o => `<option${o === I.disc ? ' selected' : ''}>${o}</option>`).join('')}</select></label>` : ''}</div>
+ ${I.mod === 'instr' ? `<label class="chk"><input type="checkbox" id="iForn" ${I.forn ? 'checked' : ''}> Lista de painel do fornecedor (WHCP): importar só transmissores, solenoides e itens com calibração; as demais etapas ficam N/A (montado de fábrica)</label>
+  ${I.forn ? `<p class="note" style="margin:4px 0 0 32px">${M.fornecedor.regras.map(x => `${itens.filter(r => x === regraForn(M, r)).length} ${x.nome}`).join(' · ')} · mais o próprio painel WHCP (montagem e tubings de interligação) · ${abasTot(I) - itens.length} válvulas manuais e outros itens ficam de fora</p>` : ''}` : ''}
+  ${I.mod === 'instr' && !I.forn ? `<label class="chk"><input type="checkbox" id="iNA" ${I.na ? 'checked' : ''}> Marcar N/A nas etapas que a lista indica N/A (típico elétrico, típico de processo, diagrama de malha) · ${nNA} etapa(s)</label>` : ''}
+  ${uma ? `<details class="card" style="margin-top:10px"><summary style="font-weight:700;cursor:pointer;min-height:32px">Correspondência de colunas (${Object.keys(R.map).length} encontradas)</summary><div class="fields" style="margin-top:10px">${M.ref.map(f => `<label class="fld"><span>${esc(f.l)}${f.k === 'tag' ? ' (obrigatório)' : ''}</span><select data-map="${f.k}">${opt(R.map[f.k])}</select></label>`).join('')}</div></details>` : ''}
+  <h3 style="font-size:17px;margin:16px 0 6px">Prévia</h3><div class="scroll"><table class="tbl"><thead><tr>${mostra.map(f => `<th>${esc(f.l)}</th>`).join('')}</tr></thead><tbody>${itens.slice(0, 8).map(r => `<tr>${mostra.map(f => `<td>${esc(r[f.k] ?? '')}</td>`).join('')}</tr>`).join('') || '<tr><td>Nenhum item encontrado. Confira a aba, a linha do cabeçalho e a coluna da TAG.</td></tr>'}</tbody></table></div>
+  <div class="row" style="margin-top:14px"><button class="btn pri" id="iGo" type="button" ${itens.length ? '' : 'disabled'}>Importar ${itens.length} ${M.ums}</button><span class="note">${novos} novos · ${itens.length - novos} já cadastrados (cadastro atualizado, etapas mantidas)</span></div></section>`;
+  $('#iAba').onchange = e => { I.aba = e.target.value; prevImp(); };
+  if ($('#iDisc')) $('#iDisc').onchange = e => { I.disc = e.target.value; for (const a of Object.keys(I.abas)) I.res[a] = analisar(I, a, a === I.aba ? I.res[a].map : null); prevImp(); };
+  if ($('#iForn')) $('#iForn').onchange = e => { I.forn = e.target.checked; prevImp(); };
+  if ($('#iNA')) $('#iNA').onchange = e => { I.na = e.target.checked; prevImp(); };
+  if ($('#iH')) $('#iH').onchange = e => { const h = Math.max(0, (parseInt(e.target.value, 10) || 1) - 1), L = I.abas[I.aba]; const T = tabela(L, h, I.tipo); I.res[I.aba] = analisarH(I, I.aba, h, adivinhar(T.cols, M)); prevImp(); };
+  for (const s of document.querySelectorAll('[data-map]')) s.onchange = e => { const v = e.target.value, map = { ...R.map }; if (v === '') delete map[s.dataset.map]; else map[s.dataset.map] = +v; I.res[I.aba] = analisarH(I, I.aba, R.h, map); prevImp(); };
+  $('#iGo').onclick = () => importar(I, itens);
+}
+/* Reanalisa com linha de cabeçalho e correspondência escolhidas pelo usuário */
+function analisarH(I, aba, h, map) {
+  const M = MODS[I.mod], T = tabela(I.abas[aba], h, I.tipo);
+  const itens = [];
+  if (map.tag != null) for (const row of T.rows) {
+    const tag = normTag(row[map.tag]); if (!tagValida(tag)) continue;
+    const ref = {}; for (const f of M.ref) if (map[f.k] != null) { const v = String(row[map[f.k]] ?? '').trim(); if (v !== '') ref[f.k] = f.t === 'num' ? v.replace(',', '.') : v; }
+    ref.tag = tag;
+    if (I.mod === 'cabos') { if (I.disc && !ref.disc) ref.disc = I.disc; if (!ref.doc) ref.doc = nomeLista(I.nome); } else if (!ref.lista) ref.lista = nomeLista(I.nome);
+    itens.push(ref);
+  }
+  return { h, cols: T.cols, map, itens };
+}
+function importar(I, itens) {
+  const M = MODS[I.mod], now = Date.now(), mud = [];
+  let nNA = 0;
+  for (const novo of itens) {
+    const id = I.mod + ':' + M.chave(novo), comb = novo.origemTag ? S.recs.get(I.mod + ':' + normTag(novo.origemTag)) : null;
+    if (vivo(comb) && !S.recs.get(id)) S.recs.set(id, { id, mod: I.mod, ref: { ...novo }, refAt: now, et: JSON.parse(JSON.stringify(comb.et || {})) });
+    const old = S.recs.get(id);
+    const ref = { ...(vivo(old) ? old.ref : {}), ...novo }; delete ref._del;
+    const r = old ? { ...old, ref, refAt: now, et: { ...old.et } } : { id, mod: I.mod, ref, refAt: now, et: {} };
+    const rf = I.mod === 'instr' && I.forn ? regraForn(M, ref) : null;
+    if (rf) { if (!ref.area) ref.area = M.fornecedor.area; for (const et of M.etapas) if (!rf.aplica.includes(et.k) && !r.et[et.k]) { r.et[et.k] = { st: 'na', auto: 1, obs: (rf.obs && rf.obs[et.k]) || M.fornecedor.motivo, at: now, by: S.cfg.user }; nNA++; } }
+    else if (I.mod === 'instr' && I.na) for (const x of M.autoNA || []) if (NA(ref[x.campo])) for (const k of x.etapas) if (!r.et[k]) { r.et[k] = { st: 'na', auto: 1, obs: 'N/A automático: ' + x.motivo, at: now, by: S.cfg.user }; nNA++; }
+    r.upd = now; r.dirty = 1; S.recs.set(id, r); mud.push(r);
+  }
+  for (const tg of new Set(itens.map(x => x.origemTag).filter(Boolean))) { const c = S.recs.get(I.mod + ':' + normTag(tg)); if (vivo(c)) { c.ref = { ...c.ref, _del: 1 }; c.refAt = now; c.upd = now; c.dirty = 1; mud.push(c); } }
+  if (I.mod === 'instr' && I.forn && M.fornecedor.painel) {
+    const P = M.fornecedor.painel, ref = { tag: P.tag, tipo: P.tipo, servico: P.servico, area: M.fornecedor.area, lista: nomeLista(I.nome) }, id = 'instr:' + M.chave(ref);
+    if (!vivo(S.recs.get(id))) { const et = {}; for (const [k, obs] of Object.entries(P.na)) et[k] = { st: 'na', auto: 1, obs, at: now, by: S.cfg.user }; const r = { id, mod: 'instr', ref, refAt: now, et, upd: now, dirty: 1 }; S.recs.set(id, r); mud.push(r); }
+  }
+  persist(mud); agendaSync(); S.imp = null; S.q[I.mod].f = ''; S.q[I.mod].t = '';
+  const nT = I.mod === 'cabos' ? gerarTrechos() : 0;
+  toast(`${mud.length} ${M.ums} importados${nNA ? ` · ${nNA} etapas N/A pela lista` : ''}${nT ? ` · ${nT} trechos de infraestrutura criados pelas rotas` : ''}`, 4500); location.hash = I.mod;
+}
+async function modelo(m) {
+  try { await load('xlsx'); const M = MODS[m]; const ws = XLSX.utils.aoa_to_sheet([M.ref.map(f => f.l)]); ws['!cols'] = M.ref.map(() => ({ wch: 24 }));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, M.curto);
+    await entregar(blobXlsx(wb), `Modelo_${M.curto}.xlsx`);
+  } catch (e) { toast(e.message, 5000); }
+}
+
+/* ================= RELATÓRIOS (RDO) ================= */
+const blobXlsx = wb => new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+async function entregar(blob, nome, compartilhar) {
+  const file = new File([blob], nome, { type: blob.type });
+  if (compartilhar) {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: nome }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    toast('Este aparelho não compartilha arquivos direto — baixando para você enviar.', 4000);
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+const listaTags = (arr0, n = 20) => { const c = new Map(); for (const t of arr0) c.set(t, (c.get(t) || 0) + 1); const arr = [...c].map(([t, q]) => q > 1 ? `${t} (${q} cabos)` : t); return arr.length > n ? arr.slice(0, n).join(', ') + ` e mais ${arr.length - n}` : arr.join(', '); };
+const descMov = (v, longo) => [...v.ets.map(e => longo ? e.l : e.c), v.md && v.md.d ? `+${fm(v.md.d)} m` : '', v.md && v.md.ud ? `+${fm(v.md.ud)} un` : ''].filter(Boolean).join(', ');
+const opcional = m => m === 'infra' || m === 'equip';
+const modsAtivos = () => Object.keys(MODS).filter(m => !opcional(m) || doMod(m).length);
+function textoRDO(dia) {
+  const L = [`RDO - Elétrica e Instrumentação - ${OBRA} - ${brData(dia)}`, ''];
+  const LP = progDia(dia).filter(x => ehEI(x.r.ref.disc)), FM = foraManual(dia), FA = foraAuto(dia, progDia(dia));
+  if (LP.length || FM.length) { const AP = aderencia(LP); L.push('PROGRAMAÇÃO × EXECUTADO'); if (LP.length) { L.push(`Aderência: ${Math.round(AP.pAtiv)}% das atividades (${AP.ok} atendidas, ${AP.parc} parciais, ${AP.nao} não atendidas) · ${Math.round(AP.pQtd)}% das quantidades`); for (const x of LP) L.push(`- ${x.r.ref.atividade}: prog. ${fm(x.prev)} ${x.r.ref.un} · real ${fm(x.real)} ${x.r.ref.un} (${TXT_A[x.st]})`); }
+    if (FA.length || FM.length) { L.push('Fora da programação:'); for (const x of FA) L.push(`- ${x.l}: ${fm(x.q)} ${x.un}`); for (const r of FM) L.push(`- ${r.ref.atividade}${r.ref.qtd ? ': ' + fm(nn(r.ref.qtd)) + ' ' + (r.ref.un || '') : ''}`); } L.push(''); }
+  for (const m of modsAtivos()) {
+    const s = stats(m, dia), M = MODS[m];
+    L.push(M.nome.toUpperCase());
+    if (m === 'cabos') L.push(`Metros lançados: ${fm(s.mt.feito)} de ${fm(s.mt.prev)} m (${fmt(pct(s.mt.feito, s.mt.prev), 0)}%)${s.mt.dia ? ` · no dia: ${fm(s.mt.dia)} m` : ''}`);
+    if (m === 'equip') L.push(`Montado: ${fm(s.mt.un)} de ${fm(s.mt.prev)} un${s.mt.unDia ? ` · no dia: ${fm(s.mt.unDia)} un` : ''}`);
+    if (m === 'infra') { L.push(`Montado: ${fm(s.mt.feito)} m${s.mt.un ? ` e ${fm(s.mt.un)} un` : ''}${s.mt.dia || s.mt.unDia ? ` · no dia: ${fm(s.mt.dia)} m${s.mt.unDia ? ` e ${fm(s.mt.unDia)} un` : ''}` : ''}`);
+      for (const r of doMod('infra')) for (const x of meds(r)) if (x.data === dia) L.push(`- ${r.ref.tag} (${M.sub(r.ref)}): ${fm(nn(x.qtd))} ${x.un || 'm'}${x.obs ? ' - ' + x.obs : ''}`); }
+    const ex = s.et.filter(x => x.d);
+    if (!ex.length) L.push('Executado no dia: sem avanço registrado.');
+    else { L.push('Executado no dia:'); for (const x of ex) L.push(`- ${x.e.l}: ${x.d} (${listaTags(s.movDia.filter(v => v.ets.includes(x.e)).map(v => v.r.ref.tag))})`); }
+    if (s.concDia) L.push(`${M.ums[0].toUpperCase() + M.ums.slice(1)} concluídos no dia: ${s.concDia}`);
+    L.push(`Avanço geral: ${s.conc} de ${s.total} ${M.ums} concluídos (${fmt(pct(s.conc, s.total))}%) · ${s.pend} pendentes · avanço por etapas ${fmt(s.fis)}%`, '');
+  }
+  const TT = testes(dia).filter(t => t.tot);
+  if (TT.length) { L.push('TESTES E CALIBRAÇÕES'); for (const t of TT) L.push(`- ${t.l}: ${t.aprov} aprovados, ${t.anal} em análise, ${t.reprov} reprovados, ${t.pend} a executar${t.dia ? ` (${t.dia} no dia)` : ''}`); L.push(''); }
+  const RP = resumoP(dia);
+  if (RP.ps.length) { L.push('PENDÊNCIAS'); L.push(`${RP.ab.length} abertas (${PEND.prior.map(p => `${RP.porP[p]} ${p.toLowerCase()}`).join(', ')}) · ${RP.co.length} concluídas · no dia: ${RP.novas} novas, ${RP.fechadas} concluídas`); for (const r of RP.ab.filter(r => r.ref.prioridade === 'Alta').slice(0, 15)) L.push(`- [Alta] ${r.ref.tag ? r.ref.tag + ': ' : ''}${r.ref.titulo}`); }
+  return L.join('\n').trim();
+}
+function tabelaDia(s) {
+  return `<div class="scroll"><table class="tbl"><thead><tr><th>Etapa</th><th class="num">No dia</th><th class="num">Acum.</th><th class="num">Prev.</th><th class="num">%</th></tr></thead><tbody>${s.et.map(x => `<tr${x.d ? ' class="hl"' : ''}><td>${esc(x.e.l)}</td><td class="num">${x.d || ''}</td><td class="num">${x.ok}</td><td class="num">${x.aplic}</td><td class="num">${fmt(pct(x.ok, x.aplic))}%</td></tr>`).join('')}</tbody></table></div>`;
+}
+/* ---------- Planilha de controle no formato da obra ---------- */
+const XMIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+function marca(et, e) {
+  const s = estado(et, e);
+  if (s === 'na') return 'N/A';
+  if (s === 'fail') return 'Reprovado';
+  if (s === 'and') return 'Testado';
+  if (s === 'ok') return et.teste ? 'Aprovado' : 'OK';
+  return '';
+}
+const obsItem = r => MODS[r.mod].etapas.map(e => { const x = r.et[e.k]; return x && x.obs && !x.auto ? `${e.c}: ${x.obs}` : ''; }).filter(Boolean).join(' | ');
+function linhasControle(m) {
+  const M = MODS[m], rs = doMod(m).sort(porTag);
+  const cols = [['Item', null, 6], ...M.modelo, ['Status', null, 11], ['Observações', null, 34]];
+  const linhas = rs.map((r, i) => cols.map(([h, f]) => {
+    if (h === 'Item') return i + 1;
+    if (h === 'Status') return status(r).k === 'ok' ? 'Concluído' : 'Pendente';
+    if (h === 'Observações') return obsItem(r);
+    if (typeof f === 'function') { const v = f(r); return v ?? ''; }
+    return marca(M.etapas.find(e => e.k === f), r.et[f]);
+  }));
+  const datas = [['TAG', ...(m === 'cabos' ? ['Formação', 'Para'] : ['Tipo']), ...M.etapas.map(e => e.l)], ...rs.map(r => [r.ref.tag, ...(m === 'cabos' ? [r.ref.formacao || '', r.ref.destino || ''] : [r.ref.tipo || '']), ...M.etapas.map(e => { const x = r.et[e.k]; return x && x.st === 'ok' ? brData(x.data) : x && x.st === 'na' ? 'N/A' : ''; })])];
+  return { M, cols, linhas, datas };
+}
+async function gerarControle(m, share) {
+  const { M, cols, linhas, datas } = linhasControle(m), titulo = `${M.titulo} - ${OBRA.toUpperCase()}`, nome = `Controle_${M.curto}_${OBRA.replace(/\s+/g, '')}_${hoje()}.xlsx`;
+  let blob;
+  try {
+    await load('exceljs');
+    const wb = new ExcelJS.Workbook(); wb.creator = S.cfg.user || 'Controle E&I';
+    const ws = wb.addWorksheet(M.curto, { views: [{ state: 'frozen', ySplit: 2 }], pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+    ws.columns = cols.map(c => ({ width: c[2] }));
+    const brd = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } }, fonte = { name: 'Aptos Narrow', size: 9 };
+    ws.mergeCells(1, 1, 1, cols.length);
+    const t = ws.getCell(1, 1); t.value = titulo; t.font = { ...fonte, size: 16, bold: true, color: { argb: 'FFFFFFFF' } };
+    t.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF275317' } }; t.alignment = { horizontal: 'center', vertical: 'middle' }; ws.getRow(1).height = 45;
+    const hr = ws.getRow(2); hr.height = 48;
+    cols.forEach((c, j) => { const x = hr.getCell(j + 1); x.value = c[0]; x.font = { ...fonte, bold: true, color: { argb: 'FF3A7D22' } }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDAF2D0' } }; x.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; x.border = brd; });
+    linhas.forEach((l, i) => { const row = ws.getRow(i + 3); l.forEach((v, j) => { const x = row.getCell(j + 1); x.value = v === '' ? null : v; x.border = brd;
+      x.alignment = { horizontal: j === l.length - 1 ? 'left' : 'center', vertical: 'middle', wrapText: true };
+      const cor = v === 'Reprovado' ? 'FFC0261B' : (v === 'Concluído' || v === 'Aprovado' || v === 'OK') ? 'FF1F7A3A' : v === 'Pendente' ? 'FF9A6A00' : null;
+      x.font = cor ? { ...fonte, bold: j === l.length - 2, color: { argb: cor } } : fonte; }); });
+    ws.autoFilter = { from: { row: 2, column: 1 }, to: { row: 2, column: cols.length } };
+    const L = logoRDO(); if (L) { try { const id = wb.addImage({ base64: L.src, extension: /jpeg/.test(L.src.slice(0, 20)) ? 'jpeg' : 'png' }); const lh = 44; ws.addImage(id, { tl: { col: 0.15, row: 0.2 }, ext: { width: Math.round(L.w * lh / L.h), height: lh } }); } catch (e) {} }
+    const wd = wb.addWorksheet('Datas de execução', { views: [{ state: 'frozen', ySplit: 1 }] });
+    wd.addRows(datas); wd.columns = datas[0].map((h, j) => ({ width: j ? 14 : 20 }));
+    wd.getRow(1).eachCell(x => { x.font = { ...fonte, bold: true, color: { argb: 'FF3A7D22' } }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDAF2D0' } }; x.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; x.border = brd; });
+    wd.getRow(1).height = 40;
+    blob = new Blob([await wb.xlsx.writeBuffer()], { type: XMIME });
+  } catch (e) {
+    await load('xlsx');
+    const ws = XLSX.utils.aoa_to_sheet([[titulo], cols.map(c => c[0]), ...linhas]);
+    ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: cols.length - 1 } }]; ws['!cols'] = cols.map(c => ({ wch: c[2] }));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, M.curto); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(datas), 'Datas de execução');
+    blob = blobXlsx(wb);
+  }
+  await entregar(blob, nome, share);
+}
+function vRel() {
+  const dia = S.dia || hoje(); syncPendAuto();
+  V.innerHTML = `<div class="h"><div><h1>Relatório para o RDO</h1><p class="sub">Avanço do dia (pela data informada em cada etapa) e avanço geral acumulado</p></div>
+  <label class="fld" style="min-width:180px"><span>Dia do relatório</span><input type="date" id="rDia" value="${esc(dia)}"></label></div>
+  <section class="card"><h2 style="font-size:21px">E-mail para o gestor</h2><p class="sub">Toque em <b>Copiar para e-mail</b> e cole no corpo do e-mail: tabelas, cores e barras vão junto.</p>
+   <div class="assunto"><span class="note">Assunto</span><b id="rAss">${esc(assuntoRDO(dia))}</b><button class="btn sm" type="button" id="rAssC">Copiar</button></div>
+   <div class="row" style="margin-top:12px"><button class="btn pri" type="button" id="rMail">Copiar para e-mail</button><button class="btn" type="button" id="rTxt">Copiar texto simples</button></div>
+   <div class="mailprev scroll" id="emailPrev">${emailRDO(dia)}</div></section>
+  <section class="card" style="margin-top:16px"><h2 style="font-size:21px">Arquivos</h2><p class="sub">PDF do dia e Excel com resumo, avanço do dia e o detalhe de cada item.</p>
+   <div class="row" style="margin-top:12px"><button class="btn pri" type="button" data-g="pdf" data-s="1">Compartilhar PDF</button><button class="btn" type="button" data-g="pdf">Baixar PDF</button><button class="btn" type="button" data-g="xlsx" data-s="1">Excel</button></div>
+   <label class="chk"><input type="checkbox" id="rPend"> Incluir no PDF a lista de pendências por TAG</label></section>
+  <section class="card" style="margin-top:16px"><h2 style="font-size:21px">Planilhas de controle no formato da obra</h2><p class="sub">OK / N/A / Aprovado por etapa, status e observações, com uma aba das datas de execução.</p>
+   <div class="row" style="margin-top:12px"><button class="btn pri" type="button" data-c="cabos" data-s="1">Controle de cabos</button><button class="btn" type="button" data-c="cabos">Baixar</button><button class="btn pri" type="button" data-c="instr" data-s="1">Controle de instrumentos</button><button class="btn" type="button" data-c="instr">Baixar</button><button class="btn pri" type="button" data-c="infra" data-s="1">Controle de infraestrutura</button><button class="btn" type="button" data-c="infra">Baixar</button></div></section>
+  ${Object.keys(MODS).map(m => { const s = stats(m, dia), M = MODS[m]; return s.movDia.length ? `<details class="card" style="margin-top:16px"><summary style="font-weight:700;cursor:pointer;min-height:32px">${M.nome}: ${s.movDia.length} ${M.ums} com avanço no dia (abrir itens)</summary><div class="list" style="margin-top:8px">${s.movDia.map(v => `<button class="it" type="button" data-open="${esc(v.r.id)}"><span><span class="tag">${esc(v.r.ref.tag)}</span><span class="d">${esc(descMov(v))}</span></span><span class="chip ${v.st.k === 'ok' ? 'ok' : 'and'}">${v.st.k === 'ok' ? 'Concluído' : v.st.n + '/' + v.st.tot}</span></button>`).join('')}</div></details>` : ''; }).join('')}
+  <details class="card" style="margin-top:16px"><summary style="font-weight:700;cursor:pointer">Texto simples (WhatsApp)</summary><pre class="rdo" id="rdoTxt">${esc(textoRDO(dia))}</pre></details>`;
+  { const box = $('#emailPrev'), inner = box.firstElementChild, ajusta = () => { const w = box.clientWidth - 24; inner.style.zoom = w < 720 ? (w / 720).toFixed(3) : ''; }; ajusta(); const ro = new ResizeObserver(ajusta); ro.observe(box); }
+  $('#rDia').onchange = e => { S.dia = e.target.value || hoje(); vRel(); };
+  $('#rMail').onclick = async () => { const ok = await copiarRico(emailRDO(dia), textoRDO(dia), $('#emailPrev')); toast(ok ? 'Copiado — cole no corpo do e-mail' : 'Selecionei o relatório: toque em Copiar no menu do aparelho', 4000); };
+  $('#rAssC').onclick = async () => { try { await navigator.clipboard.writeText(assuntoRDO(dia)); toast('Assunto copiado'); } catch (e) { toast('Não foi possível copiar'); } };
+  $('#rTxt').onclick = async () => { const t = textoRDO(dia); try { await navigator.clipboard.writeText(t); toast('Texto copiado'); } catch (e) { const d = $('#rdoTxt').closest('details'); d.open = true; const sel = getSelection(), rg = document.createRange(); rg.selectNodeContents($('#rdoTxt')); sel.removeAllRanges(); sel.addRange(rg); toast('Texto selecionado — use Copiar do aparelho'); } };
+  for (const b of V.querySelectorAll('[data-c]')) b.onclick = async () => { b.disabled = true; const t = b.textContent; b.textContent = 'Gerando…'; try { await gerarControle(b.dataset.c, !!b.dataset.s); } catch (e) { toast(e.message, 5000); } b.disabled = false; b.textContent = t; };
+  for (const b of V.querySelectorAll('[data-g]')) b.onclick = async () => { b.disabled = true; const t = b.textContent; b.textContent = 'Gerando…'; try { await (b.dataset.g === 'pdf' ? gerarPdf(dia, $('#rPend').checked, !!b.dataset.s) : gerarXlsx(dia, !!b.dataset.s)); } catch (e) { toast(e.message, 5000); } b.disabled = false; b.textContent = t; };
+}
+function linhasDetalhe(m) {
+  const M = MODS[m], head = [...M.ref.map(f => f.l), 'Status', 'Etapas concluídas', 'Pendências'];
+  for (const et of M.etapas) { head.push(`${et.l} · Situação`, `${et.l} · Data`); for (const f of et.x || []) head.push(`${et.l} · ${f.l}`); head.push(`${et.l} · Obs.`); }
+  const rows = doMod(m).sort(porTag).map(r => { const st = status(r); const l = [...M.ref.map(f => r.ref[f.k] ?? ''), st.k === 'ok' ? 'Concluído' : 'Pendente', `${st.n}/${st.tot}`, pendentes(r).map(e => e.c).join(', ')];
+    for (const et of M.etapas) { const e = r.et[et.k] || {}, s = estado(et, r.et[et.k]); l.push(SLAB[s], e.st === 'ok' ? brData(e.data) : ''); for (const f of et.x || []) l.push(e[f.k] ?? ''); l.push(e.obs ?? ''); }
+    return l; });
+  return [head, ...rows];
+}
+async function gerarXlsx(dia, share) {
+  await load('xlsx');
+  const wb = XLSX.utils.book_new(), res = [[`Relatório diário E&I - ${OBRA} - ${brData(dia)}`], [`Gerado em ${new Date().toLocaleString('pt-BR')} por ${S.cfg.user || '—'}`], []];
+  for (const m of modsAtivos()) { const s = stats(m, dia); res.push([MODS[m].nome], ...(s.mt ? [m === 'equip' ? ['Unidades montadas', s.mt.unDia, s.mt.un, s.mt.prev || '', s.mt.prev ? s.mt.un / s.mt.prev : ''] : [m === 'cabos' ? 'Metros lançados' : 'Metros montados', s.mt.dia, s.mt.feito, s.mt.prev || '', s.mt.prev ? s.mt.feito / s.mt.prev : '']] : []), ['Etapa', 'No dia', 'Acumulado', 'Previsto', '% concluído']); for (const x of s.et) res.push([x.e.l, x.d, x.ok, x.aplic, x.aplic ? x.ok / x.aplic : 0]); res.push(['Itens concluídos', s.concDia, s.conc, s.total, s.total ? s.conc / s.total : 0], []); }
+  const ws = XLSX.utils.aoa_to_sheet(res); ws['!cols'] = [{ wch: 40 }, { wch: 9 }, { wch: 11 }, { wch: 10 }, { wch: 12 }];
+  for (const k of Object.keys(ws)) if (/^E\d+$/.test(k) && typeof ws[k].v === 'number') ws[k].z = '0.0%';
+  XLSX.utils.book_append_sheet(wb, ws, 'Resumo do dia');
+  const mov = [['Atividade', 'TAG', 'Descrição', 'Etapas executadas no dia', 'Situação do item']];
+  for (const m of Object.keys(MODS)) for (const v of stats(m, dia).movDia) mov.push([MODS[m].curto, v.r.ref.tag, MODS[m].sub(v.r.ref), descMov(v, 1), v.st.k === 'ok' ? 'Concluído' : `Pendente (${v.st.n}/${v.st.tot})`]);
+  const wm = XLSX.utils.aoa_to_sheet(mov); wm['!cols'] = [{ wch: 13 }, { wch: 18 }, { wch: 30 }, { wch: 60 }, { wch: 18 }]; XLSX.utils.book_append_sheet(wb, wm, 'Avanço do dia');
+  for (const m of modsAtivos()) { const a = linhasDetalhe(m), s = XLSX.utils.aoa_to_sheet(a); s['!cols'] = a[0].map(h => ({ wch: Math.min(26, Math.max(10, h.length)) })); s['!autofilter'] = { ref: s['!ref'] }; XLSX.utils.book_append_sheet(wb, s, MODS[m].curto); }
+  await entregar(blobXlsx(wb), `RDO_EI_${OBRA.replace(/\s+/g, '')}_${dia}.xlsx`, share);
+}
+const pdfTxt = v => String(v ?? '').replace(/→/g, '->').replace(/[–—]/g, '-').replace(/[^\x00-\xFF]/g, '');
+const T = a => a.map(l => l.map(pdfTxt));
+const AT = { styles: { fontSize: 8, cellPadding: 1.5 }, headStyles: { fillColor: [20, 20, 20], textColor: 255 }, alternateRowStyles: { fillColor: [242, 242, 239] }, margin: { left: 12, right: 12, top: 24 } };
+function cabecalho(doc, titulo) {
+  const w = doc.internal.pageSize.getWidth();
+  const L = logoRDO();
+  doc.setFillColor(20, 20, 20); doc.rect(0, 0, w, 18, 'F');
+  let xt = 32;
+  if (L) { const lh = 12, lw = Math.min(46, L.w * lh / L.h); doc.setFillColor(255, 255, 255); doc.rect(8, 2, lw + 6, 14, 'F'); try { doc.addImage(L.src, /jpeg/.test(L.src.slice(0, 20)) ? 'JPEG' : 'PNG', 11, 3, lw, lh); } catch (e) {} xt = lw + 20; }
+  else { doc.setFillColor(255, 230, 0); doc.rect(12, 5, 16, 8, 'F'); doc.setTextColor(20, 20, 20); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('E&I', 20, 10.5, { align: 'center' }); }
+  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(pdfTxt(titulo), xt, 11);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text(pdfTxt(`${OBRA} · emitido ${new Date().toLocaleString('pt-BR')} · ${S.cfg.user || ''}`), w - 12, 11, { align: 'right' });
+  doc.setTextColor(20, 20, 20);
+}
+function titulo(doc, t, y) { doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(pdfTxt(t), 12, y); doc.setFont('helvetica', 'normal'); }
+async function gerarPdf(dia, comPend, share) {
+  await load('jspdf'); await load('autotable');
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), cab = `Relatório diário E&I - ${brData(dia)}`;
+  cabecalho(doc, cab); let y = 28;
+  for (const m of modsAtivos()) {
+    const s = stats(m, dia), M = MODS[m];
+    if (y > 230) { doc.addPage(); cabecalho(doc, cab); y = 28; }
+    titulo(doc, `${M.nome} - ${s.conc} de ${s.total} concluídos (${fmt(pct(s.conc, s.total))}%) · ${s.pend} pendentes${s.mt ? (m === 'equip' ? ` · ${fm(s.mt.un)} de ${fm(s.mt.prev)} un` : ` · ${fm(s.mt.feito)} m${m === 'cabos' ? ` de ${fm(s.mt.prev)} m` : ''}${s.mt.dia ? ` (+${fm(s.mt.dia)} m no dia)` : ''}`) : ''}`, y);
+    doc.autoTable({ ...AT, startY: y + 3, head: T([['Etapa', 'No dia', 'Acumulado', 'Previsto', '% concluído']]), body: T([...s.et.map(x => [x.e.l, x.d || '', x.ok, x.aplic, fmt(pct(x.ok, x.aplic)) + '%']), ['Itens concluídos', s.concDia || '', s.conc, s.total, fmt(pct(s.conc, s.total)) + '%']]), columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } }, didParseCell: d => { if (d.section === 'body' && d.row.index === s.et.length) d.cell.styles.fontStyle = 'bold'; } });
+    y = doc.lastAutoTable.finalY + 5;
+    if (s.movDia.length) {
+      doc.setFontSize(9); doc.text(pdfTxt(`Executado no dia (${s.movDia.length} ${M.ums}):`), 12, y);
+      doc.autoTable({ ...AT, startY: y + 2, head: T([['TAG', m === 'cabos' ? 'DE -> PARA' : 'Descrição', 'Etapas executadas no dia', 'Situação']]), body: T(s.movDia.map(v => [v.r.ref.tag, M.sub(v.r.ref), descMov(v), v.st.k === 'ok' ? 'Concluído' : `${v.st.n}/${v.st.tot}`])) });
+      y = doc.lastAutoTable.finalY + 10;
+    } else { doc.setFontSize(9); doc.text('Sem avanço registrado no dia.', 12, y); y += 10; }
+  }
+  if (comPend) for (const m of modsAtivos()) {
+    const M = MODS[m], rs = doMod(m).filter(r => status(r).k !== 'ok').sort(porTag); if (!rs.length) continue;
+    doc.addPage(); cabecalho(doc, `${M.nome} - pendências por TAG`);
+    doc.autoTable({ ...AT, startY: 24, head: T([['TAG', m === 'cabos' ? 'DE -> PARA' : 'Descrição', 'Etapas', 'Falta', 'Observações']]), body: T(rs.map(r => { const st = status(r); return [r.ref.tag, M.sub(r.ref), `${st.n}/${st.tot}`, pendentes(r).map(e => e.c).join(', '), M.etapas.map(e => r.et[e.k] && r.et[e.k].obs ? `${e.c}: ${r.et[e.k].obs}` : '').filter(Boolean).join(' | ')]; })), columnStyles: { 2: { halign: 'right' } } });
+  }
+  const n = doc.getNumberOfPages(), w = doc.internal.pageSize.getWidth(), h = doc.internal.pageSize.getHeight();
+  for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(110); doc.text(`Página ${i} de ${n}`, w - 12, h - 6, { align: 'right' }); }
+  await entregar(doc.output('blob'), `RDO_EI_${OBRA.replace(/\s+/g, '')}_${dia}.pdf`, share);
+}
+
+/* ================= PENDÊNCIAS =================
+   Automáticas: teste reprovado, teste sem resultado (em análise) e etapa pendente com observação de campo.
+   Elas abrem e fecham sozinhas conforme os controles. As cadastradas são registradas à mão. */
+const PEND = {
+  cats: ['Material', 'Projeto / documentação', 'Execução', 'Infraestrutura', 'Segurança', 'Qualidade', 'Outros'],
+  prior: ['Alta', 'Média', 'Baixa'],
+  resp: ['Contratada', 'Eneva', 'Fornecedor', 'Projeto', 'Outro'],
+  mods: { cabos: 'Cabos', instr: 'Instrumentos', infra: 'Infraestrutura', equip: 'Equipamentos', geral: 'Geral' }
+};
+const COR_P = { Alta: '#c0261b', Média: '#c98a00', Baixa: '#6b6b66' };
+const pends = () => doMod('pend');
+const diasEntre = (a, b) => { if (!a) return 0; const x = new Date(a + 'T12:00:00'), y = new Date((b || hoje()) + 'T12:00:00'); return Math.max(0, Math.round((y - x) / 864e5)); };
+function autoPendencias() {
+  const A = new Map();
+  for (const m of Object.keys(MODS)) for (const r of doMod(m)) for (const et of MODS[m].etapas) {
+    const x = r.et[et.k], s = estado(et, x); if (!x) continue;
+    const base = { tag: r.ref.tag, itemId: r.id, modulo: m, abertura: x.data || hojeDe(x.at || Date.now()) };
+    if (s === 'fail') A.set(`${r.id}|${et.k}|rep`, { ...base, categoria: 'Teste reprovado', prioridade: 'Alta', titulo: `${et.l}: reprovado${x.cert ? ' (rel. ' + x.cert + ')' : ''}${x.obs ? ' – ' + x.obs : ''}` });
+    else if (s === 'and') A.set(`${r.id}|${et.k}|anal`, { ...base, categoria: 'Resultado em análise', prioridade: 'Média', titulo: `${et.l}: executado, aguardando resultado${x.cert ? ' (rel. ' + x.cert + ')' : ''}` });
+    else if (s === '' && x.obs && !x.auto) A.set(`${r.id}|${et.k}|obs`, { ...base, categoria: 'Observação de campo', prioridade: 'Média', abertura: hojeDe(x.at || Date.now()), titulo: `${et.l} pendente: ${x.obs}` });
+  }
+  return A;
+}
+/* Atualiza as pendências automáticas: cria as novas, fecha as resolvidas e reabre as que voltaram */
+function syncPendAuto() {
+  if (!pode('editar')) return 0;
+  const A = autoPendencias(), now = Date.now(), d = hoje(); let n = 0;
+  for (const [key, p] of A) {
+    const id = 'pend:auto:' + key, r = S.recs.get(id);
+    if (!vivo(r)) { tocar({ id, mod: 'pend', ref: { origem: 'auto', key, num: 'A', status: 'Aberta', responsavel: '', prazo: '', obs: '', ...p }, refAt: now, et: {} }); n++; }
+    else if (r.ref.status === 'Concluída' && r.ref.autoFechada) { r.ref = { ...r.ref, ...p, status: 'Aberta', autoFechada: 0, conclusao: '', reaberta: d }; r.refAt = now; tocar(r); n++; }
+    else if (r.ref.status === 'Aberta' && r.ref.titulo !== p.titulo) { r.ref = { ...r.ref, titulo: p.titulo }; r.refAt = now; tocar(r); }
+  }
+  for (const r of pends()) if (r.ref.origem === 'auto' && r.ref.status === 'Aberta' && !A.has(r.ref.key)) { r.ref = { ...r.ref, status: 'Concluída', conclusao: d, autoFechada: 1 }; r.refAt = now; tocar(r); n++; }
+  return n;
+}
+function numPend() { let n = 0; for (const r of pends()) { const m = /^P-(\d+)$/.exec(r.ref.num || ''); if (m) n = Math.max(n, +m[1]); } return 'P-' + String(n + 1).padStart(3, '0'); }
+function resumoP(dia) {
+  const ps = pends(), ab = ps.filter(r => r.ref.status !== 'Concluída'), co = ps.filter(r => r.ref.status === 'Concluída');
+  const porP = Object.fromEntries(PEND.prior.map(p => [p, ab.filter(r => (r.ref.prioridade || 'Média') === p).length]));
+  const cat = {}; for (const r of ab) cat[r.ref.categoria || 'Outros'] = (cat[r.ref.categoria || 'Outros'] || 0) + 1;
+  const idade = { '0–7 dias': 0, '8–30 dias': 0, 'mais de 30 dias': 0 }; for (const r of ab) { const x = diasEntre(r.ref.abertura, dia); idade[x <= 7 ? '0–7 dias' : x <= 30 ? '8–30 dias' : 'mais de 30 dias']++; }
+  return { ps, ab, co, porP, cat, idade, novas: ps.filter(r => r.ref.abertura === dia).length, fechadas: co.filter(r => r.ref.conclusao === dia).length, atrasadas: ab.filter(r => r.ref.prazo && r.ref.prazo < dia).length };
+}
+function resumoPend() {
+  const R = resumoP(hoje()); if (!R.ps.length) return '';
+  return `<a class="mod" href="#pend" style="--mc:#c0261b;margin-top:16px"><div class="mt"><div><h2>Pendências</h2><p class="note" style="margin:2px 0 0">${R.ps.length} registradas · ${R.co.length} concluídas</p></div><span class="seta" aria-hidden="true">›</span></div>
+  <div class="kp" style="margin-top:10px"><div><strong style="color:#c0261b">${R.ab.length}</strong>abertas</div>${PEND.prior.map(p => `<div><strong style="color:${COR_P[p]}">${R.porP[p]}</strong>${p.toLowerCase()}</div>`).join('')}${R.atrasadas ? `<div><strong style="color:#c0261b">${R.atrasadas}</strong>prazo vencido</div>` : ''}</div></a>`;
+}
+function vPend() {
+  const nAuto = syncPendAuto(), q = S.q.pend, d = hoje(), R = resumoP(d), t = norm(q.t);
+  let rs = R.ps.filter(r => (q.st === 'Todas' || (q.st === 'Concluída' ? r.ref.status === 'Concluída' : r.ref.status !== 'Concluída')) && (!q.or || r.ref.origem === q.or) && (!q.mo || r.ref.modulo === q.mo) && (!q.pr || (r.ref.prioridade || 'Média') === q.pr) && (!t || casa([r.ref.num, r.ref.titulo, r.ref.tag, r.ref.categoria, r.ref.responsavel, r.ref.obs].join(' '), q.t)));
+  const ordP = p => PEND.prior.indexOf(p || 'Média');
+  rs.sort((a, b) => (a.ref.status === 'Concluída') - (b.ref.status === 'Concluída') || ordP(a.ref.prioridade) - ordP(b.ref.prioridade) || (a.ref.abertura || '').localeCompare(b.ref.abertura || ''));
+  S.pendLista = rs;
+  const tot = R.ps.length || 1, maxC = Math.max(1, ...Object.values(R.cat));
+  V.innerHTML = `<div class="h"><div><h1>Pendências</h1><p class="sub">${R.ab.length} abertas · ${R.co.length} concluídas · hoje: ${R.novas} novas, ${R.fechadas} concluídas${nAuto ? ` · ${nAuto} atualizada(s) automaticamente` : ''}</p></div>${pode('editar') ? '<button class="btn pri" id="pNova" type="button">+ Nova pendência</button>' : ''}</div>
+  ${R.ps.length ? `<section class="card" style="--mc:#c0261b"><div class="pgraf">
+   <div class="mg" style="margin:0">${rosca({ ok: R.co.length, and: 0, nini: R.ab.length, fail: 0 }).replace('concluído', 'concluídas')}<div class="leg"><span><i style="background:${COR.ok}"></i><b>${R.co.length}</b> Concluídas</span><span><i style="background:#c9c9c3"></i><b>${R.ab.length}</b> Abertas</span>${R.atrasadas ? `<span><i style="background:#c0261b"></i><b>${R.atrasadas}</b> Prazo vencido</span>` : ''}</div></div>
+   <div><h3 class="gt">Abertas por prioridade</h3>${PEND.prior.map(p => `<div class="bar"><span>${p}</span><div class="trk"><i style="width:${pct(R.porP[p], R.ab.length || 1)}%;background:${COR_P[p]}"></i></div><span class="num">${R.porP[p]}</span></div>`).join('')}
+   <h3 class="gt">Abertas há</h3>${Object.entries(R.idade).map(([k, v]) => `<div class="bar"><span>${k}</span><div class="trk"><i style="width:${pct(v, R.ab.length || 1)}%;background:${k.startsWith('mais') ? '#c0261b' : k.startsWith('8') ? '#c98a00' : '#6b6b66'}"></i></div><span class="num">${v}</span></div>`).join('')}</div>
+   <div><h3 class="gt">Abertas por categoria</h3>${Object.entries(R.cat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="bar"><span>${esc(k)}</span><div class="trk"><i style="width:${v / maxC * 100}%;background:#1d5fd1"></i></div><span class="num">${v}</span></div>`).join('') || '<p class="note">Nenhuma aberta.</p>'}</div></div></section>` : ''}
+  <div class="tools p4" style="margin-top:14px"><input class="inp q" id="pBusca" type="search" placeholder="Buscar nº, TAG, descrição, responsável…" value="${esc(q.t)}">
+   <select class="inp" id="pSt"><option value="Aberta">Abertas</option><option value="Concluída">Concluídas</option><option value="Todas">Todas</option></select>
+   <select class="inp" id="pOr"><option value="">Automáticas e cadastradas</option><option value="auto">Só automáticas</option><option value="manual">Só cadastradas</option></select>
+   <select class="inp" id="pMo"><option value="">Todos os controles</option>${Object.entries(PEND.mods).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+   <select class="inp" id="pPr"><option value="">Todas as prioridades</option>${PEND.prior.map(p => `<option>${p}</option>`).join('')}</select></div>
+  <div class="row" style="margin-bottom:10px"><span class="note">${rs.length} na lista</span><button class="btn sm" type="button" data-pe="xlsx" data-s="1">Compartilhar Excel</button><button class="btn sm" type="button" data-pe="xlsx">Baixar Excel</button><button class="btn sm" type="button" data-pe="pdf" data-s="1">Compartilhar PDF</button><button class="btn sm" type="button" data-pe="pdf">Baixar PDF</button></div>
+  ${rs.length ? `<div class="list">${rs.slice(0, S.lim).map(r => { const fe = r.ref.status === 'Concluída', di = fe ? diasEntre(r.ref.abertura, r.ref.conclusao) : diasEntre(r.ref.abertura, d), venc = !fe && r.ref.prazo && r.ref.prazo < d;
+    return `<button class="it" type="button" data-pend="${esc(r.id)}"><span><span class="pnum">${esc(r.ref.origem === 'auto' ? 'Auto' : r.ref.num || 'P')}</span> <b>${esc(r.ref.titulo || '(sem descrição)')}</b><span class="d">${esc([r.ref.tag, PEND.mods[r.ref.modulo] || '', r.ref.categoria, r.ref.responsavel].filter(Boolean).join(' · '))}</span></span>
+    <span class="chips"><span class="chip" style="border-color:${COR_P[r.ref.prioridade || 'Média']};color:${COR_P[r.ref.prioridade || 'Média']}">${esc(r.ref.prioridade || 'Média')}</span><span class="chip ${fe ? 'ok' : venc ? 'fail' : 'and'}">${fe ? 'Concluída ' + brData(r.ref.conclusao).slice(0, 5) : venc ? 'Prazo vencido' : di + ' dia(s)'}</span></span></button>`; }).join('')}</div>${rs.length > S.lim ? `<p style="text-align:center"><button class="btn" id="pMais" type="button">Mostrar mais</button></p>` : ''}`
+    : `<div class="empty"><h3>${R.ps.length ? 'Nada com este filtro' : 'Nenhuma pendência'}</h3><p>As pendências automáticas aparecem quando um teste é reprovado, um teste fica sem resultado ou uma etapa pendente recebe observação. As demais, cadastre em “Nova pendência”.</p></div>`}`;
+  $('#pSt').value = q.st; $('#pOr').value = q.or; $('#pMo').value = q.mo; $('#pPr').value = q.pr;
+  $('#pBusca').oninput = e => { q.t = e.target.value; const pos = e.target.selectionStart; vPend(); const b = $('#pBusca'); b.focus(); try { b.setSelectionRange(pos, pos); } catch (x) {} };
+  for (const [id, k] of [['pSt', 'st'], ['pOr', 'or'], ['pMo', 'mo'], ['pPr', 'pr']]) $('#' + id).onchange = e => { q[k] = e.target.value; vPend(); };
+  if ($('#pNova')) $('#pNova').onclick = () => fichaPend(null);
+  if ($('#pMais')) $('#pMais').onclick = () => { S.lim += 300; vPend(); };
+  for (const b of V.querySelectorAll('[data-pend]')) b.onclick = () => fichaPend(b.dataset.pend);
+  for (const b of V.querySelectorAll('[data-pe]')) b.onclick = async () => { b.disabled = true; try { await (b.dataset.pe === 'pdf' ? pdfPend : xlsxPend)(S.pendLista, !!b.dataset.s); } catch (e) { toast(e.message, 5000); } b.disabled = false; };
+}
+function fichaPend(id) {
+  const r = id ? S.recs.get(id) : null, p = r ? r.ref : { num: numPend(), origem: 'manual', status: 'Aberta', prioridade: 'Média', abertura: hoje(), modulo: 'geral' }, auto = p.origem === 'auto', ed = pode('editar'), fe = p.status === 'Concluída';
+  const sel = (n, ops, v, lab) => `<label class="fld"><span>${lab}</span><select name="${n}">${ops.map(o => Array.isArray(o) ? `<option value="${esc(o[0])}"${o[0] === v ? ' selected' : ''}>${esc(o[1])}</option>` : `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+  $('#pane').innerHTML = `<div class="ph"><button class="btn sm" id="fechar" type="button" aria-label="Voltar">←</button><h2>${esc(auto ? 'Pendência automática' : (r ? p.num : 'Nova pendência'))}</h2>${r ? `<span class="chip ${fe ? 'ok' : 'and'}">${fe ? 'Concluída' : 'Aberta'}</span>` : ''}</div>
+  <div class="pb">${auto ? `<p class="note">Criada pelo app a partir dos controles (${esc(p.categoria)}). Fecha sozinha quando a etapa for resolvida; você pode ajustar prioridade, responsável, prazo e observação.</p>` : ''}
+  <form id="fPend"><div class="fields">
+   <label class="fld" style="grid-column:1/-1"><span>Descrição da pendência</span><textarea name="titulo" rows="2" ${auto ? 'readonly' : 'required'}>${esc(p.titulo || '')}</textarea></label>
+   <label class="fld"><span>TAG relacionada</span><input name="tag" value="${esc(p.tag || '')}" ${auto ? 'readonly' : ''} autocapitalize="characters"></label>
+   ${auto ? `<label class="fld"><span>Controle</span><input value="${esc(PEND.mods[p.modulo] || '')}" readonly></label>` : sel('modulo', Object.entries(PEND.mods), p.modulo, 'Controle')}
+   ${auto ? `<label class="fld"><span>Categoria</span><input value="${esc(p.categoria)}" readonly></label>` : sel('categoria', PEND.cats, p.categoria, 'Categoria')}
+   ${sel('prioridade', PEND.prior, p.prioridade || 'Média', 'Prioridade')}
+   <label class="fld"><span>Responsável</span><input name="responsavel" list="dl-resp" value="${esc(p.responsavel || '')}"><datalist id="dl-resp">${PEND.resp.map(o => `<option value="${o}">`).join('')}</datalist></label>
+   <label class="fld"><span>Aberta em</span><input type="date" name="abertura" value="${esc(p.abertura || hoje())}" ${auto ? 'readonly' : ''}></label>
+   <label class="fld"><span>Prazo</span><input type="date" name="prazo" value="${esc(p.prazo || '')}"></label>
+   <label class="fld" style="grid-column:1/-1"><span>Observação / ação tomada</span><textarea name="obs" rows="3">${esc(p.obs || '')}</textarea></label></div>
+   ${ed ? `<div class="row" style="margin-top:12px"><button class="btn dk" type="submit">Salvar</button>${r && !auto ? (fe ? '<button class="btn" type="button" id="pReab">Reabrir</button>' : '<button class="btn pri" type="button" id="pConc">Concluir pendência</button>') : ''}${r && !auto && pode('admin') ? '<button class="btn sm del" type="button" id="pDel">Excluir</button>' : ''}</div>` : ''}</form>
+   ${p.itemId && vivo(S.recs.get(p.itemId)) ? `<p style="margin-top:14px"><button class="btn" type="button" data-open="${esc(p.itemId)}">Abrir ${esc(p.tag)} no controle</button></p>` : ''}
+   ${fe ? `<p class="stamp">Concluída em ${esc(brData(p.conclusao))}${p.autoFechada ? ' (automaticamente, pelo controle)' : ''}</p>` : ''}${p.reaberta ? `<p class="stamp">Reaberta em ${esc(brData(p.reaberta))}</p>` : ''}${r && p.criadoPor ? `<p class="stamp">Registrada por ${esc(p.criadoPor)}</p>` : ''}</div>`;
+  $('#sheet').classList.add('open'); document.body.style.overflow = 'hidden'; $('#pane').scrollTop = 0;
+  $('#fechar').onclick = () => { $('#sheet').classList.remove('open'); document.body.style.overflow = ''; vPend(); };
+  if (!ed) for (const el of $('#fPend').querySelectorAll('input,select,textarea')) el.disabled = true;
+  const salvar = extra => { const fd = Object.fromEntries(new FormData($('#fPend'))), now = Date.now();
+    const ref = { ...p, ...Object.fromEntries(Object.entries(fd).map(([k, v]) => [k, String(v).trim()])), ...extra };
+    if (!auto) ref.tag = normTag(ref.tag);
+    if (!ref.titulo) return toast('Descreva a pendência');
+    const rid = r ? r.id : 'pend:' + now.toString(36) + Math.random().toString(36).slice(2, 6);
+    if (!r) ref.criadoPor = S.cfg.user;
+    tocar({ ...(r || { id: rid, mod: 'pend', et: {} }), ref, refAt: now }); toast('Pendência salva'); fichaPend(rid); };
+  $('#fPend').onsubmit = ev => { ev.preventDefault(); if (ed) salvar({}); };
+  if ($('#pConc')) $('#pConc').onclick = () => salvar({ status: 'Concluída', conclusao: hoje() });
+  if ($('#pReab')) $('#pReab').onclick = () => salvar({ status: 'Aberta', conclusao: '', reaberta: hoje() });
+  if ($('#pDel')) $('#pDel').onclick = () => confirmar('Excluir esta pendência?', 'Excluir', () => { r.ref = { ...r.ref, _del: 1 }; r.refAt = Date.now(); tocar(r); $('#sheet').classList.remove('open'); document.body.style.overflow = ''; vPend(); });
+}
+const COLS_P = [['Nº', 8], ['Status', 11], ['Prioridade', 10], ['Descrição', 46], ['TAG', 18], ['Controle', 13], ['Categoria', 18], ['Origem', 11], ['Responsável', 14], ['Aberta em', 11], ['Prazo', 11], ['Concluída em', 12], ['Dias', 6], ['Observação', 34]];
+const linhaP = r => { const p = r.ref, fe = p.status === 'Concluída'; return [p.origem === 'auto' ? 'Auto' : p.num || '', fe ? 'Concluída' : (p.prazo && p.prazo < hoje() ? 'Aberta (prazo vencido)' : 'Aberta'), p.prioridade || 'Média', p.titulo || '', p.tag || '', PEND.mods[p.modulo] || '', p.categoria || '', p.origem === 'auto' ? 'Automática' : 'Cadastrada', p.responsavel || '', brData(p.abertura), brData(p.prazo), brData(p.conclusao), fe ? diasEntre(p.abertura, p.conclusao) : diasEntre(p.abertura), p.obs || '']; };
+async function xlsxPend(lista, share) {
+  const nome = `Pendencias_${OBRA.replace(/\s+/g, '')}_${hoje()}.xlsx`, titulo = `PENDÊNCIAS - ${OBRA.toUpperCase()} - ${brData(hoje())}`, linhas = lista.map(linhaP);
+  let blob;
+  try {
+    await load('exceljs');
+    const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Pendências', { views: [{ state: 'frozen', ySplit: 2 }], pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+    const brd = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } }, fonte = { name: 'Aptos Narrow', size: 9 };
+    ws.columns = COLS_P.map(c => ({ width: c[1] })); ws.mergeCells(1, 1, 1, COLS_P.length);
+    const t = ws.getCell(1, 1); t.value = titulo; t.font = { ...fonte, size: 16, bold: true, color: { argb: 'FFFFFFFF' } }; t.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF275317' } }; t.alignment = { horizontal: 'center', vertical: 'middle' }; ws.getRow(1).height = 45;
+    const hr = ws.getRow(2); hr.height = 30; COLS_P.forEach((c, j) => { const x = hr.getCell(j + 1); x.value = c[0]; x.font = { ...fonte, bold: true, color: { argb: 'FF3A7D22' } }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDAF2D0' } }; x.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; x.border = brd; });
+    linhas.forEach((l, i) => { const row = ws.getRow(i + 3); l.forEach((v, j) => { const x = row.getCell(j + 1); x.value = v === '' ? null : v; x.border = brd; x.alignment = { horizontal: [3, 13].includes(j) ? 'left' : 'center', vertical: 'middle', wrapText: true };
+      const cor = j === 1 ? (v === 'Concluída' ? 'FF1F7A3A' : 'FFC0261B') : j === 2 ? ({ Alta: 'FFC0261B', Média: 'FFC98A00', Baixa: 'FF6B6B66' }[v]) : null; x.font = cor ? { ...fonte, bold: true, color: { argb: cor } } : fonte; }); });
+    ws.autoFilter = { from: { row: 2, column: 1 }, to: { row: 2, column: COLS_P.length } };
+    const L = logoRDO(); if (L) { try { const id = wb.addImage({ base64: L.src, extension: /jpeg/.test(L.src.slice(0, 20)) ? 'jpeg' : 'png' }); ws.addImage(id, { tl: { col: 0.15, row: 0.2 }, ext: { width: Math.round(L.w * 44 / L.h), height: 44 } }); } catch (e) {} }
+    blob = new Blob([await wb.xlsx.writeBuffer()], { type: XMIME });
+  } catch (e) {
+    await load('xlsx'); const ws = XLSX.utils.aoa_to_sheet([[titulo], COLS_P.map(c => c[0]), ...linhas]); ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: COLS_P.length - 1 } }]; ws['!cols'] = COLS_P.map(c => ({ wch: c[1] }));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Pendências'); blob = blobXlsx(wb);
+  }
+  await entregar(blob, nome, share);
+}
+async function pdfPend(lista, share) {
+  await load('jspdf'); await load('autotable');
+  const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' }), R = resumoP(hoje());
+  cabecalho(doc, `Pendências - ${brData(hoje())}`);
+  titulo(doc, `${R.ab.length} abertas · ${R.co.length} concluídas · ${PEND.prior.map(p => `${p}: ${R.porP[p]}`).join(' · ')}${R.atrasadas ? ` · ${R.atrasadas} com prazo vencido` : ''}`, 28);
+  const idx = [0, 1, 2, 3, 4, 6, 8, 9, 10, 12, 13];
+  doc.autoTable({ ...AT, startY: 32, head: T([idx.map(i => COLS_P[i][0])]), body: T(lista.map(r => { const l = linhaP(r); return idx.map(i => l[i]); })), columnStyles: { 3: { cellWidth: 70 }, 10: { cellWidth: 45 } },
+    didParseCell: d => { if (d.section !== 'body') return; if (d.column.index === 1) d.cell.styles.textColor = String(d.cell.raw).startsWith('Concl') ? [31, 122, 58] : [192, 38, 27]; if (d.column.index === 2) d.cell.styles.textColor = { Alta: [192, 38, 27], 'Média': [201, 138, 0] }[d.cell.raw] || [107, 107, 102]; } });
+  const n = doc.getNumberOfPages(), w = doc.internal.pageSize.getWidth(), h = doc.internal.pageSize.getHeight();
+  for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(110); doc.text(`Página ${i} de ${n}`, w - 12, h - 6, { align: 'right' }); }
+  await entregar(doc.output('blob'), `Pendencias_${OBRA.replace(/\s+/g, '')}_${hoje()}.pdf`, share);
+}
+function vMais() {
+  V.innerHTML = `<div class="h"><div><h1>Mais</h1><p class="sub">${esc(OBRA)}</p></div></div><div class="list">
+  ${[...(pode('editar') ? [['#msg', 'Lançar por mensagem', 'Cole o avanço mandado no WhatsApp e lance vários itens de uma vez']] : []), ['#prog', 'Programação × executado', 'Programação semanal da contratada, aderência e atividades fora da programação'], ['#equip', 'Montagem de equipamentos', 'Transformador, placas fotovoltaicas, postes, biruta, compressores'], ['#obras', 'Obras', 'Trocar de obra ou criar uma nova'], ...(pode('admin') ? [['#importar', 'Importar listas', 'Listas de cabos e de instrumentos da obra']] : []), ['#ajustes', 'Ajustes', 'Equipe, integrantes, logo e cópia de segurança']].map(([h, t, d]) => `<a class="it" href="${h}" style="text-decoration:none;color:inherit"><span><b>${t}</b><span class="d">${d}</span></span><span class="seta">›</span></a>`).join('')}</div>`;
+}
+
+/* ================= PROGRAMAÇÃO SEMANAL DA CONTRATADA =================
+   A programação vem por atividade e quantidade por dia (Prev). O realizado sai dos controles do app
+   (ex.: metros de eletroduto, postes concretados, tubings testados) ou é lançado à mão. */
+const colNum = l => [...l].reduce((a, c) => a * 26 + c.charCodeAt(0) - 64, 0);
+const colLetra = n => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const dSem = d => DSEM[new Date(d + 'T12:00:00').getDay()];
+const pad2 = n => String(n).padStart(2, '0');
+const segunda = d => { const x = new Date(d + 'T12:00:00'), k = (x.getDay() + 6) % 7; x.setDate(x.getDate() - k); return `${x.getFullYear()}-${pad2(x.getMonth() + 1)}-${pad2(x.getDate())}`; };
+const ehEI = d => /eletric|instrument|automac|telecom|fibra/.test(norm(d));
+function paraData(c, ano) {
+  const v = c && c.v;
+  if (v instanceof Date && !isNaN(v)) { const x = new Date(v.getTime() + 12 * 3600e3); return `${x.getFullYear()}-${pad2(x.getMonth() + 1)}-${pad2(x.getDate())}`; }
+  if (typeof v === 'number' && v > 30000 && v < 80000) { const x = new Date(Math.round((v - 25569) * 864e5)); return `${x.getUTCFullYear()}-${pad2(x.getUTCMonth() + 1)}-${pad2(x.getUTCDate())}`; }
+  const t = String((c && c.s) || '');
+  let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t); if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/.exec(t); if (m) return `${m[3] ? (m[3].length === 2 ? '20' + m[3] : m[3]) : ano}-${pad2(m[2])}-${pad2(m[1])}`;
+  return '';
+}
+function lerProgramacao(abas) {
+  for (const [aba, L] of Object.entries(abas)) {
+    let h = -1; for (let i = 0; i < Math.min(40, L.length); i++) if ((L[i] || []).some(c => norm(c.s) === 'atividade')) { h = i; break; }
+    if (h < 0) continue;
+    const H = (L[h] || []).map(c => norm(c.s)), col = (...ns) => H.findIndex(x => ns.includes(x));
+    const cA = col('atividade'), cEdt = col('edt'), cIt = col('item'), cD = col('disciplina'), cE = col('area', 'local', 'frente'), cF = H.findIndex(x => /^qtd prev/.test(x)), cU = col('un', 'unid', 'unidade');
+    let pr = -1; for (let i = h + 1; i < h + 6 && i < L.length; i++) if ((L[i] || []).some(c => norm(c.s) === 'prev')) { pr = i; break; }
+    if (pr < 0 || cA < 0) continue;
+    const topo = L.slice(0, h).flat().map(c => c.s).join(' '), ano = (/(20\d{2})/.exec(topo) || [])[1] || String(new Date().getFullYear());
+    const dias = []; (L[pr] || []).forEach((c, j) => { if (norm(c.s) === 'prev') dias.push({ j, d: paraData((L[h] || [])[j], ano) }); });
+    if (dias.some(x => !x.d)) { const m = /(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\s*a\s*\d{1,2}\/\d{1,2}(?:\/(\d{4}))?/.exec(topo); if (m) { const x = new Date(`${m[3] || m[4] || ano}-${pad2(m[2])}-${pad2(m[1])}T12:00:00`); dias.forEach((y, k) => { const z = new Date(x); z.setDate(z.getDate() + k); y.d = `${z.getFullYear()}-${pad2(z.getMonth() + 1)}-${pad2(z.getDate())}`; }); } }
+    if (!dias.length || dias.some(x => !x.d)) throw new Error('Não consegui ler as datas dos dias da programação.');
+    const itens = [], pais = {}; let secao = 'Cronograma';
+    for (let i = pr + 1; i < L.length; i++) {
+      const l = L[i] || [], g = j => (j >= 0 ? ((l[j] || {}).s || '') : '').trim(), na = norm(g(0));
+      if (/nao detalhad/.test(na)) { secao = 'Não detalhada no cronograma'; continue; }
+      if (/fora da programa/.test(na)) { secao = 'Fora da programação'; continue; }
+      const at = g(cA); if (!at) continue;
+      const it = g(cIt), edt = g(cEdt);
+      if (!it && edt) { pais[edt.split('.').length] = at.replace(/\s*\(\d+ atividades?\)\s*$/i, ''); continue; }
+      if (!it && secao === 'Cronograma') continue;
+      const prev = {}, real = {}; let tot = 0;
+      for (const x of dias) { const q = num((l[x.j] || {}).s), r = num((l[x.j + 1] || {}).s); if (typeof q === 'number' && q > 0) { prev[x.d] = q; tot += q; } if (typeof r === 'number' && r > 0) real[x.d] = r; }
+      const pai = edt ? (pais[edt.split('.').length - 1] || '') : '';
+      itens.push({ edt, item: it, atividade: at, disc: g(cD), area: g(cE), un: g(cU), qtdPrev: num(g(cF)), prev, tot, real, pai, secao, linha: i + 1 });
+    }
+    /* Onde fica cada coisa na planilha da contratada, para devolver o realizado nela */
+    let foraIni = 0; for (let i = pr + 1; i < L.length; i++) if (/fora da programa/.test(norm(((L[i] || [])[0] || {}).s))) { foraIni = i + 3; break; }
+    const ls = itens.map(x => x.linha).sort((a, b) => a - b), difs = ls.slice(1).map((x, k) => x - ls[k]).filter(x => x > 0);
+    const passo = difs.length ? Math.min(...difs) : 1;
+    const mapa = { realCol: Object.fromEntries(dias.map(x => [x.d, colLetra(x.j + 2)])), cA: colLetra(cA + 1), cD: cD >= 0 ? colLetra(cD + 1) : '', cE: cE >= 0 ? colLetra(cE + 1) : '', cU: cU >= 0 ? colLetra(cU + 1) : '', foraIni, passo };
+    return { aba, dias: dias.map(x => x.d), itens, mapa };
+  }
+  throw new Error('Não encontrei a tabela da programação (coluna "Atividade" e colunas Prev/Real por dia).');
+}
+/* ---------- De onde vem o realizado ---------- */
+function fontesDisp() {
+  const F = [['manual', 'Lançar o realizado à mão'], ['cabos_m', 'Cabos: metros lançados'], ['cabos_m:Fibra óptica', 'Fibra óptica: metros lançados']];
+  for (const t of MODS.infra.filtro.o) F.push(['infra_m:' + t, 'Infraestrutura: metros de ' + t.toLowerCase()]);
+  F.push(['equip_u', 'Equipamentos: unidades montadas (produção)']);
+  for (const t of TIPOS_EQ) F.push(['equip_u:' + t, 'Equipamentos: unidades montadas de ' + t.toLowerCase()]);
+  for (const m of Object.keys(MODS)) for (const e of MODS[m].etapas) F.push([`etapa:${m}:${e.k}`, `${MODS[m].curto}: ${e.l} (nº de itens)`]);
+  F.push(['etapa:equip:base:Poste de iluminação', 'Postes: base / fundação liberada (nº)'], ['etapa:equip:mont:Poste de iluminação', 'Postes: montagem (nº)'], ['etapa:cabos:teste:Fibra óptica', 'Fibra óptica: cabos testados / OTDR (nº)']);
+  return F;
+}
+const rotFonte = f => (fontesDisp().find(x => x[0] === f) || [f, f])[1];
+function sugerirFonte(a) {
+  const t = norm(a);
+  if (/otdr|certificac/.test(t)) return 'etapa:cabos:teste:Fibra óptica';
+  if (/fibra/.test(t) && /lanc/.test(t)) return 'cabos_m:Fibra óptica';
+  if (/lancamento (de |dos )?cabo/.test(t)) return 'cabos_m';
+  if (/eletroduto/.test(t) && !/forma|concret/.test(t)) return 'infra_m:Eletroduto';
+  if (/eletrocalha/.test(t)) return 'infra_m:Eletrocalha';
+  if (/\bleito/.test(t)) return 'infra_m:Leito';
+  if (/perfilado/.test(t)) return 'infra_m:Perfilado';
+  if (/poste/.test(t) && /concret/.test(t)) return 'etapa:equip:base:Poste de iluminação';
+  if (/poste/.test(t) && /montagem|instalac|icamento|levantamento/.test(t)) return 'etapa:equip:mont:Poste de iluminação';
+  if (/teste/.test(t) && /tub/.test(t)) return 'etapa:instr:ttub';
+  if (/montagem/.test(t) && /tub/.test(t)) return 'etapa:instr:proc';
+  if (/calibrac/.test(t)) return 'etapa:instr:calib';
+  if (/malha/.test(t)) return 'etapa:instr:tmalha';
+  if (/plaqueta/.test(t)) return 'etapa:instr:plaq';
+  if (/amarrac/.test(t)) return 'etapa:cabos:amar';
+  if (/terminac/.test(t)) return 'etapa:cabos:term1';
+  if (/megger|isolac|teste (de |dos )?cabo/.test(t)) return 'etapa:cabos:teste';
+  return 'manual';
+}
+function realAuto(f, d) {
+  if (!f || f === 'manual') return null;
+  const [tipo, a, b, c] = f.split(':');
+  if (tipo === 'cabos_m') return doMod('cabos').filter(r => !a || r.ref.disc === a).reduce((s, r) => s + metrosItem(r, d).d, 0);
+  if (tipo === 'infra_m') return doMod('infra').filter(r => !a || r.ref.tipo === a).reduce((s, r) => s + metrosItem(r, d).d, 0);
+  if (tipo === 'equip_u') return doMod('equip').filter(r => !a || r.ref.tipo === a).reduce((s, r) => s + (metrosItem(r, d).ud || 0), 0);
+  if (tipo === 'etapa' && MODS[a]) { const et = MODS[a].etapas.find(e => e.k === b); if (!et) return 0; return doMod(a).filter(r => (!c || (r.ref.tipo === c || r.ref.disc === c)) && estado(et, r.et[b]) === 'ok' && r.et[b].data === d).length; }
+  return 0;
+}
+const ativs = () => doMod('prog').filter(r => r.ref.tipo === 'ativ');
+function realDe(r, d) {
+  const x = r.et['r_' + d];
+  if (x && x.st === 'real') return { q: nn(x.qtd), src: 'manual' };
+  const a = realAuto(r.ref.fonte, d);
+  return a == null ? { q: 0, src: 'vazio' } : { q: Math.round(a * 100) / 100, src: 'app' };
+}
+function progDia(d) {
+  return ativs().filter(r => r.ref.prev && r.ref.prev[d] > 0).map(r => {
+    const prev = r.ref.prev[d], rl = realDe(r, d);
+    return { r, prev, real: rl.q, src: rl.src, st: d > hoje() ? 'prog' : rl.q >= prev - 1e-9 ? 'ok' : rl.q > 0 ? 'parc' : 'nao' };
+  }).sort((a, b) => ehEI(b.r.ref.disc) - ehEI(a.r.ref.disc) || (a.r.ref.disc || '').localeCompare(b.r.ref.disc || '') || (a.r.ref.atividade || '').localeCompare(b.r.ref.atividade || ''));
+}
+function aderencia(lista) {
+  const p = lista.filter(x => x.st !== 'prog'), o = { n: p.length, ok: 0, parc: 0, nao: 0, sp: 0, sr: 0 };
+  for (const x of p) { o[x.st]++; o.sp += x.prev; o.sr += Math.min(x.real, x.prev); }
+  o.pAtiv = pct(o.ok, o.n); o.pQtd = pct(o.sr, o.sp); return o;
+}
+/* Executado nos controles que não tem atividade programada correspondente no dia */
+function foraAuto(d, lista) {
+  const cob = lista.map(x => (x.r.ref.fonte || 'manual').split(':')), out = [];
+  const coberto = k => cob.some(f => f[0] === k[0] && (k[0] === 'etapa' ? f[1] === k[1] && f[2] === k[2] : (!f[1] || !k[1] || f[1] === k[1])));
+  const add = (k, l, q, un) => { if (q > 0 && !coberto(k)) out.push({ l, q: Math.round(q * 10) / 10, un }); };
+  const cm = realAuto('cabos_m', d); add(['cabos_m'], 'Cabos: metros lançados', cm, 'm');
+  for (const t of MODS.infra.filtro.o) add(['infra_m', t], 'Infraestrutura: ' + t.toLowerCase() + ' montado', realAuto('infra_m:' + t, d), 'm');
+  add(['equip_u'], 'Equipamentos: unidades montadas', realAuto('equip_u', d), 'un');
+  for (const m of Object.keys(MODS)) for (const e of MODS[m].etapas) add(['etapa', m, e.k], `${MODS[m].curto}: ${e.l}`, realAuto(`etapa:${m}:${e.k}`, d), MODS[m].ums);
+  return out;
+}
+const foraManual = d => doMod('prog').filter(r => r.ref.tipo === 'fora' && r.ref.data === d);
+const semanas = () => [...new Set(doMod('prog').filter(r => r.ref.tipo === 'semana').map(r => r.ref.seg))].sort().reverse();
+const diasDaSemana = seg => [...new Set(doMod('prog').filter(r => r.ref.tipo === 'semana' && r.ref.seg === seg).flatMap(r => r.ref.dias || []))].sort();
+const COR_A = { ok: '#1f7a3a', parc: '#c98a00', nao: '#c0261b', prog: '#8a8a84' }, TXT_A = { ok: 'Atendida', parc: 'Parcial', nao: 'Não atendida', prog: 'Programada' };
+
+function vProg() {
+  const sems = semanas(), d0 = hoje();
+  if (!S.progSeg || !sems.includes(S.progSeg)) S.progSeg = sems.includes(segunda(d0)) ? segunda(d0) : sems[0];
+  const seg = S.progSeg, dias = seg ? diasDaSemana(seg) : [];
+  if (!S.progDia || !dias.includes(S.progDia)) S.progDia = dias.includes(d0) ? d0 : dias.filter(x => x <= d0).pop() || dias[0];
+  const d = S.progDia, L = d ? progDia(d) : [], A = aderencia(L), so = true, LV = so ? L.filter(x => ehEI(x.r.ref.disc)) : L, AV = aderencia(LV);
+  V.innerHTML = `<div class="h"><div><h1>Programação × executado</h1><p class="sub">${seg ? `Semana de ${brData(seg).slice(0, 5)} · ${doMod('prog').filter(r => r.ref.tipo === 'semana' && r.ref.seg === seg).map(r => esc(r.ref.nome)).join(' + ')}` : 'Importe a programação semanal emitida pela contratada'}</p></div>
+  ${pode('editar') ? '<label class="btn pri">Importar programação<input type="file" id="pgArq" accept=".xlsx,.xls,.xlsm" hidden></label>' : ''}</div>
+  ${!seg ? `<div class="empty"><h3>Nenhuma programação importada</h3><p>Importe o Excel da programação semanal (segunda a sexta) e, quando houver, a programação extra do fim de semana. O app compara o programado com o executado e mostra a aderência no RDO.</p></div>` : `
+  <div class="row" style="margin-bottom:10px">${sems.length > 1 ? `<select class="inp" id="pgSem" style="width:auto">${sems.map(s => `<option value="${s}"${s === seg ? ' selected' : ''}>Semana de ${brData(s)}</option>`).join('')}</select>` : ''}
+</div>
+  <div class="dchips">${dias.map(x => { const ad = aderencia(progDia(x).filter(y => !so || ehEI(y.r.ref.disc))); return `<button type="button" class="dchip${x === d ? ' on' : ''}" data-dia="${x}"><b>${dSem(x)}</b> ${brData(x).slice(0, 5)}<span>${x > d0 ? 'programado' : ad.n ? Math.round(ad.pAtiv) + '%' : '—'}</span></button>`; }).join('')}</div>
+  <section class="card" style="margin-top:12px"><div class="pgres">
+   <div><div class="big" style="color:${AV.n ? (AV.pAtiv >= 80 ? COR_A.ok : AV.pAtiv >= 50 ? COR_A.parc : COR_A.nao) : 'var(--mut)'}">${AV.n ? Math.round(AV.pAtiv) + '%' : '—'}</div><div class="note">aderência do dia (atividades atendidas)</div></div>
+   <div><div class="big" style="font-size:30px">${AV.n ? Math.round(AV.pQtd) + '%' : '—'}</div><div class="note">das quantidades programadas</div></div>
+   <div class="leg">${['ok', 'parc', 'nao'].map(k => `<span><i style="background:${COR_A[k]}"></i><b>${AV[k]}</b> ${TXT_A[k].toLowerCase()}</span>`).join('')}</div></div></section>
+  <h3 style="margin:18px 0 6px">Programado para ${esc(dSem(d))}, ${esc(brData(d))} · ${LV.length} atividade(s)</h3>
+  ${LV.length ? `<div class="list">${LV.map(x => linhaProg(x, d)).join('')}</div>` : '<p class="note">Nada programado neste dia' + (so ? ' para elétrica e instrumentação' : '') + '.</p>'}
+  <h3 style="margin:22px 0 6px">Executado fora da programação</h3>
+  ${foraHTML(d, L)}
+  <details class="card" style="margin-top:18px"><summary style="font-weight:700;cursor:pointer;min-height:32px">Quadro da semana (programado / realizado)</summary>${quadroSemana(seg, so)}</details>
+  <section class="card" style="margin-top:16px"><h2 style="font-size:20px">Planilha da contratada com o realizado</h2><p class="sub">Devolve a própria programação deles preenchida: colunas <b>Real</b> de cada dia das atividades de E&amp;I e a seção <b>Atividades executadas fora da programação</b>. Formatação e fórmulas ficam como estão.</p>
+   <div class="row" style="margin-top:12px"><button class="btn pri" type="button" id="pgPre" data-s="1">Compartilhar planilha preenchida</button><button class="btn" type="button" id="pgPreB">Baixar</button></div></section>
+  <div class="row" style="margin-top:14px"><button class="btn" type="button" id="pgX" data-s="1">Compartilhar resumo da semana (Excel do app)</button><button class="btn" type="button" id="pgXb">Baixar</button></div>`}`;
+  const arq = $('#pgArq'); if (arq) arq.onchange = e => importarProg(e.target.files[0]);
+  if ($('#pgSem')) $('#pgSem').onchange = e => { S.progSeg = e.target.value; S.progDia = ''; vProg(); };
+  for (const b of V.querySelectorAll('[data-dia]')) b.onclick = () => { S.progDia = b.dataset.dia; vProg(); };
+  for (const i of V.querySelectorAll('[data-real]')) i.onchange = () => { const v = String(i.value).trim(); setEtapa(i.dataset.real, 'r_' + d, v === '' ? { st: 'del' } : { st: 'real', qtd: String(num(v)) }); vProg(); };
+  for (const b of V.querySelectorAll('[data-fonte]')) b.onclick = () => trocarFonte(b.dataset.fonte);
+  for (const b of V.querySelectorAll('[data-delfora]')) b.onclick = () => confirmar('Apagar este registro?', 'Apagar', () => { const r = S.recs.get(b.dataset.delfora); r.ref = { ...r.ref, _del: 1 }; r.refAt = Date.now(); tocar(r); vProg(); });
+  const ff = $('#fFora'); if (ff) ff.onsubmit = ev => { ev.preventDefault(); const fd = Object.fromEntries(new FormData(ff)); if (!String(fd.atividade || '').trim()) return; const now = Date.now(), id = 'prog:fora:' + now.toString(36) + Math.random().toString(36).slice(2, 5); tocar({ id, mod: 'prog', ref: { tipo: 'fora', data: d, atividade: fd.atividade.trim(), disc: fd.disc, qtd: String(num(fd.qtd) || ''), un: fd.un, obs: String(fd.obs || '').trim(), criadoPor: S.cfg.user }, refAt: now, et: {} }); toast('Registrado como não programado'); vProg(); };
+  for (const [id, sh] of [['pgPre', 1], ['pgPreB', 0]]) { const b = $('#' + id); if (b) b.onclick = async () => { b.disabled = true; const t = b.textContent; b.textContent = 'Preenchendo…'; try { await preencherSemana(seg, !!sh); } catch (e) { toast(e.message, 6000); } b.disabled = false; b.textContent = t; }; }
+  for (const [id, sh] of [['pgX', 1], ['pgXb', 0]]) { const b = $('#' + id); if (b) b.onclick = async () => { b.disabled = true; try { await xlsxProg(seg, so, !!sh); } catch (e) { toast(e.message, 5000); } b.disabled = false; }; }
+}
+function linhaProg(x, d) {
+  const r = x.r, p = r.ref, ed = pode('editar') && d <= hoje(), man = r.et['r_' + d] && r.et['r_' + d].st === 'real', auto = realAuto(p.fonte, d);
+  return `<div class="pg"><div class="pgt"><span class="chip" style="border-color:${COR_A[x.st]};color:${COR_A[x.st]}">${TXT_A[x.st]}</span><b>${esc(p.atividade)}</b><span class="d note">${esc([p.pai, p.disc, p.area, p.secao !== 'Cronograma' ? p.secao : ''].filter(Boolean).join(' · '))}</span></div>
+  <div class="pgq"><span>Prog. <b>${fm(x.prev)}</b> ${esc(p.un)}</span><label>Real <input class="inp" inputmode="decimal" data-real="${esc(r.id)}" value="${man ? esc(fm(nn(r.et['r_' + d].qtd))) : ''}" placeholder="${auto != null ? fm(auto) : '0'}" ${ed ? '' : 'disabled'} aria-label="Realizado de ${esc(p.atividade)}"> ${esc(p.un)}</label></div>
+  <div class="note pgf">${p.fonte && p.fonte !== 'manual' ? `${man ? 'Valor digitado (o app indicava ' + fm(auto) + ')' : 'Do app: <b>' + fm(auto) + '</b>'} · ${esc(rotFonte(p.fonte))}` : 'Realizado lançado à mão'}${pode('editar') ? ` · <button type="button" class="lnk" data-fonte="${esc(r.id)}">trocar</button>` : ''}</div></div>`;
+}
+function foraHTML(d, L) {
+  const au = foraAuto(d, L), ma = foraManual(d);
+  return `${au.length ? `<p class="note" style="margin:0 0 4px">Registrado nos controles do app sem atividade programada correspondente:</p><div class="list">${au.map(x => `<div class="it" style="cursor:default"><span><b>${esc(x.l)}</b></span><span class="num">${fm(x.q)} ${esc(x.un)}</span></div>`).join('')}</div>` : ''}
+  ${ma.length ? `<div class="list" style="margin-top:8px">${ma.map(r => `<div class="it" style="cursor:default"><span><b>${esc(r.ref.atividade)}</b><span class="d">${esc([r.ref.disc, r.ref.obs, r.ref.criadoPor].filter(Boolean).join(' · '))}</span></span><span class="row"><span class="num">${esc(r.ref.qtd ? fm(nn(r.ref.qtd)) + ' ' + (r.ref.un || '') : '')}</span>${pode('editar') ? `<button class="btn sm del" type="button" data-delfora="${esc(r.id)}" aria-label="Apagar">×</button>` : ''}</span></div>`).join('')}</div>` : ''}
+  ${!au.length && !ma.length ? '<p class="note">Nada registrado fora da programação neste dia.</p>' : ''}
+  ${pode('editar') && d <= hoje() ? `<details style="margin-top:8px"><summary class="lnk" style="cursor:pointer">+ Registrar atividade não programada</summary><form id="fFora" class="fields" style="margin-top:8px"><label class="fld" style="grid-column:1/-1"><span>Atividade</span><input name="atividade" required></label><label class="fld"><span>Disciplina</span><select name="disc"><option>Elétrica</option><option>Instrumentação e Automação</option><option>Outra</option></select></label><label class="fld"><span>Quantidade</span><input name="qtd" inputmode="decimal"></label><label class="fld"><span>Unidade</span><input name="un" list="dl-un" value="un"><datalist id="dl-un"><option value="un"><option value="m"><option value="m²"><option value="%"></datalist></label><label class="fld"><span>Observação</span><input name="obs"></label><div class="fld"><span>&nbsp;</span><button class="btn dk" type="submit">Registrar</button></div></form></details>` : ''}`;
+}
+function quadroSemana(seg, so) {
+  const dias = diasDaSemana(seg), as = ativs().filter(r => r.ref.seg === seg && (!so || ehEI(r.ref.disc)));
+  if (!as.length) return '<p class="note">Nenhuma atividade programada na semana.</p>';
+  return `<div class="scroll" style="margin-top:8px"><table class="tbl qs"><thead><tr><th>Atividade</th><th>Un</th>${dias.map(x => `<th class="num">${dSem(x)} ${brData(x).slice(0, 5)}</th>`).join('')}<th class="num">Semana</th></tr></thead><tbody>${as.map(r => { let tp = 0, tr = 0; const cs = dias.map(x => { const p = (r.ref.prev || {})[x] || 0, rl = realDe(r, x).q; tp += p; if (x <= hoje()) tr += rl; if (!p && !rl) return '<td class="num note">·</td>'; const st = x > hoje() ? 'prog' : !p ? 'ok' : rl >= p ? 'ok' : rl > 0 ? 'parc' : 'nao'; return `<td class="num" style="color:${COR_A[st]}">${fm(p)} / ${x > hoje() ? '–' : fm(rl)}</td>`; }).join('');
+    return `<tr><td>${esc(r.ref.atividade)}<span class="d note" style="display:block">${esc(r.ref.disc)}</span></td><td>${esc(r.ref.un)}</td>${cs}<td class="num"><b>${fm(tr)}</b> / ${fm(tp)}</td></tr>`; }).join('')}</tbody></table></div><p class="note">Cada célula: programado / realizado.</p>`;
+}
+function trocarFonte(id) {
+  const r = S.recs.get(id), F = fontesDisp(); if (!r) return;
+  if (r.ref.fonte && !F.some(x => x[0] === r.ref.fonte)) F.push([r.ref.fonte, r.ref.fonte]);
+  modal(`<h3>De onde vem o realizado?</h3><p class="sub">${esc(r.ref.atividade)} (${esc(r.ref.un)})</p><div class="fields" style="margin-top:10px"><label class="fld"><span>Fonte</span><select id="fSel">${F.map(([k, l]) => `<option value="${esc(k)}"${k === (r.ref.fonte || 'manual') ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>
+  <p class="note">O valor digitado no dia sempre prevalece sobre o do app.</p><div class="row"><button class="btn" type="button" data-x>Cancelar</button><button class="btn pri" type="button" id="fOk">Usar esta fonte</button></div>`);
+  $('#fOk').onclick = () => { r.ref = { ...r.ref, fonte: $('#fSel').value }; r.refAt = Date.now(); tocar(r); fechaModal(); vProg(); };
+}
+async function importarProg(file) {
+  if (!file) return;
+  try {
+    const d = await lerArquivo(file); const P = lerProgramacao(d.abas);
+    const seg = segunda(P.dias[0]), ini = P.dias[0], nome = file.name.replace(/\.[^.]+$/, '').replace(/_/g, ' ').slice(0, 80);
+    const ei = P.itens.filter(x => x.tot > 0 && ehEI(x.disc)).length, todas = P.itens.filter(x => x.tot > 0).length;
+    modal(`<h3>Importar programação</h3><p><b>${esc(nome)}</b></p><p class="sub">Dias: ${P.dias.map(x => dSem(x) + ' ' + brData(x).slice(0, 5)).join(', ')}</p>
+    <p><b>${ei}</b> atividade(s) de elétrica e instrumentação com quantidade programada (de ${todas} no total). As demais disciplinas ficam de fora.</p>
+    <p class="note">Atividades sem quantidade nos dias (ENTRA NA PROGRAMAÇÃO = NÃO) ficam de fora. Reimportar a mesma programação atualiza as quantidades e mantém o realizado lançado.</p>
+    <div class="row"><button class="btn" type="button" data-x>Cancelar</button><button class="btn pri" type="button" id="pgOk">Importar</button></div>`);
+    $('#pgOk').onclick = () => {
+      const now = Date.now(); let n = 0;
+      tocar({ id: `prog:sem:${ini}`, mod: 'prog', ref: { tipo: 'semana', seg, ini, dias: P.dias, nome, arquivo: file.name, mapa: P.mapa, importado: hoje(), por: S.cfg.user }, refAt: now, et: (S.recs.get(`prog:sem:${ini}`) || {}).et || {} });
+      file.arrayBuffer().then(buf => idb.put('kv', { k: 'progArq:' + ini, v: { nome: file.name, buf } })).catch(() => {});
+      for (const x of P.itens) {
+        if (!(x.tot > 0) || !ehEI(x.disc)) continue;
+        const id = `prog:${ini}:${compacto(x.edt || 's')}:${compacto(x.item)}:${compacto(x.atividade).slice(0, 40)}`, old = S.recs.get(id);
+        const ref = { tipo: 'ativ', seg, ini, ...x, real: undefined, fonte: old && old.ref.fonte ? old.ref.fonte : sugerirFonte(x.atividade) };
+        const et = { ...((old && old.et) || {}) }; for (const [dd, q] of Object.entries(x.real || {})) if (!et['r_' + dd]) et['r_' + dd] = { st: 'real', qtd: String(q), at: now, by: 'programação' };
+        tocar({ id, mod: 'prog', ref, refAt: now, et }); n++;
+      }
+      fechaModal(); S.progSeg = seg; S.progDia = ''; toast(`${n} atividade(s) programadas importadas`); vProg();
+    };
+  } catch (e) { toast(e.message, 6000); }
+}
+async function xlsxProg(seg, so, share) {
+  const dias = diasDaSemana(seg), as = ativs().filter(r => r.ref.seg === seg && (!so || ehEI(r.ref.disc)));
+  const head = ['EDT', 'Item', 'Atividade', 'Disciplina', 'Área', 'Qtd. Prev.', 'Qtd. Real', '% Avanço', 'Un', ...dias.flatMap(x => [`${dSem(x)} ${brData(x).slice(0, 5)} Prev`, 'Real']), 'Fonte do realizado'];
+  const rows = as.map(r => { let tp = 0, tr = 0; const ds = dias.flatMap(x => { const p = (r.ref.prev || {})[x] || 0, rl = x <= hoje() ? realDe(r, x).q : ''; tp += p; tr += nn(rl); return [p || '', rl === 0 && !p ? '' : rl]; }); return [r.ref.edt || '', r.ref.item || '', r.ref.atividade, r.ref.disc, r.ref.area, tp, tr, tp ? tr / tp : '', r.ref.un, ...ds, rotFonte(r.ref.fonte || 'manual')]; });
+  const fora = []; for (const x of dias) if (x <= hoje()) { for (const f of foraAuto(x, progDia(x))) fora.push([brData(x), f.l, f.q, f.un, 'registrado no app']); for (const r of foraManual(x)) fora.push([brData(x), r.ref.atividade, nn(r.ref.qtd) || '', r.ref.un || '', r.ref.obs || '']); }
+  await load('xlsx');
+  const ws = XLSX.utils.aoa_to_sheet([[`PROGRAMAÇÃO × EXECUTADO - ${OBRA} - semana de ${brData(seg)}`], head, ...rows, [], ['ATIVIDADES EXECUTADAS FORA DA PROGRAMAÇÃO'], ['Data', 'Atividade', 'Qtd.', 'Un', 'Observação'], ...fora]);
+  ws['!cols'] = head.map((h, i) => ({ wch: i === 2 ? 46 : i === head.length - 1 ? 34 : 10 }));
+  for (let i = 0; i < rows.length; i++) { const c = ws[XLSX.utils.encode_cell({ r: i + 2, c: 7 })]; if (c && typeof c.v === 'number') c.z = '0%'; }
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Programação');
+  await entregar(blobXlsx(wb), `Programacao_x_Executado_${OBRA.replace(/\s+/g, '')}_${seg}.xlsx`, share);
+}
+/* ---------- Devolver o realizado na planilha da contratada (edita o próprio arquivo .xlsx) ---------- */
+function pedirArquivoProg(sem) {
+  return new Promise((ok, ko) => {
+    modal(`<h3>Arquivo da programação</h3><p class="sub">Este aparelho não tem o arquivo original de <b>${esc(sem.ref.arquivo || sem.ref.nome)}</b>. Escolha o mesmo arquivo Excel da contratada para preenchê-lo.</p><div class="row"><label class="btn pri">Escolher arquivo<input type="file" id="paArq" accept=".xlsx,.xlsm" hidden></label><button class="btn" type="button" data-x>Cancelar</button></div>`);
+    $('#paArq').onchange = async e => { const f = e.target.files[0]; if (!f) return; const buf = await f.arrayBuffer(); idb.put('kv', { k: 'progArq:' + sem.ref.ini, v: { nome: f.name, buf } }).catch(() => {}); fechaModal(); ok({ nome: f.name, buf }); };
+    for (const b of $('#mbox').querySelectorAll('[data-x]')) b.addEventListener('click', () => ko(new Error('Preenchimento cancelado')));
+  });
+}
+async function preencherSemana(seg, share) {
+  const sems = doMod('prog').filter(r => r.ref.tipo === 'semana' && r.ref.seg === seg).sort((a, b) => a.ref.ini.localeCompare(b.ref.ini));
+  if (!sems.length) throw new Error('Nenhuma programação nesta semana');
+  for (const sem of sems) {
+    if (!sem.ref.mapa) throw new Error('Reimporte a programação para poder preencher a planilha da contratada.');
+    const kv = (await idb.all('kv')).find(x => x.k === 'progArq:' + sem.ref.ini);
+    const arq = kv && kv.v && kv.v.buf ? kv.v : await pedirArquivoProg(sem);
+    const blob = await preencherArquivo(sem, arq.buf);
+    await entregar(blob, arq.nome.replace(/\.[^.]+$/, '') + ' - realizado ' + brData(hoje()).replace(/\//g, '-') + '.xlsx', share);
+  }
+}
+async function preencherArquivo(sem, buf) {
+  await load('jszip');
+  const zip = await JSZip.loadAsync(buf), P = new DOMParser(), X = new XMLSerializer(), M = sem.ref.mapa;
+  const wbx = P.parseFromString(await zip.file('xl/workbook.xml').async('string'), 'application/xml');
+  const sh = wbx.getElementsByTagName('sheet')[0], RNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const rid = sh.getAttributeNS(RNS, 'id') || sh.getAttribute('r:id');
+  const rels = P.parseFromString(await zip.file('xl/_rels/workbook.xml.rels').async('string'), 'application/xml');
+  const tgt = [...rels.getElementsByTagName('Relationship')].find(r => r.getAttribute('Id') === rid).getAttribute('Target');
+  const caminho = tgt.startsWith('/') ? tgt.slice(1) : 'xl/' + tgt.replace(/^\.\//, '');
+  const doc = P.parseFromString(await zip.file(caminho).async('string'), 'application/xml'), NS = doc.documentElement.namespaceURI, sd = doc.getElementsByTagName('sheetData')[0];
+  const linhaEl = n => { for (const r of sd.getElementsByTagName('row')) { const k = +r.getAttribute('r'); if (k === n) return r; if (k > n) { const nr = doc.createElementNS(NS, 'row'); nr.setAttribute('r', n); sd.insertBefore(nr, r); return nr; } } const nr = doc.createElementNS(NS, 'row'); nr.setAttribute('r', n); sd.appendChild(nr); return nr; };
+  const achar = (n, cn) => { for (const r of sd.getElementsByTagName('row')) if (+r.getAttribute('r') === n) { for (const c of r.getElementsByTagName('c')) if (colNum(/^[A-Z]+/.exec(c.getAttribute('r'))[0]) === cn) return c; } return null; };
+  const celula = ref => {
+    const m = /^([A-Z]+)(\d+)$/.exec(ref), n = +m[2], cn = colNum(m[1]), row = linhaEl(n);
+    let novo = null;
+    for (const c of row.getElementsByTagName('c')) { const cc = colNum(/^[A-Z]+/.exec(c.getAttribute('r'))[0]); if (cc === cn) return c; if (cc > cn) { novo = doc.createElementNS(NS, 'c'); row.insertBefore(novo, c); break; } }
+    if (!novo) { novo = doc.createElementNS(NS, 'c'); row.appendChild(novo); }
+    novo.setAttribute('r', ref);
+    const mod = achar(n - (M.passo || 1), cn) || achar(n - 2 * (M.passo || 1), cn); if (mod && mod.getAttribute('s')) novo.setAttribute('s', mod.getAttribute('s'));
+    return novo;
+  };
+  const limpa = c => { while (c.firstChild) c.removeChild(c.firstChild); c.removeAttribute('t'); };
+  const temF = c => c.getElementsByTagName('f').length > 0;
+  const num_ = (ref, v) => { const c = celula(ref); if (temF(c)) return; limpa(c); const e = doc.createElementNS(NS, 'v'); e.textContent = String(Math.round(v * 1000) / 1000); c.appendChild(e); };
+  const txt = (ref, t) => { if (!ref || /^\d/.test(ref)) return; const c = celula(ref); if (temF(c)) return; limpa(c); c.setAttribute('t', 'inlineStr'); const is = doc.createElementNS(NS, 'is'), te = doc.createElementNS(NS, 't'); te.textContent = t; is.appendChild(te); c.appendChild(is); };
+  const dias = (sem.ref.dias || []).filter(d => d <= hoje() && M.realCol[d]);
+  let n = 0;
+  for (const a of ativs().filter(r => r.ref.ini === sem.ref.ini && r.ref.linha)) for (const d of dias) {
+    const rl = realDe(a, d).q, pv = (a.ref.prev || {})[d] || 0;
+    if (rl > 0 || pv > 0) { num_(M.realCol[d] + a.ref.linha, rl); n++; }
+  }
+  /* Fora da programação: uma linha por atividade, com o realizado em cada dia */
+  const fora = new Map(), discDe = l => /^Instrumentos/.test(l) ? 'Instrumentação e Automação' : /^Cabos/.test(l) ? 'Elétrica / Instrumentação' : 'Elétrica';
+  for (const d of dias) {
+    for (const x of foraAuto(d, progDia(d))) { const k = x.l + '|' + x.un; const o = fora.get(k) || { at: x.l, disc: discDe(x.l), un: x.un, q: {} }; o.q[d] = (o.q[d] || 0) + x.q; fora.set(k, o); }
+    for (const r of foraManual(d)) { const k = norm(r.ref.atividade) + '|' + (r.ref.un || ''); const o = fora.get(k) || { at: r.ref.atividade, disc: r.ref.disc || '', un: r.ref.un || '', q: {} }; o.q[d] = (o.q[d] || 0) + nn(r.ref.qtd); fora.set(k, o); }
+  }
+  let lf = M.foraIni;
+  if (lf) for (const o of fora.values()) {
+    txt(M.cA + lf, o.at); if (M.cD) txt(M.cD + lf, o.disc); if (M.cE) txt(M.cE + lf, OBRA); if (M.cU) txt(M.cU + lf, o.un);
+    for (const [d, q] of Object.entries(o.q)) if (q) num_(M.realCol[d] + lf, q);
+    lf += M.passo || 1; n++;
+  }
+  zip.file(caminho, X.serializeToString(doc));
+  let cp = wbx.getElementsByTagName('calcPr')[0];
+  if (!cp) { cp = wbx.createElementNS(wbx.documentElement.namespaceURI, 'calcPr'); wbx.documentElement.appendChild(cp); }
+  cp.setAttribute('fullCalcOnLoad', '1');
+  zip.file('xl/workbook.xml', X.serializeToString(wbx));
+  if (!n) toast('Nenhum realizado para preencher ainda nesta programação.', 4000);
+  return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: XMIME });
+}
+function cardProgHoje() {
+  const d = hoje(), L = progDia(d).filter(x => ehEI(x.r.ref.disc)); if (!L.length) return '';
+  const A = aderencia(L), cor = A.n ? (A.pAtiv >= 80 ? COR_A.ok : A.pAtiv >= 50 ? COR_A.parc : COR_A.nao) : '#8a8a84';
+  return `<a class="mod" href="#prog" style="--mc:${cor};margin-top:16px"><div class="mt"><div><h2>Programação de hoje</h2><p class="note" style="margin:2px 0 0">${L.length} atividade(s) de E&amp;I programadas</p></div><span class="seta" aria-hidden="true">›</span></div>
+  <div class="kp" style="margin-top:10px"><div><strong style="color:${cor}">${Math.round(A.pAtiv)}%</strong>aderência</div>${['ok', 'parc', 'nao'].map(k => `<div><strong style="color:${COR_A[k]}">${A[k]}</strong>${TXT_A[k].toLowerCase()}</div>`).join('')}</div></a>`;
+}
+
+/* ================= PERFIS DE ACESSO ================= */
+/* Sem servidor configurado o app funciona só no aparelho, com acesso total. */
+const perfil = () => !S.cfg.url ? 'Administrador' : S.cfg.bloq ? 'Bloqueado' : (S.cfg.perfil || 'Consulta');
+const pode = acao => { const p = perfil(); if (acao === 'admin') return p === 'Administrador'; if (acao === 'editar') return p === 'Administrador' || p === 'Técnico'; return true; };
+const PERFIL_TXT = { Administrador: 'Tudo: importa listas, exclui itens e gerencia integrantes', 'Técnico': 'Cadastra e dá avanço nas etapas; não exclui nem importa', Consulta: 'Só consulta o avanço e tira relatórios' };
+function navPerfil() { const a = document.querySelector('#nav a[href="#importar"]'); if (a) a.hidden = !pode('admin'); }
+
+/* ================= AJUSTES / EQUIPE ================= */
+const linkApp = () => location.origin + location.pathname;
+const convite = m => `${linkApp()}?s=${encodeURIComponent(S.cfg.url)}&c=${encodeURIComponent(m.codigo)}`;
+const textoConvite = m => `Olá, ${m.nome}! Seu acesso ao app Controle E&I · ${OBRA} (perfil ${m.perfil}).\n\n1. Abra este link no celular: ${convite(m)}\n2. Instale o app na tela inicial.\n\nNo iPhone, se pedir: endereço do servidor ${S.cfg.url}\nSeu código de acesso: ${m.codigo}`;
+async function enviarConvite(m) {
+  const t = textoConvite(m);
+  if (navigator.share) { try { await navigator.share({ title: 'Acesso ao Controle E&I', text: t }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(t); toast('Convite copiado — cole no WhatsApp'); } catch (e) { modal(`<h3>Convite para ${esc(m.nome)}</h3><pre class="rdo">${esc(t)}</pre><div class="row"><button class="btn" type="button" data-x>Fechar</button></div>`); }
+}
+function formEquipe(pref = '') {
+  return `<div class="fields"><label class="fld"><span>Endereço do servidor da equipe</span><input id="${pref}Url" type="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(S.cfg.url)}"></label>
+  <label class="fld"><span>Seu código de acesso</span><input id="${pref}Cod" autocapitalize="characters" autocomplete="off" value="${esc(S.cfg.codigo || '')}"></label>
+  <label class="fld"><span>Seu nome (só no primeiro acesso do administrador)</span><input id="${pref}Nome" autocomplete="name" value="${esc(S.cfg.user)}"></label></div>`;
+}
+async function entrar(url, codigo, nome) {
+  url = String(url || '').trim(); codigo = String(codigo || '').trim().toUpperCase();
+  if (!/^https:\/\//.test(url)) throw new Error('Informe o endereço do servidor (começa com https://)');
+  if (codigo.length < 4) throw new Error('O código de acesso tem pelo menos 4 caracteres');
+  const antes = { url: S.cfg.url, codigo: S.cfg.codigo };
+  S.cfg.url = url; S.cfg.codigo = codigo;
+  try { const j = await api({ action: 'login', nome: String(nome || '').trim() }); if (antes.url !== url) S.cfg.lastSrv = 0; S.syncErr = ''; saveCfg(); return j.eu; }
+  catch (e) { if (!S.cfg.bloq) { S.cfg.url = antes.url; S.cfg.codigo = antes.codigo; } S.cfg.bloq = false; saveCfg(); throw e; }
+}
+function vAjustes() {
+  const pend = [...S.recs.values()].filter(r => r.dirty).length, p = perfil();
+  V.innerHTML = `<div class="h"><div><h1>Ajustes</h1><p class="sub">${pend} registro(s) aguardando envio</p></div></div>
+  <section class="card"><h2 style="font-size:20px;margin-bottom:6px">Equipe</h2>
+  ${S.cfg.url ? `<p class="lead" style="font-size:18px">${esc(S.cfg.user || '—')}</p><p class="sub">Perfil: <b>${esc(p)}</b> · ${esc(PERFIL_TXT[p] || 'Acesso bloqueado. Fale com o administrador.')}</p>
+   <div class="row" style="margin-top:12px"><button class="btn pri" id="aSync" type="button">Sincronizar agora</button><button class="btn sm" id="aTudo" type="button">Baixar tudo de novo</button><button class="btn sm del" id="aSair" type="button">Sair da equipe</button></div>
+   <p class="note">${S.cfg.lastSync ? 'Última sincronização: ' + esc(quando(S.cfg.lastSync)) : 'Ainda não sincronizado.'}${S.syncErr ? ' · Último erro: ' + esc(S.syncErr) : ''}</p>`
+  : `<p class="sub" style="margin-bottom:12px">Hoje os dados ficam só neste aparelho. Para trabalhar com a equipe, informe o servidor e o seu código de acesso (vêm no convite do administrador). Na primeira vez, quem instalou o servidor escolhe o próprio código e vira o administrador.</p>${formEquipe('a')}
+   <div class="row" style="margin-top:12px"><button class="btn pri" id="aEntrar" type="button">Entrar na equipe</button></div>
+   <div class="fields" style="margin-top:14px"><label class="fld"><span>Nome neste aparelho (uso sem equipe)</span><input id="aUser" value="${esc(S.cfg.user)}" autocomplete="name"></label></div>`}
+  </section>
+  ${S.cfg.url && pode('admin') ? `<section class="card" style="margin-top:16px"><h2 style="font-size:20px;margin-bottom:6px">Integrantes</h2><p class="sub" style="margin-bottom:10px">Só você, como administrador, inclui pessoas, muda o perfil e bloqueia o acesso.</p>
+   <form id="fMem" class="fields"><label class="fld"><span>Nome</span><input name="nome" required></label><label class="fld"><span>Perfil</span><select name="perfil"><option>Técnico</option><option>Consulta</option><option>Administrador</option></select></label><div class="fld"><span>&nbsp;</span><button class="btn pri" type="submit">Incluir integrante</button></div></form>
+   <div id="mems" style="margin-top:14px"><p class="note">${navigator.onLine ? 'Carregando integrantes…' : 'Sem sinal: a lista aparece quando houver internet.'}</p></div></section>` : ''}
+  <section class="card" style="margin-top:16px"><h2 style="font-size:20px;margin-bottom:6px">Cópia de segurança</h2><p class="sub" style="margin-bottom:12px">Todos os dados deste aparelho num arquivo, para guardar ou passar para outro aparelho.</p>
+  <div class="row"><button class="btn" id="bExp" type="button">Exportar cópia (.json)</button>${pode('editar') ? '<label class="btn">Restaurar cópia<input id="bImp" type="file" accept=".json" hidden></label>' : ''}</div></section>
+  ${pode('admin') ? `<section class="card" style="margin-top:16px"><h2 style="font-size:20px;margin-bottom:6px">Logo do RDO</h2><p class="sub" style="margin-bottom:12px">Aparece no cabeçalho do e-mail, do PDF e das planilhas de controle.${S.logoPadrao && !vivo(S.recs.get('cfg:logo')) ? ' Hoje está sendo usado o logo que acompanha o app.' : ''} Para trocar, use o arquivo oficial (PNG ou JPG).</p>
+   ${logoRDO() ? `<div class="logoPrev"><img src="${logoRDO().src}" alt="Logo atual"></div>` : ''}
+   <div class="row"><label class="btn">${logoRDO() ? 'Trocar logo' : 'Escolher arquivo do logo'}<input id="lgArq" type="file" accept="image/png,image/jpeg" hidden></label>${logoRDO() ? '<button class="btn sm del" id="lgDel" type="button">Remover logo</button>' : ''}</div></section>` : ''}
+  ${pode('admin') ? `<section class="card" style="margin-top:16px"><h2 style="font-size:20px;margin-bottom:6px">Exemplo e limpeza</h2><div class="row"><button class="btn" id="exA" type="button">Carregar exemplo</button><button class="btn" id="exR" type="button">Remover itens de exemplo</button><button class="btn del" id="zera" type="button">Apagar dados deste aparelho</button></div></section>` : ''}
+  <p class="note" style="margin-top:14px">Versão ${VERSAO_APP} · dados guardados no aparelho e enviados ao servidor da equipe quando houver sinal.</p>`;
+  const on = (id, fn) => { const el = $('#' + id); if (el) el.onclick = fn; };
+  on('aEntrar', async () => { const b = $('#aEntrar'); b.disabled = true; b.textContent = 'Entrando…';
+    try { const eu = await entrar($('#aUrl').value, $('#aCod').value, $('#aNome').value || $('#aUser').value); toast(`Bem-vindo, ${eu.nome} · ${eu.perfil}`); await sync(); } catch (e) { toast(e.message, 5000); }
+    vAjustes(); navPerfil(); });
+  const u = $('#aUser'); if (u) u.onchange = () => { S.cfg.user = u.value.trim(); saveCfg(); toast('Nome salvo'); };
+  on('aSync', async () => { await sync(); toast(S.syncErr ? 'Erro: ' + S.syncErr : 'Sincronizado'); vAjustes(); });
+  on('aTudo', async () => { S.cfg.lastSrv = 0; saveCfg(); await sync(); toast(S.syncErr ? 'Erro: ' + S.syncErr : 'Dados da equipe baixados'); });
+  on('aSair', () => confirmar(pend ? `Há ${pend} registro(s) ainda não enviados. Saindo da equipe eles ficam só neste aparelho. Sair mesmo assim?` : 'Sair da equipe neste aparelho? Os dados continuam aqui e no servidor.', 'Sair', () => { Object.assign(S.cfg, { url: '', codigo: '', perfil: '', bloq: false, lastSrv: 0 }); saveCfg(); setSyncUI(); navPerfil(); vAjustes(); }));
+  on('bExp', () => entregar(new Blob([JSON.stringify({ app: 'controle-ei', v: 2, em: Date.now(), recs: [...S.recs.values()] })], { type: 'application/json' }), `Backup_ControleEI_${hoje()}.json`));
+  const bi = $('#bImp'); if (bi) bi.onchange = async e => { try { const d = JSON.parse(await e.target.files[0].text()); if (d.app !== 'controle-ei' || d.v !== 2) throw new Error('Arquivo não é uma cópia desta versão do app'); const mud = []; for (const r of d.recs) { const m = merge(S.recs.get(r.id), r); m.dirty = 1; S.recs.set(m.id, m); mud.push(m); } await persist(mud); agendaSync(); toast(`${mud.length} registros restaurados`); vAjustes(); } catch (err) { toast(err.message, 5000); } };
+  on('exA', exemplo);
+  const lg = $('#lgArq'); if (lg) lg.onchange = async e => { try { const f = e.target.files[0]; if (!f) return; const d = await lerLogo(f); const old = S.recs.get('cfg:logo'); tocar({ id: 'cfg:logo', mod: 'cfg', ref: { tag: '', ...d }, refAt: Date.now(), et: {}, srv: old ? old.srv : 0 }); toast('Logo salvo'); vAjustes(); } catch (err) { toast(err.message, 5000); } };
+  on('lgDel', () => { const r = S.recs.get('cfg:logo') || { id: 'cfg:logo', mod: 'cfg', et: {} }; r.ref = { tag: '', _del: 1 }; r.refAt = Date.now(); tocar(r); toast('Logo removido dos relatórios'); vAjustes(); });
+  on('exR', () => { const mud = []; for (const r of S.recs.values()) if (r.ex && vivo(r)) { r.ref = { ...r.ref, _del: 1 }; r.refAt = Date.now(); r.upd = Date.now(); r.dirty = 1; mud.push(r); } persist(mud); agendaSync(); toast(`${mud.length} itens de exemplo removidos`); });
+  on('zera', () => confirmar('Apagar todos os dados deste aparelho? O que já foi sincronizado continua no servidor da equipe; o que não foi será perdido.', 'Apagar', async () => { await idb.del('rec', [...S.recs.keys()]); S.recs.clear(); S.cfg.lastSrv = 0; saveCfg(); toast('Dados apagados'); vAjustes(); }));
+  if ($('#fMem')) {
+    $('#fMem').onsubmit = async ev => { ev.preventDefault(); const fd = Object.fromEntries(new FormData(ev.target)); try { const j = await api({ action: 'membro', membro: { nome: fd.nome.trim(), perfil: fd.perfil } }); ev.target.reset(); listaMembros(j.membros); const novo = j.membros.filter(m => m.nome === fd.nome.trim()).pop(); toast('Integrante incluído'); if (novo) modal(`<h3>${esc(novo.nome)} incluído</h3><p>Código de acesso: <span class="tag" style="font-size:20px">${esc(novo.codigo)}</span></p><p class="note">Envie o convite: ele traz o link do app já com o servidor e o código.</p><div class="row"><button class="btn" type="button" data-x>Fechar</button><button class="btn pri" type="button" id="mConv">Enviar convite</button></div>`), $('#mConv').onclick = () => enviarConvite(novo); } catch (e) { toast(e.message, 5000); } };
+    if (navigator.onLine) api({ action: 'membros' }).then(j => listaMembros(j.membros)).catch(e => { const m = $('#mems'); if (m) m.innerHTML = `<p class="note" style="color:var(--bad)">${esc(e.message)}</p>`; });
+  }
+}
+function listaMembros(ms) {
+  const box = $('#mems'); if (!box) return;
+  ms = [...ms].sort((a, b) => (b.ativo - a.ativo) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  box.innerHTML = `<p class="note">${ms.filter(m => m.ativo).length} ativo(s) de ${ms.length}</p><div class="list">${ms.map((m, i) => `<div class="mem${m.ativo ? '' : ' off'}"><div><b>${esc(m.nome)}</b>${m.codigo === S.cfg.codigo ? ' <span class="note">(você)</span>' : ''}<span class="d">Código ${esc(m.codigo)}${m.ativo ? '' : ' · bloqueado'}</span></div>
+   <div class="row"><select class="inp" data-i="${i}" data-a="perfil" aria-label="Perfil de ${esc(m.nome)}" ${m.codigo === S.cfg.codigo ? 'disabled' : ''}>${['Administrador', 'Técnico', 'Consulta'].map(p => `<option${p === m.perfil ? ' selected' : ''}>${p}</option>`).join('')}</select>
+   ${m.codigo === S.cfg.codigo ? '' : `<button class="btn sm ${m.ativo ? 'del' : ''}" type="button" data-i="${i}" data-a="ativo">${m.ativo ? 'Bloquear' : 'Reativar'}</button>`}<button class="btn sm" type="button" data-i="${i}" data-a="conv">Convite</button></div></div>`).join('')}</div>`;
+  const salvar = async m => { try { const j = await api({ action: 'membro', membro: m }); listaMembros(j.membros); toast('Integrante atualizado'); } catch (e) { toast(e.message, 5000); listaMembros(ms); } };
+  for (const el of box.querySelectorAll('[data-a]')) {
+    const m = ms[+el.dataset.i];
+    if (el.dataset.a === 'perfil') el.onchange = () => salvar({ ...m, perfil: el.value });
+    if (el.dataset.a === 'ativo') el.onclick = () => m.ativo ? confirmar(`Bloquear o acesso de ${m.nome}? Ele não envia nem recebe mais dados a partir da próxima sincronização.`, 'Bloquear', () => salvar({ ...m, ativo: false })) : salvar({ ...m, ativo: true });
+    if (el.dataset.a === 'conv') el.onclick = () => enviarConvite(m);
+  }
+}
+
+/* ================= SINCRONIZAÇÃO ================= */
+const limpo = r => { const { dirty, ...o } = r; return o; };
+async function api(body) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 45000);
+  try {
+    const res = await fetch(S.cfg.url, { method: 'POST', body: JSON.stringify({ ...body, codigo: S.cfg.codigo, obra: OB.atual }), signal: ctl.signal, redirect: 'follow' });
+    let j; try { j = await res.json(); } catch (e) { throw new Error('O servidor não respondeu como esperado. Confira o endereço e se a implantação está com acesso "Qualquer pessoa".'); }
+    if (j.acesso === false) { S.cfg.bloq = true; S.cfg.perfil = ''; saveCfg(); navPerfil(); throw new Error(j.erro || 'Acesso negado'); }
+    if (j.obras && mesclarObras(j.obras) && location.hash === '#obras') vObras();
+    if (j.eu) { const mudou = j.eu.perfil !== S.cfg.perfil || S.cfg.bloq; S.cfg.user = j.eu.nome; S.cfg.perfil = j.eu.perfil; S.cfg.bloq = false; saveCfg(); if (mudou) { navPerfil(); if (!$('#sheet').classList.contains('open')) render(); } }
+    if (!j.ok) throw new Error(j.erro || 'Resposta inválida do servidor');
+    return j;
+  } finally { clearTimeout(t); }
+}
+let syncT;
+function agendaSync() { setSyncUI(); clearTimeout(syncT); syncT = setTimeout(sync, 1500); }
+async function sync() {
+  if (!S.cfg.url || !S.cfg.codigo || !navigator.onLine || S.syncing) { setSyncUI(); return; }
+  S.syncing = true; setSyncUI();
+  const ob = OB.atual;
+  try {
+    const mud = [];
+    if (pode('editar')) {
+      const sujos = [...S.recs.values()].filter(r => r.dirty), snap = new Map(sujos.map(r => [r.id, r.upd]));
+      for (let i = 0; i < sujos.length; i += 150) await api({ action: 'push', records: sujos.slice(i, i + 150).map(limpo) });
+      for (const r of sujos) { const cur = S.recs.get(r.id); if (cur && cur.upd === snap.get(r.id)) { cur.dirty = 0; mud.push(cur); } }
+    }
+    const p = await api({ action: 'pull', since: S.cfg.lastSrv || 0 });
+    if (OB.atual !== ob) throw new Error('obra trocada durante a sincronização');
+    for (const rr of p.records || []) { const loc = S.recs.get(rr.id), m = merge(loc, rr); m.dirty = loc && loc.dirty ? 1 : 0; S.recs.set(m.id, m); mud.push(m); }
+    await persist(mud);
+    S.cfg.lastSrv = p.now; S.cfg.lastSync = Date.now(); S.syncErr = ''; saveCfg();
+    if (!$('#sheet').classList.contains('open') && !$('#modal').classList.contains('open') && (p.records || []).length && !['#importar', '#ajustes'].includes(location.hash)) render();
+  } catch (e) { S.syncErr = e.name === 'AbortError' ? 'tempo esgotado' : /obra trocada/.test(e.message) ? '' : e.message; }
+  S.syncing = false; setSyncUI();
+}
+function setSyncUI() {
+  const pend = [...S.recs.values()].filter(r => r.dirty).length, d = $('#syncDot'), t = $('#syncTxt');
+  if (S.cfg.url && S.cfg.bloq) { d.className = 'dot off'; t.textContent = 'Acesso bloqueado'; }
+  else if (!navigator.onLine) { d.className = 'dot off'; t.textContent = `Off-line${pend ? ' · ' + pend + ' a enviar' : ''}`; }
+  else if (!S.cfg.url) { d.className = 'dot'; t.textContent = 'Só neste aparelho'; }
+  else if (S.syncing) { d.className = 'dot wait'; t.textContent = 'Sincronizando…'; }
+  else if (S.syncErr) { d.className = 'dot off'; t.textContent = 'Erro ao sincronizar'; }
+  else { d.className = pend ? 'dot wait' : 'dot on'; t.textContent = pend ? `${pend} a enviar` : (perfil() === 'Consulta' ? 'Atualizado · consulta' : 'Sincronizado'); }
+}
+
+/* ================= EXEMPLO ================= */
+function exemplo() {
+  const now = Date.now(), u = S.cfg.user || 'Exemplo', mud = [], d0 = hoje();
+  const ontem = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+  const F = (data, o) => ({ st: 'ok', data, ...o, at: now, by: u }), N = obs => ({ st: 'na', obs, at: now, by: u });
+  const add = (mod, ref, et) => { const id = mod + ':' + MODS[mod].chave(ref); if (vivo(S.recs.get(id))) return; const r = { id, mod, ref, refAt: now, et: et || {}, upd: now, dirty: 1, ex: 1 }; S.recs.set(id, r); mud.push(r); };
+  add('cabos', { tag: 'EX-PN-001-F-001', disc: 'Elétrica', formacao: '3x1/C#16mm²', classe: '0,6/1,0', origem: 'EX-PN-001', areaDe: 'EXTERNA', destino: 'EX-PN-006', areaPara: 'ELETROCENTRO', comp: '15', rota: 'S-01-01', doc: 'EXEMPLO' },
+    { lanc: F(ontem, { comp: '15' }), amar: F(ontem), term1: F(d0), term2: F(d0), ident1: F(d0), ident2: F(d0), teste: F(d0, { cert: 'RT-0001', res: 'Aprovado' }) });
+  for (const [cor, et] of [['VERMELHO', { lanc: F(d0), amar: F(d0) }], ['PRETO', { lanc: F(d0) }], ['VERDE', {}]])
+    add('cabos', { tag: 'EX-GER-001-F-001', disc: 'Elétrica', formacao: '1x1/C#6mm² ' + cor, classe: '1,5 DC', origem: 'EX-GER-001', areaDe: 'ELETROCENTRO', destino: 'EX-PN-004A', areaPara: 'ELETROCENTRO', comp: '42', doc: 'EXEMPLO' }, et);
+  add('cabos', { tag: 'EX-PIT-001', disc: 'Instrumentação', formacao: '1P x 1,5mm2 + Shield', classe: '0.3', origem: 'EX-PIT-001', areaDe: 'CAMPO', destino: 'EX-PN-002', areaPara: 'Painel/PLC', comp: '58', doc: 'EXEMPLO' },
+    { lanc: F(ontem), amar: F(ontem), term1: F(ontem), term2: F(ontem), ident1: F(ontem), ident2: F(ontem), teste: F(d0, { cert: 'RT-0002', res: 'Reprovado', obs: 'Isolação baixa; refazer terminação no painel' }) });
+  add('instr', { tag: 'EX-PIT-001', tipo: 'TRANS. PRESSÃO', servico: 'Linha de exemplo', area: 'CLUSTER', tipProc: 'TIP-01', tipEle: 'TIP-E-01', malha: 'DM-01', fabricante: 'Fabricante A', modelo: 'Modelo X', lista: 'EXEMPLO' },
+    { calib: F(ontem, { cert: 'CAL-0001', res: 'Aprovado' }), plaq: F(d0), local: F(ontem), aterr: F(d0), conex: F(d0), proc: F(ontem), anilha: F(ontem), ttub: F(d0, { cert: 'TT-0010', res: 'Aprovado' }), tmalha: F(d0, { cert: 'TM-0005', res: 'Aprovado' }) });
+  add('instr', { tag: 'EX-PG-001', tipo: 'MANOMETRO', servico: 'Linha de exemplo', area: 'CLUSTER', tipProc: 'TIP-02', tipEle: 'N/A', malha: 'N/A', lista: 'EXEMPLO' },
+    { calib: F(ontem, { cert: 'CAL-0002', res: 'Aprovado' }), local: F(d0), aterr: N('N/A automático: típico elétrico N/A na lista'), conex: N('N/A automático: típico elétrico N/A na lista'), tmalha: N('N/A automático: diagrama de malha N/A na lista') });
+  add('instr', { tag: 'EX-AIT-001', tipo: 'DETECTOR DE GÁS', servico: 'Detector de exemplo', area: 'CLUSTER', tipProc: 'N/A', tipEle: 'TIP-E-02', malha: 'DM-02', lista: 'EXEMPLO' },
+    { proc: N('N/A automático: típico de processo N/A na lista'), anilha: N('N/A automático: típico de processo N/A na lista'), ttub: N('N/A automático: típico de processo N/A na lista') });
+  add('infra', { tag: 'EX-S-01-01', tipo: 'Banco de dutos', local: 'Eletrocentro → campo', doc: 'EXEMPLO' }, { mont: F(ontem), sup: N('N/A: banco de dutos enterrado'), aterr: N('N/A: banco de dutos enterrado') });
+  add('infra', { tag: 'EX-EXP-001', tipo: 'Eletroduto', dimensao: '1"', local: 'Abrigo do compressor', comp: '60', doc: 'EXEMPLO' }, { aterr: N('N/A: eletroduto (altere se precisar)'), m_ex1: { st: 'med', data: ontem, qtd: '18', un: 'm', at: now, by: u }, m_ex2: { st: 'med', data: d0, qtd: '24', un: 'm', obs: 'Trecho até a caixa CP-02', at: now, by: u } });
+  persist(mud); agendaSync(); toast(`${mud.length} itens de exemplo carregados (TAGs EX-)`); render();
+}
+
+function boasVindas() {
+  modal(`<h3>Bem-vindo ao Controle E&amp;I</h3><p class="sub">Recebeu um convite? Abra o link dele, ou informe abaixo o servidor e o seu código. Quem instalou o servidor escolhe aqui o próprio código e vira o administrador.</p>
+  ${formEquipe('w')}<div class="row"><button class="btn" type="button" id="wLocal">Usar só neste aparelho</button><button class="btn pri" type="button" id="wEntrar">Entrar na equipe</button></div>`);
+  $('#wEntrar').onclick = async () => { const b = $('#wEntrar'); b.disabled = true; b.textContent = 'Entrando…';
+    try { const eu = await entrar($('#wUrl').value, $('#wCod').value, $('#wNome').value); fechaModal(); toast(`Bem-vindo, ${eu.nome} · perfil ${eu.perfil}`, 4000); await sync(); render(); }
+    catch (e) { toast(e.message, 5000); b.disabled = false; b.textContent = 'Entrar na equipe'; } };
+  $('#wLocal').onclick = () => { const n = $('#wNome').value.trim(); if (!n) { $('#wNome').focus(); return toast('Informe seu nome'); } S.cfg.user = n; saveCfg(); fechaModal(); render(); };
+}
+
+/* ================= LANÇAR POR MENSAGEM (colar do WhatsApp) =================
+   Cada linha: TAG + etapa(s) + extras (cert/relatório, metros, un, aprovado/reprovado, N/A, pendente).
+   O app mostra o que entendeu e só grava o que for confirmado. */
+const MSG_ET = {
+  cabos: [
+    ['lanc', /\blanc|\bpuxad|\bpassad/], ['amar', /amarr/],
+    ['term1', /termin\w*\s*(da\s*)?(1|1a|primeira|ponta\s*1|origem|\bde\b)/], ['term2', /termin\w*\s*(da\s*)?(2|2a|segunda|ponta\s*2|destino|\bpara\b)/], ['term*', /termin|conectoriz/],
+    ['ident1', /identif\w*\s*(da\s*)?(1|1a|primeira|ponta\s*1|origem)/], ['ident2', /identif\w*\s*(da\s*)?(2|2a|segunda|ponta\s*2|destino)/], ['ident*', /identif|anilhad/],
+    ['teste', /test|megger|isolac|continuid|otdr|certific/]
+  ],
+  instr: [
+    ['calib', /calib/], ['plaq', /plaq/], ['proc', /processo|impuls/], ['anilha', /anilh|estrangul/],
+    ['ttub', /(test\w*\s*(do|de|da)?\s*(tubing|linha|estanq|pressao))|(tubing\s*test)/], ['tmalha', /(test\w*\s*(de|da)?\s*malha)|loop/],
+    ['infra', /infra|eletrodut|eletrocalh|suport/], ['aterr', /aterr/], ['conex', /conex|ligad|ligac|interlig/],
+    ['local', /instalad\w*(\s*no\s*local)?$|instalac\w*\s*no\s*local|\bmontad|posicion|fixad|\binstalad/]
+  ],
+  infra: [['mont', /mont|instal|lancad/], ['sup', /suport/], ['aterr', /aterr|equipot/]],
+  equip: [['base', /base|funda|concret|engast/], ['mont', /mont|instal|posicion|icad|levant/], ['fix', /fixa|nivel/], ['aterr', /aterr/], ['conex', /conex|ligad|ligac/], ['ident', /identif|plaq/], ['teste', /test|energiz/]]
+};
+function indiceTags() {
+  const I = new Map();
+  for (const m of Object.keys(MODS)) for (const r of doMod(m)) { const k = compacto(r.ref.tag); if (!k) continue; if (!I.has(k)) I.set(k, []); I.get(k).push(r.id); }
+  return I;
+}
+function acharTag(palavras, I, chaves) {
+  let melhor = null;
+  for (let i = 0; i < palavras.length; i++) for (let n = 3; n >= 1; n--) {
+    if (i + n > palavras.length) continue;
+    const c = compacto(palavras.slice(i, i + n).join(' ')); if (c.length < 3) continue;
+    if (I.has(c)) { if (!melhor || c.length > melhor.c.length) melhor = { ids: I.get(c), i, n, c }; continue; }
+    if (/[a-z]/.test(c) && /\d/.test(c) && c.length >= 4) {
+      let ks = chaves.filter(k => k.endsWith(c));
+      if (!ks.length) { const core = (/[a-z]+\d+[a-z]?$/.exec(c) || [''])[0]; if (core.length >= 4 && core !== c) ks = chaves.filter(k => k.endsWith(core) && /^\d/.test(c) === /^\d/.test(k)); }
+      if (ks.length === 1 && (!melhor || c.length > melhor.c.length)) melhor = { ids: I.get(ks[0]), i, n, c, parcial: 1 };
+      else if (ks.length > 1 && !melhor) melhor = { amb: [...new Set(ks.map(k => S.recs.get(I.get(k)[0]).ref.tag))].slice(0, 4), i, n, c };
+    }
+    if (/^[a-z]+$/.test(c) && c.length >= 5 && !melhor) {
+      const ks = chaves.filter(k => k.startsWith(c) && !/\d/.test(k));
+      if (ks.length === 1) melhor = { ids: I.get(ks[0]), i, n, c, parcial: 1 };
+    }
+  }
+  return melhor;
+}
+function lerMensagem(texto, dataPadrao) {
+  const I = indiceTags(), chaves = [...I.keys()], out = [];
+  for (let linha of String(texto || '').split(/\r?\n/)) {
+    let data = dataPadrao;
+    const w = /^\s*\[?(\d{1,2})\/(\d{1,2})\/(\d{2,4})[ ,]+\d{1,2}:\d{2}(?::\d{2})?\]?\s*(?:-\s*)?([^:]{1,40}):\s*/.exec(linha);
+    if (w) { data = `${w[3].length === 2 ? '20' + w[3] : w[3]}-${pad2(w[2])}-${pad2(w[1])}`; linha = linha.slice(w[0].length); }
+    const orig = linha.trim(); if (!orig || /^<.*>$/.test(orig)) continue;
+    const dm = /\b(?:dia|em)\s*(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/i.exec(orig) || /\bontem\b/i.exec(orig);
+    if (dm) { if (/ontem/i.test(dm[0])) { const x = new Date(dataPadrao + 'T12:00:00'); x.setDate(x.getDate() - 1); data = `${x.getFullYear()}-${pad2(x.getMonth() + 1)}-${pad2(x.getDate())}`; } else data = `${dm[3] ? (dm[3].length === 2 ? '20' + dm[3] : dm[3]) : data.slice(0, 4)}-${pad2(dm[2])}-${pad2(dm[1])}`; }
+    const pal = orig.split(/[\s,;]+/).filter(Boolean), T = acharTag(pal, I, chaves);
+    const L = { orig, data, acoes: [], erro: '' };
+    if (!T) { L.erro = 'Não achei uma TAG cadastrada nesta linha'; L.ign = !/\d/.test(orig); out.push(L); continue; }
+    if (T.amb) { L.erro = 'TAG incompleta, pode ser: ' + T.amb.join(', ') + '…'; out.push(L); continue; }
+    const resto = pal.filter((_, k) => k < T.i || k >= T.i + T.n).join(' '), t = norm(resto);
+    let ids = T.ids;
+    const mods = new Set(ids.map(id => S.recs.get(id).mod));
+    if (mods.size > 1 && mods.has('cabos')) { const deCabo = /cabo|lanc|puxad|amarr|termin|megger|isolac|continuid|identif\w* (da )?(1|2|ponta)/.test(t); ids = ids.filter(id => (S.recs.get(id).mod === 'cabos') === deCabo); if (!ids.length) ids = T.ids; }
+    const cm = /(?:cert\w*|rel\w*|\brt|\bn[ºo°.]?)\s*[:nº°o.]*\s*([A-Za-z]*[-\/]?\d[\w\-\/.]*)/i.exec(resto);
+    const cert = cm ? cm[1] : '';
+    const qm = /(\d+(?:[.,]\d+)?)\s*(m|mts?|metros?|un|und|unid\w*|p[cç]s?)\b/i.exec(resto) || /\+\s*(\d+(?:[.,]\d+)?)/.exec(resto);
+    const qtd = qm ? Number(qm[1].replace(',', '.')) : 0, un = qm && qm[2] && /^m/i.test(qm[2]) ? 'm' : 'un';
+    const st = /\bn\s*a\b|nao se aplica/.test(t) ? 'na' : /pendente|desfaz|desmarc|nao (foi|feito|esta)/.test(t) ? '' : 'ok';
+    const res = /reprov|falhou|nao passou/.test(t) ? 'Reprovado' : 'Aprovado';
+    const vistos = {};
+    for (const id of ids.slice(0, 4)) {
+      const mm = S.recs.get(id).mod, j = vistos[mm] = (vistos[mm] ?? -1) + 1;
+      const r = S.recs.get(id), M = MODS[r.mod]; let ks = [];
+      for (const [k, re] of MSG_ET[r.mod]) if (re.test(t)) {
+        if (k.endsWith('*')) { const b = k.slice(0, -1); if (!ks.some(x => x.startsWith(b))) ks.push(b + '1', b + '2'); }
+        else if (!ks.includes(k)) ks.push(k);
+      }
+      if (r.mod === 'instr' && ks.includes('ttub')) ks = ks.filter(k => k !== 'proc' || /processo/.test(t.replace(/test\w*\s*\w*\s*processo/, '')));
+      if (r.mod === 'instr' && ks.includes('tmalha')) ks = ks.filter(k => k !== 'local');
+      if (r.mod === 'instr' && ks.length > 1) ks = ks.filter(k => k !== 'local' || /no local|instalad\w* no/.test(t));
+      if (r.mod === 'cabos' && ks.includes('teste') && ks.length > 1 && !/test|megger|isolac/.test(t)) ks = ks.filter(k => k !== 'teste');
+      if (!ks.length && (r.mod === 'infra' || r.mod === 'equip') && /conclu|finaliz|pront/.test(t)) ks = ['mont'];
+      const med = (r.mod === 'infra' || r.mod === 'equip') && qtd > 0;
+      if (med) ks = ks.filter(k => k !== 'mont' || (r.mod === 'infra' ? /conclu|finaliz|100/.test(t) : /conclu|finaliz|todos|100/.test(t)));
+      for (const k of ks) {
+        const et = M.etapas.find(e => e.k === k); if (!et) continue;
+        const p = { st, data };
+        if (et.teste && st === 'ok') { p.res = res; if (cert) p.cert = cert; }
+        if (k === 'lanc' && qtd > 0 && un === 'm') p.comp = String(qtd);
+        L.acoes.push({ id, k, rot: et.l, p, ant: estado(et, r.et[k]), extra: j > 0 });
+      }
+      if (med) L.acoes.push({ id, k: 'med', rot: `Produção: ${fm(qtd)} ${r.mod === 'infra' && un === 'un' ? 'm' : un}`, p: { st: 'med', data, qtd: String(qtd), un: r.mod === 'infra' ? 'm' : un }, extra: j > 0 });
+      L.tag = r.ref.tag; L.mod = r.mod;
+    }
+    if (!L.acoes.length) L.erro = `Achei ${L.tag}, mas não reconheci a etapa`;
+    out.push(L);
+  }
+  return out;
+}
+function vMsg() {
+  if (!pode('editar')) { V.innerHTML = '<div class="empty"><h3>Seu perfil é de consulta</h3><p>Só quem lança avanço pode usar esta tela.</p></div>'; return; }
+  const ex = '08-0000-PIT-001 calibração ok cert 2345\nPIT-002 conexão e aterramento ok\nCBL-0123 lançado 85 m\nEXP-004 eletroduto 12 m\npostes SPDA +1\nTT-005 teste de malha reprovado rel 88';
+  V.innerHTML = `<div class="h"><div><h1>Lançar por mensagem</h1><p class="sub">Copie o avanço do WhatsApp e cole aqui. Uma linha por item.</p></div></div>
+  <section class="card"><label class="fld"><span>Mensagem</span><textarea id="mTxt" rows="8" class="inp" placeholder="${esc(ex)}">${esc(S.msgTxt || '')}</textarea></label>
+  <div class="row" style="margin-top:8px;align-items:flex-end"><label class="fld" style="margin:0"><span>Data do avanço</span><input type="date" id="mData" class="inp" value="${S.msgData || hoje()}"></label>
+  <button class="btn" id="mColar" type="button">Colar</button><button class="btn pri" id="mLer" type="button">Ler mensagem</button></div>
+  <details style="margin-top:10px"><summary class="lnk" style="cursor:pointer">Como escrever</summary><div class="note" style="margin-top:6px;line-height:1.5">
+  TAG + o que foi feito. A TAG pode vir sem traço ou só o final (<b>PT001</b> acha 08-0000-PT-001).<br>
+  <b>Cabos:</b> lançado (+ metros), amarração, terminação 1ª/2ª (sem número = as duas pontas), identificação, testado.<br>
+  <b>Instrumentos:</b> calibração, plaqueta, instalado no local, infra, aterramento, conexão, processo, anilhas, teste do tubing, teste de malha.<br>
+  <b>Infra e equipamentos:</b> quantidade em m ou un vira produção do dia (ex.: <b>EXP-004 12 m</b>, <b>postes SPDA +1</b>); "concluído" fecha o item.<br>
+  <b>Extras:</b> cert/rel + número, aprovado/reprovado, N/A, pendente (desfaz), ontem ou dia 10/12.<br>
+  Mensagens copiadas com data e nome do WhatsApp também são lidas (a data da mensagem vale).<br>
+  <pre style="white-space:pre-wrap;margin:6px 0 0">${esc(ex)}</pre><button class="btn sm" id="mModelo" type="button">Copiar exemplo para a equipe</button></div></details></section>
+  <div id="mRes" style="margin-top:12px"></div>`;
+  const ler = () => {
+    S.msgTxt = $('#mTxt').value; S.msgData = $('#mData').value || hoje();
+    const R = lerMensagem(S.msgTxt, S.msgData); S.msgR = R;
+    const ok = R.filter(l => l.acoes.length), nOk = ok.reduce((s, l) => s + l.acoes.length, 0), err = R.filter(l => !l.acoes.length && !l.ign);
+    const stTxt = a => a.k === 'med' ? '' : a.p.st === 'ok' ? 'Feito' + (a.p.res ? ' · ' + a.p.res : '') + (a.p.cert ? ' · nº ' + a.p.cert : '') + (a.p.comp ? ' · ' + a.p.comp + ' m' : '') : a.p.st === 'na' ? 'N/A' : 'Voltar para pendente';
+    let i = 0;
+    $('#mRes').innerHTML = !R.length ? '<p class="note">Nada para ler.</p>' : `<section class="card"><h2 style="margin:0 0 6px">Entendi ${nOk} lançamento(s)${err.length ? ` · ${err.length} linha(s) sem lançamento` : ''}</h2>
+    <div class="list">${R.map(l => l.acoes.length ? `<div class="it" style="cursor:default;display:block"><span class="note">${esc(l.orig)}</span>
+      ${l.acoes.map(a => `<label class="chk" style="margin:4px 0 0"><input type="checkbox" style="flex:0 0 auto" data-a="${i++}"${a.extra ? '' : ' checked'}><span><b>${esc(S.recs.get(a.id).ref.tag)}</b>${S.recs.get(a.id).mod === 'cabos' && S.recs.get(a.id).ref.destino ? ' <span class="note">→ ' + esc(S.recs.get(a.id).ref.destino) + '</span>' : ''} · ${esc(a.rot)}${stTxt(a) ? ' → ' + esc(stTxt(a)) : ''} <span class="note">${esc(brData(a.p.data))}${a.ant === 'ok' && a.p.st === 'ok' ? ' · já estava feito' : ''}</span></span></label>`).join('')}</div>`
+      : l.ign ? `<div class="it" style="cursor:default;display:block;opacity:.6"><span class="note">${esc(l.orig)} · ignorada (sem TAG)</span></div>`
+      : `<div class="it" style="cursor:default;display:block;border-left:3px solid #c0261b;padding-left:8px"><span class="note">${esc(l.orig)}</span><span class="d" style="color:#c0261b">${esc(l.erro)}. Corrija a linha acima e toque em Ler de novo, ou cadastre o item.</span></div>`).join('')}</div>
+    ${nOk ? `<div class="row" style="margin-top:10px"><button class="btn pri" id="mOk" type="button">Lançar marcados</button></div>` : ''}</section>`;
+    const todas = ok.flatMap(l => l.acoes);
+    if ($('#mOk')) $('#mOk').onclick = () => {
+      const now = Date.now(), mud = new Set(); let n = 0;
+      for (const cb of document.querySelectorAll('#mRes [data-a]')) if (cb.checked) {
+        const a = todas[+cb.dataset.a], r = S.recs.get(a.id);
+        const key = a.k === 'med' ? 'm_' + now.toString(36) + n + Math.random().toString(36).slice(2, 5) : a.k;
+        r.et[key] = { ...(a.k === 'med' ? {} : r.et[key] || {}), ...a.p, obs: [a.k === 'med' ? '' : (r.et[key] || {}).obs, 'via mensagem'].filter(Boolean).join(' · ').replace(/(via mensagem)( · via mensagem)+/, '$1'), at: now + n, by: S.cfg.user };
+        if (a.p.st === '') { r.et[key].st = ''; delete r.et[key].res; }
+        mud.add(r); n++;
+      }
+      for (const r of mud) tocar(r);
+      toast(`${n} lançamento(s) gravados em ${mud.size} item(ns)`); S.msgTxt = ''; vMsg();
+    };
+  };
+  $('#mLer').onclick = ler;
+  $('#mColar').onclick = async () => { try { $('#mTxt').value = await navigator.clipboard.readText(); ler(); } catch (e) { toast('Toque e segure na caixa e escolha Colar'); $('#mTxt').focus(); } };
+  $('#mModelo').onclick = async () => { const t = 'Avanço E&I (uma linha por item):\n' + ex; try { await navigator.clipboard.writeText(t); toast('Exemplo copiado'); } catch (e) { toast('Não consegui copiar'); } };
+  if (S.msgTxt) ler();
+}
+
+/* ================= NAVEGAÇÃO E INÍCIO ================= */
+function render() {
+  navPerfil();
+  const h = (location.hash || '#inicio').slice(1);
+  for (const a of document.querySelectorAll('#nav a')) a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + h || (h === '' && a.getAttribute('href') === '#inicio'));
+  if (h === 'obras') vObras();
+  else if (h === 'pend') vPend();
+  else if (h === 'prog') vProg();
+  else if (h === 'mais') vMais();
+  else if (h === 'msg') vMsg();
+  else if (Object.hasOwn(MODS, h)) vLista(h);
+  else if (h === 'importar') vImportar();
+  else if (h === 'relatorios') vRel();
+  else if (h === 'ajustes') vAjustes();
+  else vInicio();
+}
+document.addEventListener('click', e => { const o = e.target.closest('[data-open]'); if (o) abrir(o.dataset.open); });
+$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') fechar(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#modal').classList.contains('open')) fechaModal(); else if ($('#sheet').classList.contains('open')) fechar(); } });
+$('#syncBtn').onclick = () => { if (!S.cfg.url) location.hash = 'ajustes'; else sync(); };
+window.addEventListener('hashchange', () => { S.lim = 150; if ($('#sheet').classList.contains('open')) { $('#sheet').classList.remove('open'); document.body.style.overflow = ''; } render(); window.scrollTo(0, 0); });
+window.addEventListener('online', () => { setSyncUI(); sync(); });
+window.addEventListener('offline', setSyncUI);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 120000);
+
+(async () => {
+  try {
+    await gdb.open();
+    const o = await gdb.get('obras'); if (o && o.lista && o.lista.length) { OB.lista = o.lista; OB.atual = o.atual || o.lista[0].id; }
+    const ident = await gdb.get('ident');
+    if (ident) Object.assign(S.cfg, ident);
+    else { await idb.open(dbObra('cluster-8')); const c = (await idb.all('kv')).find(x => x.k === 'cfg'); if (c) for (const k of IDENT) if (k in c.v) S.cfg[k] = c.v[k]; await gdb.put('ident', Object.fromEntries(IDENT.map(k => [k, S.cfg[k]]))); }
+    await abrirObra(OB.atual);
+    if (OB.lista.length > 1 && !location.hash) history.replaceState(null, '', location.pathname + location.search + '#obras');
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  } catch (e) { toast('Armazenamento do aparelho indisponível: os dados não serão guardados.', 6000); idb.put = async () => {}; idb.del = async () => {}; }
+  await carregarLogoPadrao();
+  render(); setSyncUI();
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('s') && qs.get('c')) {
+    history.replaceState(null, '', location.pathname + location.hash);
+    try { const eu = await entrar(qs.get('s'), qs.get('c'), ''); toast(`Bem-vindo, ${eu.nome} · perfil ${eu.perfil}`, 4000); render(); }
+    catch (e) { toast('Convite: ' + e.message, 6000); }
+  } else if (!S.cfg.user && !S.cfg.url) boasVindas();
+  sync();
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+}

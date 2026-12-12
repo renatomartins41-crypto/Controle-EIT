@@ -1,0 +1,110 @@
+# Controle E&I · Cluster 8 — versão 9.2
+
+App web instalável (PWA) para controle de campo de:
+
+Acompanhamento diário das atividades de elétrica e instrumentação, com as etapas das planilhas de controle da obra:
+
+- **Lançamento de cabos**: lançamento conforme DE x PARA, amarração, terminação 1ª e 2ª ponta, identificação 1ª e 2ª ponta, cabo testado (nº do relatório e resultado).
+- **Montagem de instrumentos**: calibração (nº do certificado), plaqueta de identificação, instalação no local, aterramento, conexão elétrica, instalação ao processo, anilhas estranguladas, teste da linha de processo/tubing (nº do relatório), teste de malha (nº do relatório).
+
+Cada etapa: Feito / Pendente / N/A, data de execução e observação. O item fica **Concluído** quando todas as etapas estão feitas (ou N/A) e os testes aprovados; senão, **Pendente**.
+
+- **Infraestrutura**: trechos de banco de dutos (S-xx-xx), eletrocalhas (EC-...) e eletrodutos (ELE-xx), criados automaticamente a partir da coluna ROTA da lista de cabos, mais os trechos expostos sem identificação, que você cadastra no campo (EXP-001, EXP-002…). Cada trecho tem as etapas Montado / Suportado / Aterrado e um lançamento de produção diária em metros ou unidades.
+
+- **Equipamentos** (menu Mais): transformador da concessionária, placas fotovoltaicas (produção em unidades), postes de iluminação, biruta, compressores etc. O botão *Sugestões da lista de cabos* cadastra os equipamentos que aparecem como DE/PARA na lista (postes, biruta, compressor) e os itens comuns.
+- **Lançar por mensagem do WhatsApp** (Início ou Mais): copie o avanço mandado no grupo e cole. Uma linha por item, com a TAG (pode ser sem traço ou só o final) e o que foi feito, ex.: `PIT-001 calibração ok cert 2345`, `CABO lançado 85 m`, `EXP-004 12 m`, `postes SPDA +1`. O app mostra o que entendeu, avisa as linhas que não reconheceu e só grava o que você confirmar. Mensagens copiadas com data e nome do WhatsApp usam a data da mensagem; "ontem" e "dia 10/12" também valem.
+- **Tipos de equipamento**: além dos anteriores, poste da concessionária, medidor de energia, poste de SPDA, malha de aterramento, hastes de aterramento e caixa/poço de inspeção. Itens em conjunto (ex.: 8 postes) usam a quantidade prevista e a produção em unidades.
+- **Fibra óptica**: cadastre o cabo com a disciplina *Fibra óptica*; o *Cabo testado* vale para a certificação/OTDR.
+- **Testes e calibrações**: aprovados, em análise (executado sem resultado), reprovados e a executar, para calibração, teste de cabos, fibra, tubing, malha e equipamentos.
+- **Pendências**: as automáticas (teste reprovado, resultado em análise, etapa pendente com observação) abrem e fecham sozinhas; as demais você cadastra. Filtros, gráficos e exportação em Excel/PDF.
+- **Várias obras**: toque no nome da obra no topo para trocar ou criar outra. Cada obra tem os seus dados; no servidor, cada obra fica numa aba própria (registros = Cluster 8, registros_<obra> = demais) e a aba *Obras* lista as obras.
+
+- **Programação × executado** (menu Mais → Programação): importe o Excel da programação semanal da contratada (segunda a sexta) e, quando houver, a programação extra de sábado e domingo. O app lê as atividades com quantidade programada por dia, só de elétrica e instrumentação (as demais disciplinas ficam de fora), busca o realizado nos controles (ex.: metros de eletroduto na Infraestrutura, postes com base liberada, tubings testados, OTDR) ou deixa você digitar o realizado do dia. Mostra a aderência do dia (atividades atendidas e % das quantidades), o quadro da semana e o que foi executado fora da programação (registrado nos controles ou lançado à mão). Tudo entra no e-mail do RDO e pode ser exportado em Excel.
+- **Planilha da contratada com o realizado** (Programação → botão): o app devolve o próprio arquivo da programação, com o mesmo layout e as mesmas fórmulas, preenchendo a coluna *Real* de cada dia nas atividades de E&I e a seção *ATIVIDADES EXECUTADAS FORA DA PROGRAMAÇÃO*. Os totais e o % são recalculados quando o arquivo é aberto no Excel. Se a programação foi importada numa versão anterior, importe-a de novo antes.
+
+## Conteúdo da pasta
+
+| Arquivo | Para quê |
+|---|---|
+| `index.html`, `app.js` | O app |
+| `sw.js`, `manifest.webmanifest`, `icon*.png`, `icon.svg` | Funcionamento off-line e instalação na tela inicial |
+| `servidor/Code.gs` | Servidor de sincronização (Google Planilhas + Apps Script) |
+
+## 1. Publicar o app (uma vez, grátis)
+
+O app precisa estar num endereço **https** para funcionar off-line e ser instalado.
+
+**Opção A — GitHub Pages**
+1. Crie uma conta em github.com e um repositório novo (ex.: `controle-ei`).
+2. *Add file → Upload files*: envie todos os arquivos desta pasta (a pasta `servidor` é opcional).
+3. *Settings → Pages → Branch: main / root → Save*.
+4. Em 1–2 minutos o endereço aparece: `https://SEU-USUARIO.github.io/controle-ei/`.
+
+**Opção B — Netlify Drop**: entre em app.netlify.com/drop no notebook e arraste esta pasta.
+
+## 2. Instalar no celular
+
+1. Abra o endereço no Chrome (Android) ou Safari (iPhone) **com internet**.
+2. Android: menu ⋮ → *Instalar app* / *Adicionar à tela inicial*. iPhone: Compartilhar → *Adicionar à Tela de Início*.
+3. Pronto: a partir daí o app abre sem sinal. Na primeira abertura ele guarda também as bibliotecas de PDF e Excel.
+
+## 3. Servidor da equipe e integrantes (Google Planilhas)
+
+1. Crie uma planilha no Google Drive (ex.: *Controle E&I – Cluster 8 – Banco*).
+2. *Extensões → Apps Script*. Apague o conteúdo, cole o arquivo `servidor/Code.gs` e salve.
+3. *Implantar → Nova implantação → Tipo: App da Web*. Executar como: **Eu**. Quem pode acessar: **Qualquer pessoa**. Autorize.
+4. Copie a **URL do app da Web** (termina em `/exec`).
+5. **Seu primeiro acesso (você vira o administrador):** abra o app, toque em *Entrar na equipe* e informe a URL, um código de acesso que você escolher (mínimo 4 caracteres, guarde bem) e o seu nome. Como a lista de integrantes está vazia, esse primeiro acesso vira o **Administrador**.
+6. **Incluir a equipe:** em *Ajustes → Integrantes*, digite o nome, escolha o perfil e toque em *Incluir integrante*. O app gera um código para a pessoa. Toque em *Enviar convite* para mandar pelo WhatsApp um link que já leva o servidor e o código. No iPhone, a pessoa instala o app primeiro e digita o servidor e o código, que também vão no convite.
+
+**Perfis**
+
+| Perfil | Pode |
+|---|---|
+| Administrador | Tudo: importar listas, cadastrar, dar avanço, excluir itens e gerenciar integrantes |
+| Técnico | Cadastrar itens novos e dar avanço nas etapas. Não exclui nem importa |
+| Consulta | Ver o avanço e tirar relatórios |
+
+- **Bloquear alguém:** *Ajustes → Integrantes → Bloquear*. A pessoa perde o acesso na próxima vez que o app dela sincronizar. Os outros continuam normalmente.
+- **Mudar o perfil:** escolha na lista. A mudança vale na próxima sincronização da pessoa.
+- A lista também fica na aba **Integrantes** da planilha. Você pode editar por lá (Perfil, Ativo = Sim/Não), mas não apague a coluna de códigos.
+- O nome gravado em cada avanço vem do código de acesso, não do que a pessoa digita.
+- As regras valem também no servidor: um Técnico não consegue excluir nem com o app adulterado, e quem é Consulta não envia alterações.
+
+Como funciona a sincronização: cada registro fica no aparelho e entra na fila. Com sinal, o app envia a fila e baixa o que os colegas lançaram. Se duas pessoas mexerem no mesmo cabo, cada etapa fica com o registro mais recente. A aba `registros` é o banco de dados: não edite à mão.
+
+Ao alterar o `Code.gs`, use *Implantar → Gerenciar implantações → Editar → Nova versão* para manter a mesma URL.
+
+**Ao atualizar para a versão 7:** substitua o `Code.gs` e publique uma nova versão da implantação (Gerenciar implantações → Editar → Nova versão), para o servidor aceitar várias obras.
+
+**Quem usava a versão 2:** substitua o `Code.gs` pelo novo e publique uma nova versão da implantação. A chave da equipe deixa de existir: cada pessoa passa a ter o próprio código.
+
+## 4. Uso diário
+
+- **Início**: as duas atividades com total, concluídos e pendentes, e a busca por TAG. Se a TAG não existir, o app oferece o cadastro.
+- **Importar** (só o administrador): escolha o arquivo Excel da lista como veio do projeto (LCA de cabos, LIN de instrumentos). O app reconhece o cabeçalho de várias linhas e as células mescladas, lê todas as abas que têm lista, sugere a disciplina pelo nome do arquivo e, nos instrumentos, marca N/A nas etapas quando a lista indica típico elétrico, típico de processo ou diagrama de malha N/A. Confira a prévia antes de importar.
+- **Lista do painel WHCP (fornecedor)**: os itens já vêm montados de fábrica. Ao importar essa lista (o app reconhece pelo nome do arquivo), entram só os transmissores e as solenoides, acompanhados na calibração (só o transmissor), no aterramento, na conexão elétrica e no teste de malha, e as PCVs, os manômetros, os pressostatos e as PSVs, só na calibração. As XVs e o visor de nível entram para instalação ao processo, anilhas e teste do tubing. O próprio painel entra como item **08-0000-UH-001** (painel WHCP), para acompanhar a montagem dele e dos tubings que o interligam ao processo. As demais etapas ficam N/A ("montado de fábrica") e as válvulas manuais ficam de fora.
+- **TAG dupla na lista de instrumentos** (ex.: 08-0000-TIT/TE-001): vira dois itens, o transmissor (08-0000-TIT-001) e o elemento (08-0000-TE-001, "integrado ao TIT"). Se já existia o item combinado, as etapas lançadas são copiadas para os dois e o combinado sai da lista.
+- **Cabos do mesmo circuito**: cada linha da lista é um cabo. Trechos para PARA diferentes ou cabos singelos por cor (ex.: VERMELHO, PRETO, VERDE) ficam como itens separados com a mesma TAG.
+- **Importar (detalhes)**: escolha *Lista de cabos* ou *Lista de instrumentos* e o arquivo (Excel, CSV ou PDF com texto). O app acha a linha do cabeçalho e as colunas sozinho; confira na prévia e corrija o que precisar. Importar de novo uma revisão da lista **atualiza os dados de referência sem apagar o que já foi lançado em campo**.
+- **Modelos Excel**: na tela Importar há modelos com as colunas que o app reconhece de imediato.
+- **Dar avanço**: abra a TAG e toque em *Feito* na etapa. A data de hoje entra sozinha (dá para mudar). Tudo é salvo na hora.
+- **Planilhas de controle**: em RDO, os botões *Controle de cabos* e *Controle de instrumentos* geram o Excel no formato das suas planilhas (título verde, colunas iguais, OK / N/A / Aprovado / Reprovado por etapa, status e observações), mais uma aba com as datas de execução. A coluna *Lançamento* foi acrescentada ao controle de cabos.
+- **Concluir em lote**: em Infraestrutura, *Concluir trechos em lote* marca todos os trechos pendentes de um tipo (ex.: banco de dutos) como concluídos. Com a opção *Já estava pronto*, eles não entram no avanço do dia.
+- **Rota do cabo**: a ficha do cabo mostra a situação de cada trecho da rota e avisa se a rota está liberada para lançamento. Na lista de cabos, o filtro *A lançar com rota liberada* mostra o que já pode ser lançado.
+- **Metros**: o controle de cabos mostra os metros lançados (previsto da lista × lançado) e os do dia. Ao marcar *Lançamento* como feito, o comprimento da lista entra sozinho (dá para corrigir).
+- **Logo**: o logo da Eneva já vem como padrão (arquivo `logo-rdo.png`). Em Ajustes, o administrador pode trocar por outro arquivo. O logo vai para o cabeçalho do e-mail, do PDF e das planilhas de controle.
+- **E-mail do RDO**: em RDO, *Copiar para e-mail* copia o relatório do dia com tabelas, cores e barras (resumo, avanço por etapa, itens executados, pontos de atenção e ritmo dos últimos 7 dias). Cole no corpo do e-mail; o assunto sugerido também tem botão de copiar.
+- **RDO**: escolha o dia e gere o PDF ou Excel (avanço do dia, acumulado e TAGs que avançaram), ou copie o texto pronto para colar no RDO. O avanço do dia conta pela data de execução informada em cada etapa.
+- **Cópia de segurança**: em Ajustes, exporte um `.json` de vez em quando.
+
+## 5. Ajustar campos
+
+Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista da obra; `sin` = nomes de coluna aceitos na importação) e `etapas` (o que se preenche em campo). Depois de alterar, aumente `VERSAO` no `sw.js` para os aparelhos receberem a atualização.
+
+## Limites desta versão
+
+- PDF escaneado (imagem) não é lido; precisa de OCR antes. Listas em Excel dão o melhor resultado.
+- As etapas e colunas são provisórias: serão ajustadas pelas planilhas de controle da obra.
+- O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
+- Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
