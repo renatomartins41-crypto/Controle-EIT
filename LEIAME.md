@@ -1,4 +1,4 @@
-# Controle E&I · Cluster 8 — versão 9.2
+# Controle E&I · Cluster 8 — versão 10.0
 
 App web instalável (PWA) para controle de campo de:
 
@@ -12,6 +12,7 @@ Cada etapa: Feito / Pendente / N/A, data de execução e observação. O item fi
 - **Infraestrutura**: trechos de banco de dutos (S-xx-xx), eletrocalhas (EC-...) e eletrodutos (ELE-xx), criados automaticamente a partir da coluna ROTA da lista de cabos, mais os trechos expostos sem identificação, que você cadastra no campo (EXP-001, EXP-002…). Cada trecho tem as etapas Montado / Suportado / Aterrado e um lançamento de produção diária em metros ou unidades.
 
 - **Equipamentos** (menu Mais): transformador da concessionária, placas fotovoltaicas (produção em unidades), postes de iluminação, biruta, compressores etc. O botão *Sugestões da lista de cabos* cadastra os equipamentos que aparecem como DE/PARA na lista (postes, biruta, compressor) e os itens comuns.
+- **RDO por período** (aba RDO): escolha **Dia**, **Vários dias** (toque nos dias, que não precisam ser seguidos), **Período** (de/até) ou **Geral** (tudo até hoje). E-mail, texto, PDF e Excel saem do período escolhido, com a programação × executado somada nos dias e o avanço acumulado.
 - **Lançar por mensagem do WhatsApp** (Início ou Mais): copie o avanço mandado no grupo e cole. Uma linha por item, com a TAG (pode ser sem traço ou só o final) e o que foi feito, ex.: `PIT-001 calibração ok cert 2345`, `CABO lançado 85 m`, `EXP-004 12 m`, `postes SPDA +1`. O app mostra o que entendeu, avisa as linhas que não reconheceu e só grava o que você confirmar. Mensagens copiadas com data e nome do WhatsApp usam a data da mensagem; "ontem" e "dia 10/12" também valem.
 - **Tipos de equipamento**: além dos anteriores, poste da concessionária, medidor de energia, poste de SPDA, malha de aterramento, hastes de aterramento e caixa/poço de inspeção. Itens em conjunto (ex.: 8 postes) usam a quantidade prevista e a produção em unidades.
 - **Fibra óptica**: cadastre o cabo com a disciplina *Fibra óptica*; o *Cabo testado* vale para a certificação/OTDR.
@@ -108,3 +109,15 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - As etapas e colunas são provisórias: serão ajustadas pelas planilhas de controle da obra.
 - O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
 - Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
+
+## Novidades da versão 10.0
+
+- **Tela inicial nova:** busca de TAG, atalhos (Lançar por mensagem, Gerar RDO), quadro **Hoje** (lançamentos, programadas atendidas, fora da programação, aderência do dia e da semana) e o **panorama** em cartões por atividade.
+- **Barra de baixo com 5 botões:** Início, Itens, **Lançar** (botão central), RDO e Mais. No notebook, a lista lateral continua completa.
+- **Grupos:** os equipamentos se dividem em **Equipamentos**, **Aterramento** (malha, hastes, poços de inspeção), **SPDA** (postes de SPDA, captores e descidas) e **Iluminação** (postes de iluminação). Novo tipo **Eletrocentro**, com as etapas posicionamento, fixação na base, aterramento e instalação do SPDA.
+- **RDO enxuto** (padrão; desmarque para o completo): Atividades executadas comparadas com a programação semanal (Programadas Sxx · itens do cronograma, Programadas Sxx · não detalhadas no cronograma, Não programadas na Sxx; sem programação aparece "Avanço sem programação"), **Avanço por atividade** com Concluído / Pendente de cada TAG (feito no dia destacado em amarelo; no instrumento, a situação do cabo), **panorama** em gráficos de rosca e pendências. O cabeçalho traz cliente, contratada e a semana.
+- **Montagem programada por TAG:** se a programação citar a TAG (ex.: "Montagem do 08-0000-PIT-001"), o app liga a atividade ao item. Conta como atendida quando todas as etapas estiverem feitas (no instrumento, exceto o teste de malha); antes disso aparece "Parcial · X de 9 etapas".
+- **RDO da semana** (aba RDO → Semana): Parte 1 com as atividades do dia escolhido, Parte 2 com o avanço da semana (aderência por dia, programado × real da semana, avanço por atividade) e Parte 3 com o panorama geral.
+- **Curva S** (programado × executado das programações semanais): só a semana do relatório, semanas escolhidas ou todas. Cada atividade programada num dia vale 1 ponto; o executado vale a fração atendida. Sábado e domingo entram quando a programação de fim de semana for importada.
+- **Minhas obras:** com duas obras ou mais, o app abre na lista de obras com a situação de cada uma (não iniciado, em andamento, concluído). **Mais → Dados da obra:** cliente e contratada.
+- O PDF do RDO enxuto segue o formato do e-mail. O Excel continua com o detalhe completo de cada item.

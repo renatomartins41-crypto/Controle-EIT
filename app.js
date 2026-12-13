@@ -7,7 +7,10 @@
    Para mudar etapas ou campos, edite estas listas e aumente VERSAO no sw.js. */
 const RES = { k: 'res', l: 'Resultado', t: 'sel', o: ['Aprovado', 'Reprovado'] };
 const NA = v => /^(n\s*\/?\s*a|-+|na)$/i.test(String(v ?? '').trim());
-const TIPOS_EQ = ['Transformador', 'Placas fotovoltaicas', 'Poste de iluminação', 'Poste da concessionária', 'Medidor de energia', 'Poste de SPDA', 'Malha de aterramento', 'Hastes de aterramento', 'Caixa / poço de inspeção', 'Biruta', 'Compressor', 'Painel / eletrocentro', 'Outro'];
+const TIPOS_EQ = ['Transformador', 'Placas fotovoltaicas', 'Poste de iluminação', 'Poste da concessionária', 'Medidor de energia', 'Poste de SPDA', 'Malha de aterramento', 'Hastes de aterramento', 'Caixa / poço de inspeção', 'Captores e descidas (SPDA)', 'Eletrocentro', 'Biruta', 'Compressor', 'Painel / eletrocentro', 'Outro'];
+/* Grupos do panorama e do RDO: os equipamentos se dividem em Equipamentos, Aterramento, SPDA e Iluminação pelo tipo */
+const GRUPO_EQ = { 'Malha de aterramento': 'aterr', 'Hastes de aterramento': 'aterr', 'Caixa / poço de inspeção': 'aterr', 'Poste de SPDA': 'spda', 'Captores e descidas (SPDA)': 'spda', 'Poste de iluminação': 'ilum' };
+const grupoDe = r => r.mod === 'equip' ? GRUPO_EQ[r.ref.tipo] || 'equip' : r.mod;
 const MODS = {
   cabos: {
     nome: 'Lançamento de cabos', curto: 'Cabos', um: 'cabo', ums: 'cabos',
@@ -166,9 +169,15 @@ const MODS = {
       { k: 'aterr', l: 'Aterramento', c: 'Aterramento' },
       { k: 'conex', l: 'Conexão elétrica', c: 'Conexão elét.' },
       { k: 'ident', l: 'Identificação / plaquetas', c: 'Identificação' },
-      { k: 'teste', l: 'Teste / energização', c: 'Teste', teste: 1, x: [{ k: 'cert', l: 'Nº do relatório' }, RES] }
+      { k: 'teste', l: 'Teste / energização', c: 'Teste', teste: 1, x: [{ k: 'cert', l: 'Nº do relatório' }, RES] },
+      { k: 'spda', l: 'Instalação do SPDA', c: 'SPDA', soTipos: ['Eletrocentro'] }
     ],
+    /* Nome da etapa conforme o tipo de equipamento */
+    rotTipo: { 'Eletrocentro': { mont: 'Posicionamento', fix: 'Fixação na base' } },
     naTipo: {
+      'Eletrocentro': { base: 'N/A (altere se precisar)', conex: 'N/A (altere se precisar)', ident: 'N/A (altere se precisar)', teste: 'N/A (altere se precisar)' },
+      'Captores e descidas (SPDA)': { base: 'N/A', fix: 'N/A (altere se precisar)', conex: 'N/A', ident: 'N/A (altere se precisar)', teste: 'N/A (altere se tiver medição)' },
+      'Poste de iluminação': { teste: 'N/A (altere se precisar)' },
       'Biruta': { conex: 'N/A: biruta sem ligação elétrica (altere se tiver iluminação)', teste: 'N/A (altere se precisar)' },
       'Poste da concessionária': { fix: 'N/A (altere se precisar)', aterr: 'N/A (altere se precisar)', conex: 'N/A: rede da concessionária', ident: 'N/A (altere se precisar)', teste: 'N/A (altere se precisar)' },
       'Medidor de energia': { base: 'N/A (altere se precisar)' },
@@ -194,7 +203,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '9.3';
+const VERSAO_APP = '10.0';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -284,13 +293,6 @@ async function novaObra(nome) {
   if (vivo(logo)) { const ant = OB.atual; await abrirObra(id); tocar({ ...logo, srv: 0, upd: Date.now(), dirty: 1, refAt: Date.now() }); await abrirObra(ant); }
   return id;
 }
-function vObras() {
-  V.innerHTML = `<div class="h"><div><h1>Obras</h1><p class="sub">Escolha a obra para acompanhar. Cada obra tem os seus cabos, instrumentos, infraestrutura e pendências.</p></div></div>
-  <div class="home">${OB.lista.map(o => `<button type="button" class="mod obra${o.id === OB.atual ? ' atual' : ''}" data-obra="${esc(o.id)}" style="--mc:${o.id === OB.atual ? '#141414' : '#8a8a84'}"><div class="mt"><div><h2>${esc(o.nome)}</h2><p class="note" style="margin:2px 0 0">${o.id === OB.atual ? 'Obra aberta agora' : 'Toque para abrir'}</p></div><span class="seta" aria-hidden="true">›</span></div></button>`).join('')}</div>
-  ${pode('admin') ? `<form id="fObra" class="card" style="margin-top:18px"><h2 style="font-size:20px;margin-bottom:8px">Nova obra</h2><div class="fields"><label class="fld"><span>Nome da obra / contrato</span><input name="nome" required placeholder="Ex.: Cluster 9"></label><div class="fld"><span>&nbsp;</span><button class="btn pri" type="submit">Criar obra</button></div></div><p class="note">A equipe passa a ver a nova obra na próxima sincronização. Os integrantes são os mesmos para todas as obras.</p></form>` : ''}`;
-  for (const b of V.querySelectorAll('[data-obra]')) b.onclick = async () => { await abrirObra(b.dataset.obra); location.hash = 'inicio'; render(); setSyncUI(); sync(); };
-  const f = $('#fObra'); if (f) f.onsubmit = async ev => { ev.preventDefault(); try { const id = await novaObra(new FormData(f).get('nome')); toast('Obra criada'); await abrirObra(id); location.hash = 'inicio'; render(); setSyncUI(); } catch (e) { toast(e.message, 5000); } };
-}
 const persist = recs => idb.put('rec', recs).catch(e => toast('Erro ao gravar no aparelho: ' + e.message, 5000));
 
 /* Mescla: cadastro e cada etapa ficam com a versão mais recente (vale para a equipe inteira). */
@@ -317,31 +319,34 @@ function estado(et, e) {
   return 'ok';
 }
 const feita = s => s === 'ok' || s === 'na';
+/* Etapas que valem para o item (algumas só existem para um tipo, ex.: SPDA do eletrocentro) e o nome conforme o tipo */
+const ets = r => MODS[r.mod].etapas.filter(e => !e.soTipos || e.soTipos.includes(r.ref.tipo));
+const rotE = (e, r) => ((MODS[r.mod].rotTipo || {})[r.ref.tipo] || {})[e.k] || e.l;
 function status(r) {
-  const M = MODS[r.mod]; let n = 0, fail = 0, any = 0;
-  for (const et of M.etapas) { const s = estado(et, r.et[et.k]); if (feita(s)) n++; if (s === 'fail') fail++; if (s) any++; }
-  const tot = M.etapas.length;
+  const E = ets(r); let n = 0, fail = 0, any = 0;
+  for (const et of E) { const s = estado(et, r.et[et.k]); if (feita(s)) n++; if (s === 'fail') fail++; if (s) any++; }
+  const tot = E.length;
   if (!any && (r.mod === 'infra' || r.mod === 'equip') && meds(r).length) any = 1;
   if (n === tot) return { k: 'ok', l: 'Concluído', n, tot };
   return { k: fail ? 'fail' : 'pend', l: fail ? 'Pendente · teste reprovado' : any ? 'Pendente' : 'Não iniciado', n, tot, ini: !!any };
 }
-const pendentes = r => MODS[r.mod].etapas.filter(et => !feita(estado(et, r.et[et.k])));
+const pendentes = r => ets(r).filter(et => !feita(estado(et, r.et[et.k])));
 
 /* Estatísticas: acumulado e do dia (data informada na etapa). */
 function stats(m, dia) {
   const M = MODS[m], rs = doMod(m);
   const et = M.etapas.map(e => { let ok = 0, na = 0, d = 0;
-    for (const r of rs) { const x = r.et[e.k], s = estado(e, x); if (s === 'ok') { ok++; if (dia && noDia(x.data, dia)) d++; } if (s === 'na') na++; }
-    return { e, ok, na, d, aplic: rs.length - na }; });
+    let ap = 0; for (const r of rs) { if (e.soTipos && !e.soTipos.includes(r.ref.tipo)) continue; ap++; const x = r.et[e.k], s = estado(e, x); if (s === 'ok') { ok++; if (dia && noDia(x.data, dia)) d++; } if (s === 'na') na++; }
+    return { e, ok, na, d, aplic: ap - na }; }).filter(x => x.aplic > 0 || !x.e.soTipos);
   let conc = 0, concDia = 0;
   const movDia = [];
   for (const r of rs) {
     const st = status(r); if (st.k === 'ok') conc++;
     if (dia) {
-      const feitasDia = M.etapas.filter(e => estado(e, r.et[e.k]) === 'ok' && noDia(r.et[e.k].data, dia));
+      const feitasDia = ets(r).filter(e => estado(e, r.et[e.k]) === 'ok' && noDia(r.et[e.k].data, dia));
       const md = m === 'infra' || m === 'equip' ? metrosItem(r, dia) : null;
       if (feitasDia.length || (md && (md.d || md.ud))) movDia.push({ r, ets: feitasDia, st, md });
-      if (st.k === 'ok') { const datas = M.etapas.map(e => r.et[e.k] && r.et[e.k].st === 'ok' ? r.et[e.k].data || '' : '').filter(Boolean).sort(); if (datas.length && noDia(datas[datas.length - 1], dia)) concDia++; }
+      if (st.k === 'ok') { const datas = ets(r).map(e => r.et[e.k] && r.et[e.k].st === 'ok' ? r.et[e.k].data || '' : '').filter(Boolean).sort(); if (datas.length && noDia(datas[datas.length - 1], dia)) concDia++; }
     }
   }
   movDia.sort((a, b) => porTag(a.r, b.r));
@@ -548,6 +553,7 @@ function emailRDO(dia) {
 }
 const hojeDe = ts => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const assuntoRDO = dia => `RDO E&I - ${OBRA} - ${rotP(dia)}`;
+const assuntoRel = (dia, D) => D && D.semana ? `RDO semanal E&I - ${OBRA} - ${D.semana.rot} (${brData(D.semana.dias[0]).slice(0, 5)} a ${brData(D.semana.dias[D.semana.dias.length - 1])})` : assuntoRDO(dia);
 async function copiarRico(html, txt, el) {
   try {
     if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) throw new Error('sem ClipboardItem');
@@ -591,31 +597,6 @@ function metroBox(m, mt) {
   if (m === 'cabos') return `<div class="mtr"><div class="row" style="justify-content:space-between"><span><b>${fm(mt.feito)}</b> de ${fm(mt.prev)} m lançados</span><span class="note">${fmt(pct(mt.feito, mt.prev), 0)}%${mt.dia ? ` · <b style="color:var(--ink)">+${fm(mt.dia)} m</b> hoje` : ''}</span></div><div class="trk"><i style="width:${pct(mt.feito - mt.dia, mt.prev)}%;background:${COR.cabos}"></i><i style="width:${pct(mt.dia, mt.prev)}%;background:${COR.hoje}"></i></div></div>`;
   return `<div class="mtr"><div class="row" style="justify-content:space-between"><span><b>${fm(mt.feito)} m</b> montados${mt.un ? ` · <b>${fm(mt.un)}</b> un` : ''}${mt.prev ? ` de ${fm(mt.prev)} m previstos` : ''}</span><span class="note">${mt.dia ? `<b style="color:var(--ink)">+${fm(mt.dia)} m</b> hoje` : 'sem produção hoje'}</span></div>${mt.prev ? `<div class="trk"><i style="width:${pct(mt.feito - mt.dia, mt.prev)}%;background:${COR.infra}"></i><i style="width:${pct(mt.dia, mt.prev)}%;background:${COR.hoje}"></i></div>` : ''}</div>`;
 }
-function vInicio() {
-  const d = hoje(), ST = Object.fromEntries(Object.keys(MODS).map(m => [m, stats(m, d)]));
-  const nada = !ST.cabos.total && !ST.instr.total;
-  V.innerHTML = `<div class="h"><div><h1>Acompanhamento E&amp;I</h1><p class="sub">${esc(OBRA)} · ${esc(new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }))}</p></div></div>
-  <div class="busca-geral"><input class="inp" id="bg" type="search" placeholder="Buscar TAG de cabo ou instrumento" aria-label="Buscar TAG"><div id="bgRes"></div></div>
-  ${pode('editar') ? '<div class="row" style="margin-top:8px"><a class="btn" href="#msg">Lançar por mensagem do WhatsApp</a></div>' : ''}
-  ${nada ? `<div class="empty" style="margin-top:16px"><h3>Nenhum cabo ou instrumento cadastrado</h3><p>Importe a lista de cabos e a de instrumentos, cadastre pela busca, ou carregue um exemplo para conhecer o app.</p>${pode('admin') ? '<div class="row" style="justify-content:center"><a class="btn pri" href="#importar">Importar listas</a><button class="btn" id="exBtn" type="button">Carregar exemplo</button></div>' : '<p class="note">Assim que a equipe sincronizar, os itens aparecem aqui.</p>'}</div>` : ''}
-  <div class="home">
-  ${Object.entries(ST).map(([m, s]) => { const sit = situacao(m); if (opcional(m) && !s.total) return ''; return `<a class="mod" href="#${m}" style="--mc:${COR[m]}"><div class="mt"><div><h2>${MODS[m].nome}</h2><p class="note" style="margin:2px 0 0">${s.total} ${MODS[m].ums} · avanço por etapas ${fmt(s.fis)}%</p></div><span class="seta" aria-hidden="true">›</span></div>
-   <div class="mg">${rosca(sit)}${legendaSit(sit)}</div>
-   ${s.mt ? metroBox(m, s.mt) : ''}
-   <div class="m7"><div class="row" style="justify-content:space-between"><span class="note">${m === 'infra' ? 'Metros montados' : 'Etapas concluídas'} · últimos 7 dias</span><span class="note"><b style="color:var(--ink)">${m === 'infra' ? fm(s.mt.dia) + ' m' : s.etDia}</b> hoje</span></div>${colunas7(m, d)}</div></a>`; }).join('')}
-  </div>
-  ${cardProgHoje()}${painelTestes(d)}${resumoPend()}
-  <div class="row" style="margin-top:18px"><a class="btn dk" href="#relatorios">Relatório do dia para o RDO</a></div>`;
-  const ex = $('#exBtn'); if (ex) ex.onclick = exemplo;
-  const bg = $('#bg');
-  bg.oninput = () => {
-    const t = norm(bg.value), out = $('#bgRes');
-    if (!t) { out.innerHTML = ''; return; }
-    const rs = [...S.recs.values()].filter(r => vivo(r) && Object.hasOwn(MODS, r.mod) && casa(r.ref.tag, bg.value)).sort(porTag).slice(0, 8);
-    out.innerHTML = `<div class="list">${rs.map(r => linha(r, 1)).join('')}</div>${rs.length ? '' : `<div class="nf"><p><b>${esc(normTag(bg.value))}</b> não está cadastrado.</p>${pode('editar') ? '<div class="row"><button class="btn pri" type="button" data-cad="cabos">Cadastrar como cabo</button><button class="btn pri" type="button" data-cad="instr">Cadastrar como instrumento</button></div>' : '<p class="note">Seu perfil é de consulta: peça o cadastro a um técnico ou ao administrador.</p>'}</div>`}`;
-    for (const b of out.querySelectorAll('[data-cad]')) b.onclick = () => cadastro(b.dataset.cad, bg.value);
-  };
-}
 
 function vLista(m) {
   const M = MODS[m], q = S.q[m], s = stats(m, hoje());
@@ -623,6 +604,7 @@ function vLista(m) {
   let rs = doMod(m).filter(r => {
     if (t && !casa(r.ref.tag, q.t) && !casa(Object.values(r.ref).join(' '), q.t)) return false;
     if (q.d && M.filtro && (r.ref[M.filtro.k] || '') !== q.d) return false;
+    if (m === 'equip' && q.g && grupoDe(r) !== q.g) return false;
     const st = status(r);
     if (q.f === 'pend' && st.k === 'ok') return false;
     if (q.f === 'conc' && st.k !== 'ok') return false;
@@ -634,7 +616,8 @@ function vLista(m) {
   });
   if (t) { const c = compacto(q.t), pos = r => { const x = compacto(r.ref.tag); return x === c ? 0 : x.endsWith(c) ? 1 : x.includes(c) ? 2 : 3; }; rs.sort((a, b) => pos(a) - pos(b) || porTag(a, b)); } else rs.sort(porTag);
   const tot = rs.length; rs = rs.slice(0, S.lim);
-  V.innerHTML = `<div class="h"><div><h1>${M.nome}</h1><p class="sub">${s.total} ${M.ums} · ${s.conc} concluídos · ${s.pend} pendentes${m === 'cabos' ? ` · <b>${fm(s.mt.feito)}</b> de ${fm(s.mt.prev)} m lançados` : m === 'infra' ? ` · <b>${fm(s.mt.feito)} m</b> montados${s.mt.un ? ` · ${fm(s.mt.un)} un` : ''}` : m === 'equip' ? ` · <b>${fm(s.mt.un)}</b> de ${fm(s.mt.prev)} un montadas` : ''}</p></div>${pode('editar') ? `<button class="btn pri" id="novo" type="button">+ Cadastrar ${M.um}</button>` : ''}</div>
+  const GQ = m === 'equip' && q.g ? grupo(q.g) : null;
+  V.innerHTML = `${m === 'equip' ? `<div class="chips" style="justify-content:flex-start;margin-bottom:10px">${GRUPOS.filter(g => g.mod === 'equip').map(g => `<button type="button" class="chip" data-gq="${g.k}" aria-pressed="${(q.g || '') === g.k}" style="font:inherit;font-size:14px;padding:6px 12px;min-height:38px;cursor:pointer;${(q.g || '') === g.k ? 'background:#ffe600;color:#141414;border-color:#141414;font-weight:700' : 'background:none'}">${g.curto}</button>`).join('')}<button type="button" class="chip" data-gq="" style="font:inherit;font-size:14px;padding:6px 12px;min-height:38px;cursor:pointer;${!q.g ? 'background:#ffe600;color:#141414;border-color:#141414;font-weight:700' : 'background:none'}">Todos</button></div>` : ''}<div class="h"><div><h1>${GQ ? GQ.nome : M.nome}</h1><p class="sub">${s.total} ${M.ums} · ${s.conc} concluídos · ${s.pend} pendentes${m === 'cabos' ? ` · <b>${fm(s.mt.feito)}</b> de ${fm(s.mt.prev)} m lançados` : m === 'infra' ? ` · <b>${fm(s.mt.feito)} m</b> montados${s.mt.un ? ` · ${fm(s.mt.un)} un` : ''}` : m === 'equip' ? ` · <b>${fm(s.mt.un)}</b> de ${fm(s.mt.prev)} un montadas` : ''}</p></div>${pode('editar') ? `<button class="btn pri" id="novo" type="button">+ Cadastrar ${M.um}</button>` : ''}</div>
   ${m === 'equip' && pode('editar') ? `<div class="row" style="margin:-6px 0 14px"><button class="btn sm" id="sugE" type="button">Sugestões da lista de cabos</button></div>` : ''}
   ${m === 'infra' && pode('editar') ? `<div class="row" style="margin:-6px 0 14px"><button class="btn sm" id="gerT" type="button">Gerar trechos das rotas dos cabos</button>${pode('admin') ? '<button class="btn sm" id="lote" type="button">Concluir trechos em lote</button>' : ''}</div>` : ''}
   <details class="card resumo" style="--mc:${COR[m]}"><summary>Avanço por etapa · ${fmt(s.fis)}%</summary>${legendaSit(situacao(m))}${barras(s, m)}</details>
@@ -647,6 +630,8 @@ function vLista(m) {
   $('#filtro').value = q.f; if ($('#disc')) $('#disc').value = q.d;
   $('#busca').oninput = e => { q.t = e.target.value; S.lim = 150; const pos = e.target.selectionStart; vLista(m); const b = $('#busca'); b.focus(); try { b.setSelectionRange(pos, pos); } catch (x) {} };
   $('#filtro').onchange = e => { q.f = e.target.value; S.lim = 150; vLista(m); };
+  for (const b of V.querySelectorAll('[data-gq]')) b.onclick = () => { q.g = b.dataset.gq; vLista(m); };
+  if (GQ) { const rg = doGrupo(GQ), sg = sitLista(rg), sub = V.querySelector('.h .sub'); if (sub) sub.textContent = `${rg.length} ${rg.length === 1 ? 'item' : 'itens'} · ${sg.ok} concluído(s) · ${rg.length - sg.ok} pendente(s) · avanço por etapas ${fmt(fisLista(rg))}%`; const rz = V.querySelector('details.resumo'); if (rz) rz.remove(); }
   if ($('#disc')) $('#disc').onchange = e => { q.d = e.target.value; vLista(m); };
   if ($('#mais')) $('#mais').onclick = () => { S.lim += 300; vLista(m); };
   if ($('#semF')) $('#semF').onclick = () => { q.f = ''; q.d = ''; vLista(m); };
@@ -711,8 +696,8 @@ function etapaHTML(r, et, i, aberta) {
   const e = r.et[et.k] || {}, s = estado(et, r.et[et.k]), sel = e.st || '';
   const extras = (et.x || []).map(f => campo(f, e[f.k])).join('');
   const resumo = [e.st === 'ok' && e.data ? brData(e.data) : '', e.cert ? 'Nº ' + e.cert : '', e.obs ? 'obs.: ' + e.obs : ''].filter(Boolean).join(' · ');
-  return `<div class="stp ${s}" data-k="${et.k}"><div class="sh"><span class="sn">${i + 1}</span><span class="sl">${esc(et.l)}<small>${esc(SLAB[s])}${resumo ? ' · ' + esc(resumo) : ''}</small></span></div>
-  <div class="seg" role="group" aria-label="${esc(et.l)}">${[['', 'Pendente'], ['ok', 'Feito'], ['na', 'N/A']].map(([v, l]) => `<button type="button" data-st="${v}" aria-pressed="${sel === v}"${pode('editar') ? '' : ' disabled'}>${l}</button>`).join('')}</div>
+  return `<div class="stp ${s}" data-k="${et.k}"><div class="sh"><span class="sn">${i + 1}</span><span class="sl">${esc(rotE(et, r))}<small>${esc(SLAB[s])}${resumo ? ' · ' + esc(resumo) : ''}</small></span></div>
+  <div class="seg" role="group" aria-label="${esc(rotE(et, r))}">${[['', 'Pendente'], ['ok', 'Feito'], ['na', 'N/A']].map(([v, l]) => `<button type="button" data-st="${v}" aria-pressed="${sel === v}"${pode('editar') ? '' : ' disabled'}>${l}</button>`).join('')}</div>
   <details ${aberta ? 'open' : ''}><summary>${e.st === 'ok' ? 'Data, ' + (extras ? (et.x || []).map(f => f.l.toLowerCase()).join(', ') + ' e ' : '') + 'observação' : extras ? (et.x || []).map(f => f.l).join(', ') + ' e observação' : e.obs ? 'Ver observação' : 'Adicionar observação'}</summary>
   <div class="fields">${e.st === 'ok' ? campo({ k: 'data', l: 'Data de execução', t: 'date' }, e.data) : ''}${extras}${campo({ k: 'obs', l: 'Observação', t: 'txt' }, e.obs)}</div>
   ${e.at ? `<p class="stamp">Atualizado por ${esc(e.by || '—')} em ${esc(quando(e.at))}</p>` : ''}</details></div>`;
@@ -729,7 +714,7 @@ function abrir(id, manter) {
   <div class="prog"><div class="trk"><i class="a" style="width:${pct(st.n, st.tot)}%"></i></div><span class="num">${st.n} de ${st.tot} etapas</span></div>
   ${st.k !== 'ok' ? `<p class="note">Falta: ${esc(pendentes(r).map(e => e.c).join(', '))}</p>` : ''}
   ${r.mod === 'cabos' ? blocoRota(r) : ''}
-  <div class="stps">${M.etapas.map((et, i) => etapaHTML(r, et, i, abertas.has(et.k))).join('')}</div>
+  <div class="stps">${ets(r).map((et, i) => etapaHTML(r, et, i, abertas.has(et.k))).join('')}</div>
   ${r.mod === 'infra' || r.mod === 'equip' ? blocoInfra(r) : ''}
   <details class="card" style="margin-top:16px"><summary style="font-weight:700;cursor:pointer;min-height:32px">Dados de cadastro</summary><form id="fref" style="margin-top:10px"><div class="fields">${M.ref.map(f => campo(f, r.ref[f.k], 'ref_')).join('')}</div>
   ${pode('editar') ? `<div class="row" style="margin-top:12px"><button class="btn dk" type="submit">Salvar cadastro</button>${pode('admin') ? `<button class="btn sm del" type="button" id="excluir">Excluir ${M.um}</button>` : ''}</div>` : ''}</form></details>
@@ -793,7 +778,7 @@ function salvarRef(id, f) {
     const nr = { id: nid, mod: r.mod, ref, refAt: Date.now(), et: { ...r.et } };
     if (S.recs.get(nid)) nr.srv = S.recs.get(nid).srv;
     tocar(nr); r.ref = { ...r.ref, _del: 1 }; r.refAt = Date.now(); tocar(r); abrir(nid);
-  } else { r.ref = ref; r.refAt = Date.now(); tocar(r); abrir(id, true); }
+  } else { const mudouTipo = ref.tipo !== r.ref.tipo; r.ref = ref; r.refAt = Date.now(); if (mudouTipo && M.naTipo) aplicaNaTipo(r, Date.now(), S.cfg.user); tocar(r); abrir(id, true); }
   toast('Cadastro salvo');
 }
 function cadastro(m, tag) {
@@ -1134,7 +1119,9 @@ async function gerarControle(m, share) {
 }
 function periodoRDO() {
   const R = S.rdo || (S.rdo = { modo: 'dia', de: '', ate: '', dias: [] }), h = hoje();
+  if (R.enx === undefined) R.enx = true;
   if (R.modo === 'geral') return h + '|*';
+  if (R.modo === 'semana') { const ss = semanas(); if (!R.seg || !ss.includes(R.seg)) R.seg = ss.includes(segunda(h)) ? segunda(h) : ss[0] || ''; const ds = R.seg ? diasDaSemana(R.seg).filter(d => d <= h) : []; return !ds.length ? h : ds.length === 1 ? ds[0] : ds[ds.length - 1] + '|' + ds.join(','); }
   if (R.modo === 'periodo') { let de = R.de || segunda(h), ate = R.ate || h; if (de > ate) [de, ate] = [ate, de]; const L = []; for (let d = de; d <= ate && L.length < 92; d = dataMenos(d, -1)) L.push(d); return L.length > 1 ? ate + '|' + L.join(',') : ate; }
   if (R.modo === 'varios') { const L = [...new Set(R.dias)].sort(); return !L.length ? h : L.length === 1 ? L[0] : L[L.length - 1] + '|' + L.join(','); }
   return S.dia || h;
@@ -1144,39 +1131,57 @@ function vRel() {
   const R = S.rdo || (S.rdo = { modo: 'dia', de: '', ate: '', dias: [] }), dia = periodoRDO(), h = hoje();
   const cont = {}; for (const m of Object.keys(MODS)) for (const r of doMod(m)) for (const x of Object.values(r.et || {})) if (x && x.data && (x.st === 'ok' || x.st === 'med')) cont[x.data] = (cont[x.data] || 0) + 1;
   const ult = []; for (let i = 0; i < 14; i++) ult.push(dataMenos(h, i));
-  const sel = new Set(R.dias);
+  const sel = new Set(R.dias), ss = semanas().slice().sort(), dsSem = R.modo === 'semana' && R.seg ? diasDaSemana(R.seg) : [];
+  if (R.modo === 'semana') { if (R.inclDia === undefined) R.inclDia = true; if (R.curva === undefined) R.curva = true; if (!R.cm) R.cm = 'so'; if (!R.cSel) R.cSel = []; const vd = dsSem.filter(d => d <= h); if (!R.diaDet || !vd.includes(R.diaDet)) R.diaDet = vd[vd.length - 1] || ''; }
+  const D = R.enx ? dadosRDO(dia, R.modo === 'semana' && R.seg ? { seg: R.seg, diaDet: R.inclDia && R.diaDet ? dadosRDO(R.diaDet) : null, curva: R.curva ? (R.cm === 'todas' ? ss : R.cm === 'esc' ? (R.cSel.length ? R.cSel : [R.seg]) : [R.seg]) : null } : {}) : null;
+  S.rdoD = D;
+  const chipS = (on, attr, txt) => `<button type="button" class="chip" ${attr} aria-pressed="${on}" style="min-height:40px;font:inherit;font-size:14px;padding:6px 10px;cursor:pointer;${on ? 'background:#ffe600;color:#141414;border-color:#141414;font-weight:700' : 'background:none'}">${txt}</button>`;
   V.innerHTML = `<div class="h"><div><h1>Relatório para o RDO</h1><p class="sub">Avanço ${nd(dia)} (pela data informada em cada etapa) e avanço geral acumulado</p></div></div>
-  <section class="card" style="margin-bottom:16px"><div class="seg" role="group" aria-label="Período do relatório" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr))">${[['dia', 'Dia'], ['varios', 'Vários dias'], ['periodo', 'Período'], ['geral', 'Geral']].map(([v, l]) => `<button type="button" data-rm="${v}" aria-pressed="${R.modo === v}" style="padding:8px 2px;font-size:14px;line-height:1.15">${l}</button>`).join('')}</div>
+  <section class="card" style="margin-bottom:16px"><div class="seg" role="group" aria-label="Período do relatório" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr))">${[['dia', 'Dia'], ['varios', 'Vários dias'], ['periodo', 'Período'], ['semana', 'Semana'], ['geral', 'Geral (início até hoje)']].map(([v, l]) => `<button type="button" data-rm="${v}" aria-pressed="${R.modo === v}" style="padding:9px 2px;font-size:14px;line-height:1.15${v === 'geral' ? ';grid-column:span 2' : ''}">${l}</button>`).join('')}</div>
    <div style="margin-top:10px">${R.modo === 'dia' ? `<label class="fld" style="max-width:220px;margin:0"><span>Dia do relatório</span><input type="date" id="rDia" value="${esc(S.dia || h)}"></label>`
     : R.modo === 'periodo' ? `<div class="row"><label class="fld" style="margin:0"><span>De</span><input type="date" id="rDe" value="${esc(R.de || segunda(h))}"></label><label class="fld" style="margin:0"><span>Até</span><input type="date" id="rAte" value="${esc(R.ate || h)}"></label></div>`
     : R.modo === 'varios' ? `<p class="note" style="margin:0 0 6px">Toque nos dias que entram no relatório (o número é a quantidade de lançamentos do dia).</p><div class="chips" style="justify-content:flex-start">${ult.map(d => `<button type="button" class="chip" data-rd="${d}" aria-pressed="${sel.has(d)}" style="min-height:40px;font:inherit;font-size:14px;padding:6px 10px;cursor:pointer;${sel.has(d) ? 'background:#ffe600;color:#141414;border-color:#141414;font-weight:700' : 'background:none'}">${esc(diaCurto(d))}${cont[d] ? ` · ${cont[d]}` : ''}</button>`).join('')}</div>
       <div class="row" style="margin-top:8px"><label class="fld" style="margin:0"><span>Outro dia</span><input type="date" id="rMais"></label><button class="btn sm" type="button" id="rLimpa">Limpar seleção</button></div>`
+    : R.modo === 'semana' ? (!ss.length ? `<p class="note" style="margin:0">Importe a programação semanal (Mais → Programação) para gerar o RDO da semana.</p>` : `<p class="note" style="margin:0 0 6px">Semana da programação importada</p><div class="chips" style="justify-content:flex-start">${ss.map(s => { const dd = diasDaSemana(s); return chipS(s === R.seg, `data-rs="${s}"`, `${esc(rotSem(s))}${dd.length ? ' · ' + brData(dd[0]).slice(0, 2) + ' a ' + brData(dd[dd.length - 1]).slice(0, 5) : ''}`); }).join('')}</div>
+      <label class="chk" style="margin-top:12px"><input type="checkbox" id="rInclDia"${R.inclDia ? ' checked' : ''}> <span><b>Incluir as atividades do dia</b><br><span class="note">Parte 1 do RDO: detalhe do dia escolhido</span></span></label>
+      ${R.inclDia ? `<div class="chips" style="justify-content:flex-start;margin:6px 0 0 30px">${dsSem.filter(d => d <= h).map(d => chipS(d === R.diaDet, `data-rdd="${d}"`, `${dSem(d)} ${brData(d).slice(0, 2)}`)).join('')}</div>` : ''}
+      <label class="chk" style="margin-top:12px"><input type="checkbox" id="rCurva"${R.curva ? ' checked' : ''}> <b>Incluir a Curva S</b></label>
+      ${R.curva ? `<p class="note" style="margin:8px 0 6px">Semanas na curva</p><div class="seg" role="group" aria-label="Semanas na curva" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr))">${[['so', 'Só a semana do relatório'], ['esc', 'Escolher semanas'], ['todas', 'Todas as semanas']].map(([v, l]) => `<button type="button" data-cm="${v}" aria-pressed="${R.cm === v}" style="padding:8px 2px;font-size:13px;line-height:1.15">${l}</button>`).join('')}</div>
+      ${R.cm === 'esc' ? `<div class="chips" style="justify-content:flex-start;margin-top:8px">${ss.map(s => chipS(R.cSel.includes(s), `data-cs="${s}"`, esc(rotSem(s)))).join('')}</div>` : ''}<p class="note" style="margin:6px 0 0">Sábado e domingo entram quando a programação de fim de semana for importada.</p>` : ''}`)
     : `<p class="note" style="margin:0">Tudo o que foi executado desde o início até hoje, com o avanço acumulado.</p>`}</div>
-   <p style="margin:10px 0 0"><b>Relatório:</b> ${esc(rotP(dia))}</p></section>
+   <label class="chk" style="margin-top:12px;justify-content:space-between"><span><b>RDO enxuto</b><br><span class="note">Só o que avançou, com o panorama em gráficos. Desmarque para o RDO completo.</span></span><input type="checkbox" id="rEnx"${R.enx ? ' checked' : ''} style="width:24px;height:24px"></label>
+   <p style="margin:10px 0 0"><b>Relatório:</b> ${esc(R.modo === 'semana' && R.seg ? `Semana ${rotSem(R.seg)} (${rotP(dia)})${R.inclDia && R.diaDet ? ' + dia ' + brData(R.diaDet).slice(0, 5) : ''}` : rotP(dia))}</p></section>
   <section class="card"><h2 style="font-size:21px">E-mail para o gestor</h2><p class="sub">Toque em <b>Copiar para e-mail</b> e cole no corpo do e-mail: tabelas, cores e barras vão junto.</p>
-   <div class="assunto"><span class="note">Assunto</span><b id="rAss">${esc(assuntoRDO(dia))}</b><button class="btn sm" type="button" id="rAssC">Copiar</button></div>
+   <div class="assunto"><span class="note">Assunto</span><b id="rAss">${esc(assuntoRel(dia, D))}</b><button class="btn sm" type="button" id="rAssC">Copiar</button></div>
    <div class="row" style="margin-top:12px"><button class="btn pri" type="button" id="rMail">Copiar para e-mail</button><button class="btn" type="button" id="rTxt">Copiar texto simples</button></div>
-   <div class="mailprev scroll" id="emailPrev">${emailRDO(dia)}</div></section>
-  <section class="card" style="margin-top:16px"><h2 style="font-size:21px">Arquivos</h2><p class="sub">PDF e Excel com resumo, avanço ${esc(nd(dia))} e o detalhe de cada item.</p>
+   <div class="mailprev scroll" id="emailPrev">${D ? emailEnxuto(D) : emailRDO(dia)}</div></section>
+  <section class="card" style="margin-top:16px"><h2 style="font-size:21px">Arquivos</h2><p class="sub">${D ? 'PDF no mesmo formato do e-mail. O Excel traz o detalhe completo de cada item.' : `PDF e Excel com resumo, avanço ${esc(nd(dia))} e o detalhe de cada item.`}</p>
    <div class="row" style="margin-top:12px"><button class="btn pri" type="button" data-g="pdf" data-s="1">Compartilhar PDF</button><button class="btn" type="button" data-g="pdf">Baixar PDF</button><button class="btn" type="button" data-g="xlsx" data-s="1">Excel</button></div>
-   <label class="chk"><input type="checkbox" id="rPend"> Incluir no PDF a lista de pendências por TAG</label></section>
+   ${D ? '' : '<label class="chk"><input type="checkbox" id="rPend"> Incluir no PDF a lista de pendências por TAG</label>'}</section>
   <section class="card" style="margin-top:16px"><h2 style="font-size:21px">Planilhas de controle no formato da obra</h2><p class="sub">OK / N/A / Aprovado por etapa, status e observações, com uma aba das datas de execução.</p>
    <div class="row" style="margin-top:12px"><button class="btn pri" type="button" data-c="cabos" data-s="1">Controle de cabos</button><button class="btn" type="button" data-c="cabos">Baixar</button><button class="btn pri" type="button" data-c="instr" data-s="1">Controle de instrumentos</button><button class="btn" type="button" data-c="instr">Baixar</button><button class="btn pri" type="button" data-c="infra" data-s="1">Controle de infraestrutura</button><button class="btn" type="button" data-c="infra">Baixar</button></div></section>
   ${Object.keys(MODS).map(m => { const s = stats(m, dia), M = MODS[m]; return s.movDia.length ? `<details class="card" style="margin-top:16px"><summary style="font-weight:700;cursor:pointer;min-height:32px">${M.nome}: ${s.movDia.length} ${M.ums} com avanço ${nd(dia)} (abrir itens)</summary><div class="list" style="margin-top:8px">${s.movDia.map(v => `<button class="it" type="button" data-open="${esc(v.r.id)}"><span><span class="tag">${esc(v.r.ref.tag)}</span><span class="d">${esc(descMov(v))}</span></span><span class="chip ${v.st.k === 'ok' ? 'ok' : 'and'}">${v.st.k === 'ok' ? 'Concluído' : v.st.n + '/' + v.st.tot}</span></button>`).join('')}</div></details>` : ''; }).join('')}
-  <details class="card" style="margin-top:16px"><summary style="font-weight:700;cursor:pointer">Texto simples (WhatsApp)</summary><pre class="rdo" id="rdoTxt">${esc(textoRDO(dia))}</pre></details>`;
+  <details class="card" style="margin-top:16px"><summary style="font-weight:700;cursor:pointer">Texto simples (WhatsApp)</summary><pre class="rdo" id="rdoTxt">${esc(D ? textoEnxuto(D) : textoRDO(dia))}</pre></details>`;
   { const box = $('#emailPrev'), inner = box.firstElementChild, ajusta = () => { const w = box.clientWidth - 24; inner.style.zoom = w < 720 ? (w / 720).toFixed(3) : ''; }; ajusta(); const ro = new ResizeObserver(ajusta); ro.observe(box); }
   if ($('#rDia')) $('#rDia').onchange = e => { S.dia = e.target.value || hoje(); vRel(); };
+  for (const b of V.querySelectorAll('[data-rs]')) b.onclick = () => { R.seg = b.dataset.rs; R.diaDet = ''; vRel(); };
+  for (const b of V.querySelectorAll('[data-rdd]')) b.onclick = () => { R.diaDet = b.dataset.rdd; vRel(); };
+  for (const b of V.querySelectorAll('[data-cm]')) b.onclick = () => { R.cm = b.dataset.cm; if (R.cm === 'esc' && !R.cSel.length && R.seg) R.cSel = [R.seg]; vRel(); };
+  for (const b of V.querySelectorAll('[data-cs]')) b.onclick = () => { const s = b.dataset.cs; R.cSel = R.cSel.includes(s) ? R.cSel.filter(x => x !== s) : [...R.cSel, s]; vRel(); };
+  if ($('#rInclDia')) $('#rInclDia').onchange = e => { R.inclDia = e.target.checked; vRel(); };
+  if ($('#rCurva')) $('#rCurva').onchange = e => { R.curva = e.target.checked; vRel(); };
+  $('#rEnx').onchange = e => { R.enx = e.target.checked; vRel(); };
   for (const b of V.querySelectorAll('[data-rm]')) b.onclick = () => { R.modo = b.dataset.rm; if (R.modo === 'varios' && !R.dias.length) R.dias = [S.dia || h]; vRel(); };
   for (const b of V.querySelectorAll('[data-rd]')) b.onclick = () => { const d = b.dataset.rd; R.dias = R.dias.includes(d) ? R.dias.filter(x => x !== d) : [...R.dias, d]; vRel(); };
   if ($('#rMais')) $('#rMais').onchange = e => { const d = e.target.value; if (d && !R.dias.includes(d)) R.dias = [...R.dias, d]; vRel(); };
   if ($('#rLimpa')) $('#rLimpa').onclick = () => { R.dias = []; vRel(); };
   if ($('#rDe')) $('#rDe').onchange = e => { R.de = e.target.value; vRel(); };
   if ($('#rAte')) $('#rAte').onchange = e => { R.ate = e.target.value; vRel(); };
-  $('#rMail').onclick = async () => { const ok = await copiarRico(emailRDO(dia), textoRDO(dia), $('#emailPrev')); toast(ok ? 'Copiado — cole no corpo do e-mail' : 'Selecionei o relatório: toque em Copiar no menu do aparelho', 4000); };
-  $('#rAssC').onclick = async () => { try { await navigator.clipboard.writeText(assuntoRDO(dia)); toast('Assunto copiado'); } catch (e) { toast('Não foi possível copiar'); } };
-  $('#rTxt').onclick = async () => { const t = textoRDO(dia); try { await navigator.clipboard.writeText(t); toast('Texto copiado'); } catch (e) { const d = $('#rdoTxt').closest('details'); d.open = true; const sel = getSelection(), rg = document.createRange(); rg.selectNodeContents($('#rdoTxt')); sel.removeAllRanges(); sel.addRange(rg); toast('Texto selecionado — use Copiar do aparelho'); } };
+  $('#rMail').onclick = async () => { const ok = await copiarRico(D ? emailEnxuto(D) : emailRDO(dia), D ? textoEnxuto(D) : textoRDO(dia), $('#emailPrev')); toast(ok ? 'Copiado — cole no corpo do e-mail' : 'Selecionei o relatório: toque em Copiar no menu do aparelho', 4000); };
+  $('#rAssC').onclick = async () => { try { await navigator.clipboard.writeText(assuntoRel(dia, D)); toast('Assunto copiado'); } catch (e) { toast('Não foi possível copiar'); } };
+  $('#rTxt').onclick = async () => { const t = D ? textoEnxuto(D) : textoRDO(dia); try { await navigator.clipboard.writeText(t); toast('Texto copiado'); } catch (e) { const d = $('#rdoTxt').closest('details'); d.open = true; const sel = getSelection(), rg = document.createRange(); rg.selectNodeContents($('#rdoTxt')); sel.removeAllRanges(); sel.addRange(rg); toast('Texto selecionado — use Copiar do aparelho'); } };
   for (const b of V.querySelectorAll('[data-c]')) b.onclick = async () => { b.disabled = true; const t = b.textContent; b.textContent = 'Gerando…'; try { await gerarControle(b.dataset.c, !!b.dataset.s); } catch (e) { toast(e.message, 5000); } b.disabled = false; b.textContent = t; };
-  for (const b of V.querySelectorAll('[data-g]')) b.onclick = async () => { b.disabled = true; const t = b.textContent; b.textContent = 'Gerando…'; try { await (b.dataset.g === 'pdf' ? gerarPdf(dia, $('#rPend').checked, !!b.dataset.s) : gerarXlsx(dia, !!b.dataset.s)); } catch (e) { toast(e.message, 5000); } b.disabled = false; b.textContent = t; };
+  for (const b of V.querySelectorAll('[data-g]')) b.onclick = async () => { b.disabled = true; const t = b.textContent; b.textContent = 'Gerando…'; try { await (b.dataset.g === 'pdf' ? (D ? pdfEnxuto(D, !!b.dataset.s) : gerarPdf(dia, $('#rPend').checked, !!b.dataset.s)) : gerarXlsx(dia, !!b.dataset.s)); } catch (e) { toast(e.message, 5000); } b.disabled = false; b.textContent = t; };
 }
 function linhasDetalhe(m) {
   const M = MODS[m], head = [...M.ref.map(f => f.l), 'Status', 'Etapas concluídas', 'Pendências'];
@@ -1391,8 +1396,8 @@ async function pdfPend(lista, share) {
   await entregar(doc.output('blob'), `Pendencias_${OBRA.replace(/\s+/g, '')}_${hoje()}.pdf`, share);
 }
 function vMais() {
-  V.innerHTML = `<div class="h"><div><h1>Mais</h1><p class="sub">${esc(OBRA)}</p></div></div><div class="list">
-  ${[...(pode('editar') ? [['#msg', 'Lançar por mensagem', 'Cole o avanço mandado no WhatsApp e lance vários itens de uma vez']] : []), ['#prog', 'Programação × executado', 'Programação semanal da contratada, aderência e atividades fora da programação'], ['#equip', 'Montagem de equipamentos', 'Transformador, placas fotovoltaicas, postes, biruta, compressores'], ['#obras', 'Obras', 'Trocar de obra ou criar uma nova'], ...(pode('admin') ? [['#importar', 'Importar listas', 'Listas de cabos e de instrumentos da obra']] : []), ['#ajustes', 'Ajustes', 'Equipe, integrantes, logo e cópia de segurança']].map(([h, t, d]) => `<a class="it" href="${h}" style="text-decoration:none;color:inherit"><span><b>${t}</b><span class="d">${d}</span></span><span class="seta">›</span></a>`).join('')}</div>`;
+  const L = [...(pode('editar') ? [['#msg', 'Lançar por mensagem', 'Cole o avanço mandado no WhatsApp e lance vários itens de uma vez']] : []), ['#pend', 'Pendências', 'Pendências automáticas e cadastradas, com exportação'], ['#prog', 'Programação × executado', 'Programação semanal da contratada, aderência e atividades fora da programação'], ['#itens', 'Itens por atividade', 'Cabos, instrumentos, infraestrutura, equipamentos, aterramento, SPDA e iluminação'], ['#obras', 'Minhas obras', 'Situação de cada obra, trocar de obra ou criar uma nova'], ['#obra', 'Dados da obra', 'Cliente e contratada (aparecem no RDO)'], ...(pode('admin') ? [['#importar', 'Importar listas', 'Listas de cabos e de instrumentos da obra']] : []), ['#ajustes', 'Ajustes', 'Equipe, integrantes, logo e cópia de segurança']];
+  V.innerHTML = `<div class="h"><div><h1>Mais</h1><p class="sub">${esc(OBRA)}</p></div></div><div class="list">${L.map(([h, t, d]) => `<a class="it" href="${h}" style="text-decoration:none;color:inherit"><span><b>${t}</b><span class="d">${d}</span></span><span class="seta">›</span></a>`).join('')}</div>`;
 }
 
 /* ================= PROGRAMAÇÃO SEMANAL DA CONTRATADA =================
@@ -1459,9 +1464,10 @@ function fontesDisp() {
   F.push(['etapa:equip:base:Poste de iluminação', 'Postes: base / fundação liberada (nº)'], ['etapa:equip:mont:Poste de iluminação', 'Postes: montagem (nº)'], ['etapa:cabos:teste:Fibra óptica', 'Fibra óptica: cabos testados / OTDR (nº)']);
   return F;
 }
-const rotFonte = f => (fontesDisp().find(x => x[0] === f) || [f, f])[1];
-function sugerirFonte(a) {
-  const t = norm(a);
+const rotFonte = f => { if (String(f).startsWith('tag:')) { const r = S.recs.get(f.slice(4)); return vivo(r) ? `Item do app ${r.ref.tag} (montagem completa${r.mod === 'instr' ? ', exceto teste de malha' : ''})` : 'Item do app (não encontrado)'; } return (fontesDisp().find(x => x[0] === f) || [f, f])[1]; };
+function sugerirFonte(a, pai = '') {
+  const ft = fonteTag(a); if (ft) return ft;
+  const t = norm(a), tpai = norm(pai);
   if (/otdr|certificac/.test(t)) return 'etapa:cabos:teste:Fibra óptica';
   if (/fibra/.test(t) && /lanc/.test(t)) return 'cabos_m:Fibra óptica';
   if (/lancamento (de |dos )?cabo/.test(t)) return 'cabos_m';
@@ -1469,8 +1475,9 @@ function sugerirFonte(a) {
   if (/eletrocalha/.test(t)) return 'infra_m:Eletrocalha';
   if (/\bleito/.test(t)) return 'infra_m:Leito';
   if (/perfilado/.test(t)) return 'infra_m:Perfilado';
-  if (/poste/.test(t) && /concret/.test(t)) return 'etapa:equip:base:Poste de iluminação';
-  if (/poste/.test(t) && /montagem|instalac|icamento|levantamento/.test(t)) return 'etapa:equip:mont:Poste de iluminação';
+  const tp = /spda|aterramento/.test(t + ' ' + tpai) ? 'Poste de SPDA' : /concession/.test(t) ? 'Poste da concessionária' : 'Poste de iluminação';
+  if (/poste/.test(t) && /concret/.test(t)) return 'etapa:equip:base:' + tp;
+  if (/poste/.test(t) && /montagem|instalac|icamento|levantamento/.test(t)) return 'equip_u:' + tp;
   if (/teste/.test(t) && /tub/.test(t)) return 'etapa:instr:ttub';
   if (/montagem/.test(t) && /tub/.test(t)) return 'etapa:instr:proc';
   if (/calibrac/.test(t)) return 'etapa:instr:calib';
@@ -1483,6 +1490,7 @@ function sugerirFonte(a) {
 }
 function realAuto(f, d) {
   if (!f || f === 'manual') return null;
+  if (f.startsWith('tag:')) { const i = infoTag(f, d); return i ? i.real : 0; }
   const [tipo, a, b, c] = f.split(':');
   if (tipo === 'cabos_m') return doMod('cabos').filter(r => !a || r.ref.disc === a).reduce((s, r) => s + metrosItem(r, d).d, 0);
   if (tipo === 'infra_m') return doMod('infra').filter(r => !a || r.ref.tipo === a).reduce((s, r) => s + metrosItem(r, d).d, 0);
@@ -1500,7 +1508,9 @@ function realDe(r, d) {
 function progDia(d) {
   return ativs().filter(r => r.ref.prev && r.ref.prev[d] > 0).map(r => {
     const prev = r.ref.prev[d], rl = realDe(r, d);
-    return { r, prev, real: rl.q, src: rl.src, st: d > hoje() ? 'prog' : rl.q >= prev - 1e-9 ? 'ok' : rl.q > 0 ? 'parc' : 'nao' };
+    let st = d > hoje() ? 'prog' : rl.q >= prev - 1e-9 ? 'ok' : rl.q > 0 ? 'parc' : 'nao', det = '';
+    if (st === 'nao' && rl.src === 'app' && (r.ref.fonte || '').startsWith('tag:')) { const i = infoTag(r.ref.fonte, d); if (i && i.mexeu) { st = 'parc'; det = `${i.mt.n} de ${i.mt.tot} etapas`; } }
+    return { r, prev, real: rl.q, src: rl.src, st, det };
   }).sort((a, b) => ehEI(b.r.ref.disc) - ehEI(a.r.ref.disc) || (a.r.ref.disc || '').localeCompare(b.r.ref.disc || '') || (a.r.ref.atividade || '').localeCompare(b.r.ref.atividade || ''));
 }
 function aderencia(lista) {
@@ -1620,7 +1630,7 @@ async function importarProg(file) {
       for (const x of P.itens) {
         if (!(x.tot > 0) || !ehEI(x.disc)) continue;
         const id = `prog:${ini}:${compacto(x.edt || 's')}:${compacto(x.item)}:${compacto(x.atividade).slice(0, 40)}`, old = S.recs.get(id);
-        const ref = { tipo: 'ativ', seg, ini, ...x, real: undefined, fonte: old && old.ref.fonte ? old.ref.fonte : sugerirFonte(x.atividade) };
+        const ref = { tipo: 'ativ', seg, ini, ...x, real: undefined, fonte: old && old.ref.fonte ? old.ref.fonte : sugerirFonte(x.atividade, x.pai || '') };
         const et = { ...((old && old.et) || {}) }; for (const [dd, q] of Object.entries(x.real || {})) if (!et['r_' + dd]) et['r_' + dd] = { st: 'real', qtd: String(q), at: now, by: 'programação' };
         tocar({ id, mod: 'prog', ref, refAt: now, et }); n++;
       }
@@ -2025,6 +2035,443 @@ function vMsg() {
   if (S.msgTxt) ler();
 }
 
+/* ================= RDO ENXUTO, RDO DA SEMANA E CURVA S =================
+   Monta os dados uma vez (dadosRDO) e gera e-mail, texto e PDF a partir deles. */
+const GRUPOS = [
+  { k: 'cabos', nome: 'Lançamento de cabos', curto: 'Cabos', cor: '#2557d6', mod: 'cabos', ums: 'cabos' },
+  { k: 'instr', nome: 'Montagem de instrumentos', curto: 'Instrumentos', cor: '#1f7a6d', mod: 'instr', ums: 'instrumentos' },
+  { k: 'infra', nome: 'Infraestrutura', curto: 'Infraestrutura', cor: '#a0521d', mod: 'infra', ums: 'trechos' },
+  { k: 'equip', nome: 'Montagem de equipamentos', curto: 'Equipamentos', cor: '#6b3fb5', mod: 'equip', ums: 'equipamentos' },
+  { k: 'aterr', nome: 'Aterramento', curto: 'Aterramento', cor: '#2f6b3a', mod: 'equip', ums: 'itens' },
+  { k: 'spda', nome: 'SPDA', curto: 'SPDA', cor: '#7a5c00', mod: 'equip', ums: 'itens' },
+  { k: 'ilum', nome: 'Iluminação', curto: 'Iluminação', cor: '#b8860b', mod: 'equip', ums: 'itens' }
+];
+const ORDEM_AV = ['instr', 'cabos', 'infra', 'equip', 'aterr', 'spda', 'ilum'];
+const grupo = k => GRUPOS.find(g => g.k === k);
+const doGrupo = g => doMod(g.mod).filter(r => grupoDe(r) === g.k);
+function sitLista(rs) { const o = { ok: 0, and: 0, nini: 0, fail: 0 }; for (const r of rs) { const st = status(r); if (st.k === 'ok') o.ok++; else if (st.k === 'fail') o.fail++; else if (st.ini) o.and++; else o.nini++; } return o; }
+/* Nomes curtos das etapas para o RDO */
+const CURTO = {
+  instr: { calib: 'calibração', plaq: 'plaqueta de TAG', local: 'instalação no local', infra: 'infra', aterr: 'aterramento', conex: 'conexão elétrica', proc: 'processo', anilha: 'anilhas', ttub: 'teste do tubing', tmalha: 'teste de malha' },
+  cabos: { lanc: 'lançamento', amar: 'amarração', term1: 'terminação 1ª', term2: 'terminação 2ª', ident1: 'identificação 1ª', ident2: 'identificação 2ª', teste: 'teste do cabo' },
+  infra: { mont: 'montagem', sup: 'suportação', aterr: 'aterramento' },
+  equip: { base: 'base / fundação', mont: 'montagem', fix: 'fixação', aterr: 'aterramento', conex: 'conexão elétrica', ident: 'identificação', teste: 'teste / energização', spda: 'instalação do SPDA' }
+};
+const curtoE = (e, r) => { const t = ((MODS[r.mod].rotTipo || {})[r.ref.tipo] || {})[e.k]; return t ? t.toLowerCase() : (CURTO[r.mod] || {})[e.k] || e.l.toLowerCase(); };
+/* junta "terminação 1ª" + "terminação 2ª" em "terminação 1ª/2ª" (quando têm a mesma marcação) */
+function juntaPontas(L) {
+  const out = [];
+  for (const x of L) {
+    const m = /^(.*) (1ª)$/.exec(x.l);
+    if (m) { const y = L.find(z => z.l === m[1] + ' 2ª' && !!z.hoje === !!x.hoje && !z.usado); if (y) { y.usado = 1; out.push({ ...x, l: m[1] + ' 1ª/2ª' }); continue; } }
+    if (!x.usado) out.push(x);
+  }
+  return out;
+}
+/* Montagem completa de um item: todas as etapas feitas (no instrumento, exceto o teste de malha) */
+function montagem(r) {
+  const E = ets(r).filter(e => !(r.mod === 'instr' && e.k === 'tmalha'));
+  let n = 0, ult = ''; for (const e of E) { const x = r.et[e.k], s = estado(e, x); if (feita(s)) { n++; if (s === 'ok' && x.data > ult) ult = x.data; } }
+  return { n, tot: E.length, ok: n === E.length, ult };
+}
+/* Cabos de um instrumento: mesma TAG, ou o instrumento como DE/PARA */
+function cabosDoInstr(r) {
+  const t = compacto(r.ref.tag); if (!t) return [];
+  return doMod('cabos').filter(c => compacto(c.ref.tag) === t || compacto(c.ref.destino) === t || compacto(c.ref.origem) === t);
+}
+/* ---------- Semanas da programação ---------- */
+function rotSem(seg) {
+  const ws = doMod('prog').filter(r => r.ref.tipo === 'semana' && r.ref.seg === seg);
+  for (const w of ws) { const m = /(?:^|[^a-z0-9])s\s*-?\s*(\d{1,2})(?![0-9])/i.exec(`${w.ref.nome || ''} ${w.ref.arquivo || ''}`); if (m) return 'S' + pad2(+m[1]); }
+  return seg ? 'semana de ' + brData(seg).slice(0, 5) : '';
+}
+const semsDoPeriodo = p => { const ds = diasP(p) || []; const sems = semanas(); return [...new Set(ds.map(segunda))].filter(s => sems.includes(s)).sort(); };
+/* ---------- Programação × executado, com a montagem por TAG ---------- */
+function fonteTag(txt) {
+  try {
+    const pal = String(txt || '').split(/[\s,;()]+/).filter(Boolean), I = indiceTags(), T = acharTag(pal, I, [...I.keys()]);
+    if (!T || T.amb || !T.ids || !T.ids.length || !/\d/.test(T.c)) return '';
+    const rs = T.ids.map(id => S.recs.get(id)).filter(vivo), r = rs.find(x => x.mod === 'instr') || rs.find(x => x.mod === 'equip') || rs[0];
+    return r ? 'tag:' + r.id : '';
+  } catch (e) { return ''; }
+}
+function infoTag(f, d) {
+  const r = S.recs.get(String(f).slice(4)); if (!vivo(r)) return null;
+  const mt = montagem(r), hojeN = ets(r).filter(e => estado(e, r.et[e.k]) === 'ok' && r.et[e.k].data === d).length;
+  return { r, mt, real: mt.ok && mt.ult === d ? 1 : 0, mexeu: hojeN > 0 };
+}
+/* Itens com avanço no período (etapas com data no período ou produção lançada) */
+function movItem(r, p) {
+  const feitas = ets(r).filter(e => estado(e, r.et[e.k]) === 'ok' && noDia(r.et[e.k].data, p));
+  const md = r.mod === 'infra' || r.mod === 'equip' ? metrosItem(r, p) : null;
+  const ms = md ? meds(r).filter(x => noDia(x.data, p)) : [];
+  return feitas.length || ms.length ? { feitas, ms, md } : null;
+}
+/* Um item conta como "programado" se alguma atividade programada no período o cobre (pela fonte do realizado) */
+function cobertoPor(r, mv, fontes) {
+  for (const f of fontes) {
+    if (!f || f === 'manual') continue;
+    if (f.startsWith('tag:')) { if (f.slice(4) === r.id) return true; continue; }
+    const [t, a, b, c] = f.split(':');
+    if (t === 'cabos_m' && r.mod === 'cabos' && (!a || r.ref.disc === a) && mv.feitas.some(e => e.k === 'lanc')) return true;
+    if (t === 'infra_m' && r.mod === 'infra' && (!a || r.ref.tipo === a)) return true;
+    if (t === 'equip_u' && r.mod === 'equip' && (!a || r.ref.tipo === a) && mv.ms.length) return true;
+    if (t === 'etapa' && r.mod === a && (!c || r.ref.tipo === c || r.ref.disc === c) && mv.feitas.some(e => e.k === b)) return true;
+  }
+  return false;
+}
+function linhaAtiv(x, sem) {
+  const p = x.r.ref, tag = p.fonte && p.fonte.startsWith('tag:') ? S.recs.get(p.fonte.slice(4)) : null;
+  let st = x.st, txt = TXT_A[st];
+  if (st === 'parc') txt = x.det ? 'Parcial · ' + x.det : `Parcial (${Math.round(pct(x.real, x.prev))}%)`;
+  const sub = [p.edt || (p.item ? 'Item ' + p.item : ''), p.pai || p.disc, vivo(tag) ? `vinculada ao ${tag.ref.tag} no app (montagem = todas as etapas${tag.mod === 'instr' ? ', exceto teste de malha' : ''})` : ''].filter(Boolean).join(' · ');
+  return { l: p.atividade, sub, prev: x.prev, real: x.real, un: p.un || '', st, txt };
+}
+function progRDO(p) {
+  const L = progP(p).filter(x => ehEI(x.r.ref.disc)).map(x => {
+    const f = x.r.ref.fonte || '';
+    if (f.startsWith('tag:') && x.real < x.prev - 1e-9) {
+      const ds = diasP(p) || [fimP(p)]; let mexeu = false, it = null;
+      for (const d of ds) { const i = infoTag(f, d); if (i) { it = i; if (i.mexeu) mexeu = true; } }
+      if (it && (mexeu || x.real > 0)) return { ...x, st: 'parc', det: `${it.mt.n} de ${it.mt.tot} etapas` };
+    }
+    return x;
+  }).filter(x => x.st !== 'prog');
+  return L;
+}
+/* ---------- Monta todos os dados do RDO ---------- */
+function dadosRDO(p, o = {}) {
+  const sems = semsDoPeriodo(p), semRot = sems.map(rotSem).join(', ');
+  const ob = (S.recs.get('cfg:obra') || {}).ref || {};
+  const D = { p, rot: rotP(p), obra: OBRA, cliente: ob.cliente || '', contratada: ob.contratada || '', semRot, sems, o };
+  /* Programação */
+  const LP = progRDO(p), fontes = LP.map(x => x.r.ref.fonte);
+  D.prog = { tem: LP.length > 0 || sems.length > 0, ader: aderencia(LP), cron: LP.filter(x => (x.r.ref.secao || 'Cronograma') === 'Cronograma').map(linhaAtiv), nd: LP.filter(x => x.r.ref.secao && x.r.ref.secao !== 'Cronograma').map(linhaAtiv) };
+  /* Avanço por atividade e não programadas */
+  const progTags = new Set(LP.filter(x => (x.r.ref.fonte || '').startsWith('tag:')).map(x => x.r.ref.fonte.slice(4)));
+  D.grupos = []; const fora = [];
+  for (const k of ORDEM_AV) {
+    const g = grupo(k), itens = [], foraG = new Map(); let prodM = 0, prodU = 0, conc = 0;
+    for (const r of doGrupo(g).sort(porTag)) {
+      const mv = movItem(r, p); if (!mv) continue;
+      const st = status(r), E = ets(r);
+      let concl = E.filter(e => estado(e, r.et[e.k]) === 'ok').map(e => { const x = r.et[e.k]; let l = curtoE(e, r); if (e.k === 'lanc' && nn(x.comp || r.ref.comp)) l += ` (${fm(nn(x.comp || r.ref.comp))} m)`; if (e.teste && x.cert) l += ` (${r.mod === 'instr' && e.k === 'calib' ? 'cert.' : 'rel.'} ${x.cert})`; return { l, hoje: noDia(x.data, p) }; });
+      const pend = E.filter(e => !feita(estado(e, r.et[e.k]))).map(e => curtoE(e, r) + (estado(e, r.et[e.k]) === 'fail' ? ' (reprovado)' : ''));
+      let stTxt = st.k === 'ok' ? 'Concluído' : `${st.n} de ${st.tot} etapas`;
+      if (mv.ms.length) {
+        const q = mv.ms.reduce((s, x) => s + nn(x.qtd), 0), un = mv.ms[0].un === 'un' ? 'un' : 'm', tot = metrosItem(r), prev = r.mod === 'equip' ? nn(r.ref.qtd) : nn(r.ref.comp), feito = un === 'un' ? tot.u : tot.m;
+        concl.push({ l: `produção +${fm(q)} ${un}${prev ? ` (${fm(feito)} de ${fm(prev)})` : ''}`, hoje: true });
+        if (prev && feito < prev - 1e-9 && st.k !== 'ok') pend.unshift(`${fm(prev - feito)} ${un}`);
+        if (prev && st.k !== 'ok') stTxt = `${fm(feito)} de ${fm(prev)} ${un}`;
+        if (un === 'un') prodU += q; else prodM += q;
+      }
+      if (r.mod === 'cabos' && mv.feitas.some(e => e.k === 'lanc')) prodM += nn(r.et.lanc.comp || r.ref.comp);
+      if (st.k === 'ok') conc++;
+      concl = juntaPontas(concl); const pendJ = juntaPontas(pend.map(l => ({ l }))).map(x => x.l);
+      let cabo = '';
+      if (r.mod === 'instr') {
+        const cs = cabosDoInstr(r);
+        cabo = cs.map(c => { const sc = status(c); if (sc.k === 'ok') return ''; const pc = juntaPontas(pendentes(c).map(e => ({ l: curtoE(e, c) }))).map(x => x.l); const nl = !feita(estado(MODS.cabos.etapas[0], c.et.lanc)); return (cs.length > 1 ? c.ref.tag + ': ' : '') + (nl ? 'não lançado' : 'falta ' + pc.join(', ')); }).filter(Boolean).join(' · ');
+      }
+      const desc = r.mod === 'cabos' ? [`${r.ref.origem || '?'} → ${r.ref.destino || '?'}`, nn(r.ref.comp) ? fm(nn(r.ref.comp)) + ' m' : ''].filter(Boolean).join(' · ') : r.mod === 'instr' ? (r.ref.tipo || '').toLowerCase() : r.mod === 'infra' ? [r.ref.tipo, r.ref.dimensao].filter(Boolean).join(' ').toLowerCase() : (r.ref.descricao || r.ref.tipo || '');
+      const programado = progTags.has(r.id) || cobertoPor(r, mv, fontes);
+      itens.push({ tag: r.ref.tag, desc, conc: concl, pend: st.k === 'ok' ? [] : pendJ, cabo, st: stTxt, ok: st.k === 'ok', prog: progTags.has(r.id), id: r.id });
+      if (!programado) {
+        const chave = r.mod === 'equip' ? r.ref.tipo || g.nome : g.nome, f = foraG.get(chave) || { l: r.mod === 'equip' ? (r.ref.tipo || g.nome) : g.nome, tags: [], m: 0, u: 0, n: 0, conc: 0 };
+        f.tags.push(r.ref.tag); f.n++; if (st.k === 'ok') f.conc++;
+        if (r.mod === 'cabos' && mv.feitas.some(e => e.k === 'lanc')) f.m += nn(r.et.lanc.comp || r.ref.comp);
+        for (const x of mv.ms) { if (x.un === 'un') f.u += nn(x.qtd); else f.m += nn(x.qtd); }
+        foraG.set(chave, f);
+      }
+    }
+    if (itens.length) D.grupos.push({ ...g, itens, conc, prodM, prodU });
+    for (const f of foraG.values()) {
+      const lista = f.tags.length > 3 ? f.tags.slice(0, 3).join(', ') + ` e mais ${f.tags.length - 3}` : f.tags.join(', ');
+      const q = f.m ? fm(f.m) : f.u ? fm(f.u) : String(f.n), un = f.m ? 'm' : 'un';
+      fora.push({ l: f.l, sub: `${lista}${f.conc ? ` · ${f.conc} concluído(s)` : ''}`, q, un, origem: 'Controle do app' });
+    }
+  }
+  for (const r of foraManualP(p).filter(r => ehEI(r.ref.disc) || /outra/i.test(r.ref.disc || ''))) fora.push({ l: r.ref.atividade, sub: [r.ref.obs, r.ref.criadoPor ? 'por ' + r.ref.criadoPor : ''].filter(Boolean).join(' · ') || 'Registrado em campo', q: r.ref.qtd ? fm(nn(r.ref.qtd)) : '', un: r.ref.un || '', origem: 'Lançado à mão' });
+  D.fora = fora;
+  /* Panorama geral (acumulado) */
+  D.pan = GRUPOS.map(g => {
+    const rs = doGrupo(g); if (!rs.length) return null;
+    const sit = sitLista(rs); let ex = '';
+    if (g.k === 'cabos') { const mt = metros('cabos'); ex = `${fm(mt.feito)} de ${fm(mt.prev)} m lançados (${Math.round(pct(mt.feito, mt.prev))}%)`; }
+    else if (g.k === 'instr') { const e = MODS.instr.etapas[0]; let ok = 0, ap = 0; for (const r of rs) { const s = estado(e, r.et.calib); if (s !== 'na') ap++; if (s === 'ok') ok++; } ex = `Calibrados: ${ok} de ${ap}`; }
+    else if (g.k === 'infra') { const mt = metros('infra'); ex = `${fm(mt.feito)} m montados${mt.prev ? ` de ${fm(mt.prev)} m previstos` : ''}`; }
+    else ex = rs.slice(0, 5).map(r => { const q = nn(r.ref.qtd), st = status(r), t = r.ref.tipo && r.ref.tipo !== 'Outro' ? r.ref.tipo.replace(/ de aterramento| de inspeção/, '').replace('Caixa / poço', 'Poços de inspeção') : r.ref.tag; if (q > 1) { const u = metrosItem(r).u || 0; return `${t}: ${fm(u)} de ${fm(q)}`; } return `${t}: ${st.k === 'ok' ? 'concluído' : st.ini ? 'em andamento' : 'pendente'}`; }).join(' · ') + (rs.length > 5 ? ` · e mais ${rs.length - 5}` : '');
+    return { ...g, sit, tot: rs.length, ex };
+  }).filter(Boolean);
+  /* Pendências */
+  const RP = resumoP(p); D.pend = { abertas: RP.ab.length, novas: RP.novas, concl: RP.fechadas };
+  /* Semana */
+  if (o.seg) {
+    const dias = diasDaSemana(o.seg).filter(d => d <= hoje()), pw = dias.length ? (dias.length > 1 ? dias[dias.length - 1] + '|' + dias.join(',') : dias[0]) : o.seg;
+    const W = dadosRDO(pw, {}); D.semana = { seg: o.seg, rot: rotSem(o.seg), dias: diasDaSemana(o.seg), prog: W.prog, fora: W.fora, grupos: W.grupos, porDia: dias.map(d => ({ d, a: aderencia(progRDO(d)) })), pw };
+  }
+  if (o.curva) D.curva = curvaDados(o.curva);
+  return D;
+}
+/* ---------- Curva S: programado × executado das programações semanais ---------- */
+function curvaDados(segs) {
+  const pts = []; let P = 0, R = 0; const h = hoje();
+  for (const seg of [...segs].sort()) for (const d of diasDaSemana(seg)) {
+    const L = progDia(d).filter(x => ehEI(x.r.ref.disc)); let pd = 0, rd = 0;
+    for (const x of L) { pd++; if (d <= h) rd += Math.min(1, x.prev ? x.real / x.prev : 0); }
+    P += pd; R += rd; pts.push({ d, seg, P, R: d <= h ? R : null, pd, rd });
+  }
+  const tot = P || 1;
+  return { pts: pts.map(x => ({ ...x, pP: x.P / tot * 100, pR: x.R == null ? null : x.R / tot * 100 })), tot: P, segs: [...segs].sort(), real: R, porSem: [...segs].sort().map(s => { const q = pts.filter(x => x.seg === s); return { seg: s, rot: rotSem(s), p: q.reduce((a, x) => a + x.pd, 0), r: q.reduce((a, x) => a + x.rd, 0) }; }) };
+}
+/* ---------- Imagens (rosca e curva) desenhadas em canvas: vão no e-mail e no PDF ---------- */
+const _img = new Map();
+function roscaPNG(sit, px = 180) {
+  const k = JSON.stringify([sit, px]); if (_img.has(k)) return _img.get(k);
+  const c = document.createElement('canvas'); c.width = c.height = px; const g = c.getContext('2d'), cx = px / 2, r = px * 0.4, lw = px * 0.13, tot = sit.ok + sit.and + sit.nini + (sit.fail || 0);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, px, px);
+  g.lineWidth = lw; g.strokeStyle = '#e3e3de'; g.beginPath(); g.arc(cx, cx, r, 0, Math.PI * 2); g.stroke();
+  let a = -Math.PI / 2; for (const [v, cor] of [[sit.ok, COR.ok], [sit.and, COR.and], [sit.fail || 0, COR.fail]]) { if (!v || !tot) continue; const b = a + v / tot * Math.PI * 2; g.strokeStyle = cor; g.beginPath(); g.arc(cx, cx, r, a, b); g.stroke(); a = b; }
+  const p = tot ? sit.ok / tot * 100 : 0; g.fillStyle = '#141414'; g.textAlign = 'center'; g.font = `700 ${Math.round(px * 0.2)}px Segoe UI, Arial, sans-serif`; g.fillText(fmt(p, p % 1 ? 1 : 0) + '%', cx, cx + px * 0.05);
+  g.fillStyle = '#6b6b66'; g.font = `${Math.round(px * 0.085)}px Segoe UI, Arial, sans-serif`; g.fillText('concluído', cx, cx + px * 0.17);
+  const u = c.toDataURL('image/png'); _img.set(k, u); return u;
+}
+function curvaPNG(C, W = 1100, H = 440) {
+  const k = JSON.stringify([C.pts.map(x => [x.d, x.pP, x.pR]), W, H]); if (_img.has(k)) return _img.get(k);
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), L = 60, Rm = 24, T = 24, B = 72, n = C.pts.length;
+  const x = i => L + (n > 1 ? i * (W - L - Rm) / (n - 1) : (W - L - Rm) / 2), y = v => H - B - v * (H - B - T) / 100;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.font = '18px Segoe UI, Arial, sans-serif';
+  for (let v = 0; v <= 100; v += 20) { g.strokeStyle = '#e3e3de'; g.lineWidth = 1; g.beginPath(); g.moveTo(L, y(v)); g.lineTo(W - Rm, y(v)); g.stroke(); g.fillStyle = '#6b6b66'; g.textAlign = 'right'; g.fillText(v + '%', L - 8, y(v) + 6); }
+  C.pts.forEach((p, i) => { const fds = [0, 6].includes(new Date(p.d + 'T12:00:00').getDay()); if (fds) { g.fillStyle = 'rgba(255,230,0,.22)'; const w = n > 1 ? (W - L - Rm) / (n - 1) : 40; g.fillRect(x(i) - w / 2, T, w, H - B - T); } });
+  let seg0 = ''; C.pts.forEach((p, i) => { g.fillStyle = '#57574f'; g.textAlign = 'center'; g.font = '15px Segoe UI, Arial, sans-serif'; g.fillText(dSem(p.d), x(i), H - B + 22); if (p.seg !== seg0) { seg0 = p.seg; const q = C.pts.filter(z => z.seg === p.seg), mid = C.pts.indexOf(q[Math.floor(q.length / 2)]); g.font = '700 17px Segoe UI, Arial, sans-serif'; g.fillStyle = '#141414'; g.fillText(rotSem(p.seg), x(mid), H - B + 48); if (i) { g.strokeStyle = '#c9c9c3'; g.setLineDash([3, 4]); g.beginPath(); g.moveTo((x(i) + x(i - 1)) / 2, T); g.lineTo((x(i) + x(i - 1)) / 2, H - B + 30); g.stroke(); g.setLineDash([]); } } });
+  g.lineWidth = 4; g.strokeStyle = '#9a9a93'; g.setLineDash([12, 8]); g.beginPath(); C.pts.forEach((p, i) => i ? g.lineTo(x(i), y(p.pP)) : g.moveTo(x(i), y(p.pP))); g.stroke(); g.setLineDash([]);
+  const pr = C.pts.map((p, i) => [i, p.pR]).filter(z => z[1] != null);
+  g.lineWidth = 5; g.strokeStyle = '#2557d6'; g.beginPath(); pr.forEach(([i, v], j) => j ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v))); g.stroke();
+  g.fillStyle = '#2557d6'; for (const [i, v] of pr) { g.beginPath(); g.arc(x(i), y(v), 6, 0, Math.PI * 2); g.fill(); }
+  const u = c.toDataURL('image/png'); _img.set(k, u); return u;
+}
+/* ---------- E-mail (HTML com estilos na linha, para colar no Outlook / Mail) ---------- */
+function emailEnxuto(D) {
+  const F = 'font-family:Segoe UI,Arial,Helvetica,sans-serif;', P = `${F}font-size:13px;color:#141414;`, MU = '#6b6b66', LIN = '#e3e3de', OKc = COR_A.ok, PA = COR_A.parc, NAc = COR_A.nao;
+  const th = (t, r) => `<th style="${F}font-size:11px;color:${MU};text-align:${r ? 'right' : 'left'};font-weight:600;padding:6px 8px;border-bottom:2px solid #141414">${t}</th>`;
+  const td = (t, x = '') => `<td style="${P}padding:7px 8px;border-bottom:1px solid ${LIN};vertical-align:top;${x}">${t}</td>`;
+  const sub = t => t ? `<br><span style="${F}font-size:11px;color:${MU}">${esc(t)}</span>` : '';
+  const h2 = (t, c = '#141414') => `<p style="${F}font-size:17px;font-weight:700;color:#141414;margin:22px 0 8px;border-left:5px solid ${c};padding-left:8px">${t}</p>`;
+  const h3 = (t, n) => `<p style="${F}font-size:14px;font-weight:700;color:#141414;margin:16px 0 6px;border-left:5px solid #141414;padding-left:8px">${t} <span style="font-weight:400;color:${MU}">· ${n}</span></p>`;
+  const faixa = (t, s, c = '#141414') => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:26px 0 4px;background:${c}"><tr><td style="${F}padding:10px 14px;color:#fff;font-size:17px;font-weight:700">${t} <span style="font-weight:400;font-size:13px;color:#d8d8d2">· ${esc(s)}</span></td></tr></table>`;
+  const stCor = st => st === 'ok' ? OKc : st === 'parc' ? PA : st === 'nao' ? NAc : MU;
+  const tabProg = (L, sem) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade')}${th(sem ? 'Prog. sem.' : 'Prog.', 1)}${th(sem ? 'Real sem.' : 'Real', 1)}${th('Un')}${th('Situação')}</tr>${L.map(x => `<tr>${td(esc(x.l) + sub(x.sub))}${td(fm(x.prev), 'text-align:right')}${td('<b>' + fm(x.real) + '</b>', 'text-align:right')}${td(esc(x.un))}${td(`<b style="color:${stCor(x.st)}">${esc(x.txt)}</b>`)}</tr>`).join('')}</table>`;
+  const tabFora = L => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade')}${th('Real', 1)}${th('Un')}${th('Origem')}</tr>${L.map(x => `<tr>${td(esc(x.l) + sub(x.sub))}${td('<b>' + esc(x.q) + '</b>', 'text-align:right')}${td(esc(x.un))}${td(esc(x.origem), `color:${MU}`)}</tr>`).join('')}</table>`;
+  const ader = (A, rot, ctx) => { const c = A.pAtiv >= 80 ? OKc : A.pAtiv >= 50 ? PA : NAc; return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f3f3ef"><tr><td style="${P}padding:10px 12px">Aderência à programação semanal ${esc(rot)} ${ctx}: <b style="color:${c};font-size:18px">${Math.round(A.pAtiv)}%</b><br><span style="font-size:12px">${A.n} atividade(s) programada(s): <b style="color:${OKc}">${A.ok} atendida(s)</b> · <b style="color:${PA}">${A.parc} parcial(is)</b> · <b style="color:${NAc}">${A.nao} não atendida(s)</b></span></td></tr></table>`; };
+  const blocoAtiv = (X, ctx, sem) => {
+    const pr = X.prog, rot = D.semRot;
+    let h = '';
+    if (pr.cron.length || pr.nd.length) {
+      if (!sem) h += ader(pr.ader, rot, ctx);
+      if (pr.cron.length) h += h3(`Programadas ${esc(rot)} · itens do cronograma`, pr.cron.length) + tabProg(pr.cron, sem);
+      if (pr.nd.length) h += h3(`Programadas ${esc(rot)} · não detalhadas no cronograma`, pr.nd.length) + tabProg(pr.nd, sem);
+      if (X.fora.length) h += h3(`Não programadas na ${esc(rot)}`, X.fora.length) + tabFora(X.fora);
+    } else if (X.fora.length) {
+      h += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#fff8c5;border:1px solid #e9d985"><tr><td style="${P}padding:10px 12px"><b>Sem programação semanal para ${sem ? 'esta semana' : ehPer(D.p) ? 'este período' : 'este dia'}.</b> O avanço abaixo foi registrado sem comparação com o programado.</td></tr></table>` + h3('Avanço sem programação', X.fora.length) + tabFora(X.fora);
+    } else h += `<p style="${P}color:${MU}">Nenhum avanço registrado ${sem ? 'na semana' : nd(D.p)}.</p>`;
+    return h;
+  };
+  const av = X => {
+    if (!X.grupos.length) return '';
+    let h = h2('Avanço por atividade') + `<p style="${F}font-size:12px;color:${MU};margin:0 0 4px"><b style="background:#fff3a6;padding:0 3px;color:#141414">Destacado</b> = feito ${nd(D.p)}${X.grupos.some(g => g.itens.some(i => i.prog)) ? ` · <span style="font-size:11px;font-weight:700;color:#2557d6;border:1px solid #2557d6;border-radius:9px;padding:0 6px">Programado ${esc(D.semRot)}</span> = item que estava na programação` : ''}</p>`;
+    for (const g of X.grupos) {
+      const res = [`${g.itens.length} ${g.itens.length === 1 ? (g.ums === 'itens' ? 'item' : g.ums.replace(/s$/, '')) : g.ums} com avanço`, g.conc ? `${g.conc} concluído(s)` : '', g.prodM ? `${fm(g.prodM)} m ${g.k === 'cabos' ? 'lançados' : 'montados'}` : '', g.prodU ? `${fm(g.prodU)} un` : ''].filter(Boolean).join(' · ');
+      h += `<p style="${F}font-size:15px;font-weight:700;color:${g.cor};margin:16px 0 4px">${g.nome} <span style="font-size:12px;font-weight:400;color:${MU}">· ${res}</span></p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-top:2px solid ${g.cor}">`;
+      for (const it of g.itens) {
+        const conc = it.conc.map(x => x.hoje ? `<b style="background:#fff3a6;padding:0 3px">${esc(x.l)}</b>` : esc(x.l)).join(', ');
+        h += `<tr><td style="${P}border-left:4px solid ${g.cor};padding:8px 10px;border-bottom:1px solid ${LIN};line-height:1.45"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="${P}"><b>${esc(it.tag)}</b> <span style="font-size:11px;color:${MU}">${it.desc ? '· ' + esc(it.desc) : ''}</span>${it.prog ? ` <span style="font-size:11px;font-weight:700;color:#2557d6;border:1px solid #2557d6;border-radius:9px;padding:0 6px">Programado ${esc(D.semRot)}</span>` : ''}</td><td style="${F}text-align:right;white-space:nowrap;font-size:12px;${it.ok ? `color:${OKc};font-weight:700` : `color:${MU}`}">${esc(it.st)}</td></tr></table>
+        <div style="${P}margin-top:3px"><b style="color:${OKc}">Concluído:</b> ${conc || '—'}</div>${it.pend.length ? `<div style="${P}margin-top:2px"><b style="color:${PA}">Pendente:</b> ${esc(it.pend.join(', '))}</div>` : ''}${it.cabo ? `<div style="${F}font-size:12px;color:#57574f;margin-top:2px"><b>Cabo:</b> ${esc(it.cabo)}</div>` : ''}</td></tr>`;
+      }
+      h += '</table>';
+    }
+    return h;
+  };
+  const lg = logoRDO();
+  let html = `<div style="${P}max-width:720px">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-bottom:4px solid #141414"><tr>${lg ? `<td style="width:1%;padding:6px 14px 10px 0;vertical-align:middle"><img src="${lg.src}" alt="" height="46" style="height:46px;width:auto;display:block"></td>` : ''}<td style="${F}padding:6px 0 10px;vertical-align:middle"><div style="font-size:18px;font-weight:700">${D.semana ? 'RDO semanal' : 'RDO'} · Elétrica e Instrumentação · ${esc(D.obra)}</div><div style="font-size:13px;color:${MU}">${esc(D.semana ? `Semana ${D.semana.rot} · ${brData(D.semana.dias[0]).slice(0, 5)} a ${brData(D.semana.dias[D.semana.dias.length - 1])}` : ehPer(D.p) ? D.rot : new Date(D.p + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }))}</div>
+  ${D.cliente || D.contratada || D.semRot ? `<div style="font-size:12.5px;color:#57574f;margin-top:2px">${[D.cliente ? `Cliente: <b>${esc(D.cliente)}</b>` : '', D.contratada ? `Execução: <b>${esc(D.contratada)}</b>` : '', D.semRot ? `Programação semanal ${esc(D.semRot)}` : ''].filter(Boolean).join(' · ')}</div>` : ''}</td></tr></table>`;
+  if (D.semana) {
+    if (D.o.diaDet) { const Dd = D.o.diaDet; html += faixa('Parte 1 · Atividades do dia', new Date(Dd.p + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })) + blocoAtiv(Dd, 'no dia', false) + av(Dd); }
+    const W = D.semana, A = W.prog.ader;
+    html += faixa(`${D.o.diaDet ? 'Parte 2 · ' : ''}Avanço da semana ${W.rot}`, `${brData(W.dias[0]).slice(0, 5)} a ${brData(W.dias[W.dias.length - 1])}`, '#2557d6');
+    if (W.porDia.length) html += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f3f3ef;margin-top:10px"><tr><td style="${P}padding:12px;vertical-align:top;width:40%">Aderência à programação ${esc(W.rot)}<br><b style="font-size:30px;color:${A.pAtiv >= 80 ? OKc : A.pAtiv >= 50 ? PA : NAc}">${A.n ? Math.round(A.pAtiv) + '%' : '—'}</b><br><span style="font-size:12px">${A.n} atividade(s) na semana<br><b style="color:${OKc}">${A.ok} atendida(s)</b> · <b style="color:${PA}">${A.parc} parcial(is)</b> · <b style="color:${NAc}">${A.nao} não atendida(s)</b></span></td><td style="${P}padding:12px;vertical-align:top"><div style="font-size:12px;font-weight:700;margin-bottom:4px">Aderência por dia</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${W.porDia.map(x => { const v = x.a.n ? Math.round(x.a.pAtiv) : 0, c = v >= 80 ? OKc : v >= 50 ? PA : NAc; return `<tr><td style="${F}font-size:12px;padding:3px 8px 3px 0;white-space:nowrap;width:64px">${dSem(x.d)} ${brData(x.d).slice(0, 5)}</td><td style="padding:3px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#e3e3de"><tr>${v ? `<td width="${v}%" style="height:12px;font-size:1px;background:${c}">&nbsp;</td>` : ''}<td style="height:12px;font-size:1px">&nbsp;</td></tr></table></td><td style="${F}font-size:12px;font-weight:700;padding-left:8px;width:40px;text-align:right">${x.a.n ? v + '%' : '—'}</td></tr>`; }).join('')}</table></td></tr></table>`;
+    html += blocoAtiv({ prog: W.prog, fora: W.fora, p: W.pw }, 'na semana', true);
+    if (W.grupos.length) html += h2('Avanço por atividade na semana') + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade')}${th('Itens com avanço', 1)}${th('Concluídos', 1)}${th('Produção da semana')}</tr>${W.grupos.map(g => `<tr>${td(`<b style="color:${g.cor}">${g.nome}</b>`, `border-left:4px solid ${g.cor}`)}${td(g.itens.length, 'text-align:right')}${td(g.conc, 'text-align:right')}${td([g.prodM ? `${fm(g.prodM)} m ${g.k === 'cabos' ? 'lançados' : 'montados'}` : '', g.prodU ? `${fm(g.prodU)} un` : '', g.itens.reduce((s, i) => s + i.conc.filter(c => c.hoje).length, 0) + ' etapa(s) concluída(s)'].filter(Boolean).join(' · '), 'font-size:12px')}</tr>`).join('')}</table><p style="${F}font-size:11px;color:${MU};margin:6px 0 0">${D.o.diaDet ? 'O detalhe Concluído / Pendente de cada TAG está na Parte 1 e no app.' : 'O detalhe de cada TAG está no app.'}</p>`;
+  } else html += h2('Atividades executadas') + blocoAtiv(D, nd(D.p), false) + av(D);
+  if (D.curva && D.curva.tot) {
+    const C = D.curva, ult = [...C.pts].reverse().find(x => x.pR != null), pr = ult ? ult.pR : 0;
+    html += h2('Curva S · programado × executado') + `<p style="${P}margin:0 0 6px">${C.porSem.map(x => x.rot).join(', ')}: executado <b style="color:#2557d6">${Math.round(pr)}%</b> do programado (${C.tot} atividades-dia programadas)</p><img src="${curvaPNG(C)}" alt="Curva S" width="680" style="width:100%;max-width:680px;height:auto;display:block;border:1px solid ${LIN}"><p style="${F}font-size:11px;color:${MU};margin:4px 0 8px"><span style="color:#2557d6">━</span> Executado acumulado &nbsp; <span style="color:#9a9a93">╍</span> Programado acumulado (soma do programado por dia)${C.pts.some(x => [0, 6].includes(new Date(x.d + 'T12:00:00').getDay())) ? ' &nbsp; faixa amarela = fim de semana' : ''}</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Semana')}${th('Programado (ativ.-dia)', 1)}${th('Executado (equiv.)', 1)}${th('Aderência', 1)}</tr>${C.porSem.map(x => `<tr>${td('<b>' + esc(x.rot) + '</b>')}${td(x.p, 'text-align:right')}${td(fmt(x.r, 1), 'text-align:right')}${td('<b>' + (x.p ? Math.round(x.r / x.p * 100) + '%' : '—') + '</b>', 'text-align:right')}</tr>`).join('')}</table><p style="${F}font-size:11px;color:${MU};margin:6px 0 0">Cada atividade programada em um dia vale 1 ponto; o executado vale a fração atendida (ex.: 3 de 4 m = 0,75).</p>`;
+  }
+  html += D.semana ? faixa(`${D.o.diaDet ? 'Parte 3 · ' : ''}Panorama geral da obra`, 'acumulado até ' + brData(hoje()), '#57574f') : h2('Panorama geral da obra');
+  html += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${D.pan.map((g, i) => { const ult = i === D.pan.length - 1 && D.pan.length % 2; return `${i && i % 2 === 0 ? '</tr><tr>' : ''}<td width="${ult ? 100 : 50}%"${ult ? ' colspan="2"' : ''} style="vertical-align:top;padding:5px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid ${LIN};border-top:4px solid ${g.cor}"><tr><td style="${F}padding:10px 12px 4px;font-size:14px;font-weight:700;color:${g.cor}" colspan="2">${g.nome}</td></tr><tr><td style="padding:0 0 0 12px;width:92px"><img src="${roscaPNG(g.sit)}" width="88" height="88" alt="${Math.round(pct(g.sit.ok, g.tot))}% concluído" style="display:block"></td><td style="${F}font-size:12px;line-height:1.7;padding:0 10px"><span style="color:${OKc}">■</span> <b>${g.sit.ok}</b> concluídos<br><span style="color:${PA}">■</span> <b>${g.sit.and}</b> em andamento<br><span style="color:#c9c9c3">■</span> <b>${g.sit.nini}</b> não iniciados${g.sit.fail ? `<br><span style="color:${NAc}">■</span> <b>${g.sit.fail}</b> teste reprovado` : ''}<br><span style="color:${MU}">${g.tot} no total</span></td></tr><tr><td colspan="2" style="${F}font-size:12px;padding:6px 12px 10px;border-top:1px solid ${LIN}">${esc(g.ex)}</td></tr></table></td>`; }).join('')}</tr></table>`;
+  html += `<p style="${P}margin:14px 0 0"><b style="color:${NAc}">Pendências:</b> ${D.pend.abertas} aberta(s) · ${D.pend.novas} nova(s) e ${D.pend.concl} concluída(s) ${D.semana ? 'na semana' : nd(D.p)}</p>
+  <p style="${F}font-size:11px;color:${MU};margin:18px 0 0;border-top:1px solid ${LIN};padding-top:8px">Gerado pelo app Controle E&amp;I · ${esc(D.obra)} · ${esc(S.cfg.user || '')}</p></div>`;
+  return html;
+}
+/* ---------- Texto simples (WhatsApp) ---------- */
+function textoEnxuto(D) {
+  const L = [], nd2 = nd(D.p);
+  L.push(`${D.semana ? 'RDO SEMANAL' : 'RDO'} - Elétrica e Instrumentação - ${D.obra} - ${D.semana ? D.semana.rot : D.rot}`);
+  if (D.cliente || D.contratada) L.push([D.cliente ? 'Cliente: ' + D.cliente : '', D.contratada ? 'Execução: ' + D.contratada : ''].filter(Boolean).join(' | '));
+  const ativ = (X, ctx, sem) => {
+    const pr = X.prog;
+    if (pr.cron.length || pr.nd.length) {
+      if (!sem) L.push('', `Aderência à programação ${D.semRot} ${ctx}: ${Math.round(pr.ader.pAtiv)}% (${pr.ader.ok} atendidas, ${pr.ader.parc} parciais, ${pr.ader.nao} não atendidas)`);
+      if (pr.cron.length) { L.push('', `PROGRAMADAS ${D.semRot} - ITENS DO CRONOGRAMA`); for (const x of pr.cron) L.push(`- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}`); }
+      if (pr.nd.length) { L.push('', `PROGRAMADAS ${D.semRot} - NÃO DETALHADAS NO CRONOGRAMA`); for (const x of pr.nd) L.push(`- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}`); }
+      if (X.fora.length) { L.push('', `NÃO PROGRAMADAS NA ${D.semRot}`); for (const x of X.fora) L.push(`- ${x.l}: ${x.q} ${x.un} (${x.sub})`); }
+    } else if (X.fora.length) { L.push('', 'AVANÇO SEM PROGRAMAÇÃO SEMANAL'); for (const x of X.fora) L.push(`- ${x.l}: ${x.q} ${x.un} (${x.sub})`); }
+  };
+  const av = X => { for (const g of X.grupos) { L.push('', g.nome.toUpperCase()); for (const it of g.itens) { L.push(`* ${it.tag} (${it.st})`, `  Concluído: ${it.conc.map(c => c.l + (c.hoje ? ' [hoje]' : '')).join(', ')}`); if (it.pend.length) L.push(`  Pendente: ${it.pend.join(', ')}`); if (it.cabo) L.push(`  Cabo: ${it.cabo}`); } } };
+  if (D.semana) {
+    if (D.o.diaDet) { L.push('', '=== ATIVIDADES DO DIA ' + brData(D.o.diaDet.p) + ' ==='); ativ(D.o.diaDet, 'no dia', false); av(D.o.diaDet); }
+    const W = D.semana; L.push('', `=== AVANÇO DA SEMANA ${W.rot} ===`, `Aderência da semana: ${W.prog.ader.n ? Math.round(W.prog.ader.pAtiv) + '%' : '—'}`);
+    ativ({ prog: W.prog, fora: W.fora }, 'na semana', true);
+    if (W.grupos.length) L.push('', 'AVANÇO POR ATIVIDADE NA SEMANA');
+    for (const g of W.grupos) L.push(`- ${g.nome}: ${g.itens.length} com avanço, ${g.conc} concluído(s)${g.prodM ? ', ' + fm(g.prodM) + ' m' : ''}`);
+  } else { ativ(D, nd2, false); av(D); }
+  if (D.curva && D.curva.tot) { const u = [...D.curva.pts].reverse().find(x => x.pR != null); L.push('', `CURVA S (${D.curva.porSem.map(x => x.rot).join(', ')}): executado ${Math.round(u ? u.pR : 0)}% do programado`); }
+  L.push('', 'PANORAMA GERAL'); for (const g of D.pan) L.push(`- ${g.nome}: ${Math.round(pct(g.sit.ok, g.tot))}% concluído (${g.sit.ok} de ${g.tot}) · ${g.ex}`);
+  L.push('', `Pendências: ${D.pend.abertas} abertas`);
+  return L.join('\n');
+}
+/* ---------- PDF do RDO enxuto ---------- */
+async function pdfEnxuto(D, share) {
+  await load('jspdf'); await load('autotable');
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), W = 210, M = 12;
+  const lg = logoRDO(); let y = 12;
+  if (lg) { try { const h = 14, w = h * lg.w / lg.h; doc.addImage(lg.src, lg.src.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG', M, y - 2, w, h); } catch (e) {} }
+  const x0 = lg ? M + 30 : M;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(pdfTxt(`${D.semana ? 'RDO semanal' : 'RDO'} · Elétrica e Instrumentação · ${D.obra}`), x0, y + 3);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90); doc.text(pdfTxt(D.semana ? `Semana ${D.semana.rot}` : D.rot), x0, y + 8);
+  if (D.cliente || D.contratada) doc.text(pdfTxt([D.cliente ? 'Cliente: ' + D.cliente : '', D.contratada ? 'Execução: ' + D.contratada : '', D.semRot ? 'Programação ' + D.semRot : ''].filter(Boolean).join(' · ')), x0, y + 12.5);
+  doc.setTextColor(0); doc.setDrawColor(20); doc.setLineWidth(0.8); doc.line(M, y + 16, W - M, y + 16); y += 22;
+  const AT = { margin: { left: M, right: M }, styles: { fontSize: 8, cellPadding: 1.6 }, headStyles: { fillColor: [20, 20, 20], textColor: 255 }, theme: 'grid' };
+  const tit = (t, cor = [20, 20, 20]) => { if (y > 270) { doc.addPage(); y = 14; } doc.setFillColor(...cor); doc.rect(M, y - 4, 1.6, 5.5, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(pdfTxt(t), M + 3, y); doc.setFont('helvetica', 'normal'); y += 3; };
+  const tab = (head, body, extra = {}) => { doc.autoTable({ ...AT, ...extra, startY: y, head: T([head]), body: T(body) }); y = doc.lastAutoTable.finalY + 6; };
+  const ativ = (X, ctx) => {
+    const pr = X.prog;
+    if (pr.cron.length || pr.nd.length) {
+      if (pr.ader.n) { tit(`Aderência à programação ${D.semRot} ${ctx}: ${Math.round(pr.ader.pAtiv)}%  (${pr.ader.ok} atendidas · ${pr.ader.parc} parciais · ${pr.ader.nao} não atendidas)`); y += 3; }
+      if (pr.cron.length) { tit(`Programadas ${D.semRot} · itens do cronograma`); tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.cron.map(x => [x.l + (x.sub ? '\n' + x.sub : ''), fm(x.prev), fm(x.real), x.un, x.txt])); }
+      if (pr.nd.length) { tit(`Programadas ${D.semRot} · não detalhadas no cronograma`); tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.nd.map(x => [x.l + (x.sub ? '\n' + x.sub : ''), fm(x.prev), fm(x.real), x.un, x.txt])); }
+      if (X.fora.length) { tit(`Não programadas na ${D.semRot}`); tab(['Atividade', 'Real', 'Un', 'Origem'], X.fora.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); }
+    } else if (X.fora.length) { tit('Avanço sem programação semanal'); tab(['Atividade', 'Real', 'Un', 'Origem'], X.fora.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); }
+  };
+  const av = X => { if (!X.grupos.length) return; tit('Avanço por atividade (* = feito no período)'); y += 1; for (const g of X.grupos) { const c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); tit(g.nome, c); tab(['TAG', 'Concluído', 'Pendente', 'Situação'], g.itens.map(it => [it.tag + (it.desc ? '\n' + it.desc : ''), it.conc.map(x => (x.hoje ? '*' : '') + x.l).join(', '), it.pend.join(', ') + (it.cabo ? (it.pend.length ? '\n' : '') + 'Cabo: ' + it.cabo : ''), it.st]), { headStyles: { fillColor: c, textColor: 255 }, columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 24 } } }); } };
+  if (D.semana) {
+    if (D.o.diaDet) { tit('Parte 1 · Atividades do dia ' + brData(D.o.diaDet.p)); y += 2; ativ(D.o.diaDet, 'no dia'); av(D.o.diaDet); }
+    const Wk = D.semana; tit(`${D.o.diaDet ? 'Parte 2 · ' : ''}Avanço da semana ${Wk.rot}: aderência ${Wk.prog.ader.n ? Math.round(Wk.prog.ader.pAtiv) + '%' : '—'}`, [37, 87, 214]); y += 2;
+    if (Wk.porDia.length) tab(['Dia', 'Atividades', 'Atendidas', 'Parciais', 'Não atendidas', 'Aderência'], Wk.porDia.map(x => [dSem(x.d) + ' ' + brData(x.d), x.a.n, x.a.ok, x.a.parc, x.a.nao, x.a.n ? Math.round(x.a.pAtiv) + '%' : '—']));
+    ativ({ prog: { ...Wk.prog, ader: { n: 0 } }, fora: Wk.fora }, 'na semana');
+    if (Wk.grupos.length) { tit('Avanço por atividade na semana'); tab(['Atividade', 'Itens com avanço', 'Concluídos', 'Produção'], Wk.grupos.map(g => [g.nome, g.itens.length, g.conc, [g.prodM ? fm(g.prodM) + ' m' : '', g.prodU ? fm(g.prodU) + ' un' : ''].filter(Boolean).join(' · ')])); }
+  } else { ativ(D, nd(D.p)); av(D); }
+  if (D.curva && D.curva.tot) { if (y > 190) { doc.addPage(); y = 14; } tit('Curva S · programado × executado'); try { doc.addImage(curvaPNG(D.curva), 'PNG', M, y, W - 2 * M, (W - 2 * M) * 0.4); y += (W - 2 * M) * 0.4 + 4; } catch (e) {} tab(['Semana', 'Programado (ativ.-dia)', 'Executado (equiv.)', 'Aderência'], D.curva.porSem.map(x => [x.rot, x.p, fmt(x.r, 1), x.p ? Math.round(x.r / x.p * 100) + '%' : '—'])); }
+  if (y > 200) { doc.addPage(); y = 14; } tit('Panorama geral da obra'); y += 2;
+  const cw = (W - 2 * M) / 2;
+  D.pan.forEach((g, i) => { const cx = M + (i % 2) * cw, c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); if (i % 2 === 0 && i) y += 34; if (y > 262) { doc.addPage(); y = 14; } doc.setDrawColor(...c); doc.setLineWidth(1); doc.line(cx + 1, y, cx + cw - 2, y); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...c); doc.text(pdfTxt(g.nome), cx + 2, y + 5); doc.setTextColor(0); try { doc.addImage(roscaPNG(g.sit), 'PNG', cx + 2, y + 7, 20, 20); } catch (e) {} doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text([`${g.sit.ok} concluídos`, `${g.sit.and} em andamento`, `${g.sit.nini} não iniciados`, `${g.tot} no total`], cx + 25, y + 11); doc.setTextColor(90); doc.text(doc.splitTextToSize(pdfTxt(g.ex), cw - 6).slice(0, 2), cx + 2, y + 30); doc.setTextColor(0); });
+  y += 40; if (y > 280) { doc.addPage(); y = 14; } doc.setFontSize(9); doc.text(pdfTxt(`Pendências: ${D.pend.abertas} abertas · ${D.pend.novas} novas e ${D.pend.concl} concluídas ${D.semana ? 'na semana' : nd(D.p)}`), M, y);
+  await entregar(doc.output('blob'), `RDO_EI_${OBRA.replace(/\W+/g, '')}_${D.semana ? D.semana.rot : arqP(D.p)}.pdf`, share);
+}
+/* ================= INÍCIO, ITENS, LANÇAR E MINHAS OBRAS ================= */
+/* Avanço por etapas de uma lista de itens */
+function fisLista(rs) { let ok = 0, ap = 0; for (const r of rs) for (const e of ets(r)) { const s = estado(e, r.et[e.k]); if (s === 'na') continue; ap++; if (s === 'ok') ok++; } return pct(ok, ap); }
+const dadosObra = () => (S.recs.get('cfg:obra') || {}).ref || {};
+/* Resumo da obra aberta, guardado no aparelho para a tela Minhas obras */
+function resumoObra() {
+  const todos = Object.keys(MODS).flatMap(doMod), RP = resumoP(hoje());
+  let ult = '', any = false;
+  for (const r of todos) for (const x of Object.values(r.et || {})) if (x && (x.st === 'ok' || x.st === 'med') && x.data) { any = true; if (x.data > ult) ult = x.data; }
+  const conc = todos.length && todos.every(r => status(r).k === 'ok') && !RP.ab.length;
+  const ob = dadosObra();
+  return { pct: fisLista(todos), st: !todos.length || !any ? 'nini' : conc ? 'ok' : 'and', ult, itens: todos.length, pend: RP.ab.length, cliente: ob.cliente || '', contratada: ob.contratada || '', mods: GRUPOS.map(g => { const rs = doGrupo(g); return rs.length ? { k: g.k, l: g.curto, p: Math.round(fisLista(rs)) } : null; }).filter(Boolean), at: Date.now() };
+}
+function guardaResumo() { const o = OB.lista.find(x => x.id === OB.atual); if (!o) return; o.res = resumoObra(); gdb.put('obras', OB); }
+/* Busca de TAG com cadastro (usada no Início e em Lançar) */
+function ligaBusca(inp, out) {
+  inp.oninput = () => {
+    const t = norm(inp.value);
+    if (!t) { out.innerHTML = ''; return; }
+    const rs = [...S.recs.values()].filter(r => vivo(r) && Object.hasOwn(MODS, r.mod) && casa(r.ref.tag, inp.value)).sort(porTag).slice(0, 8);
+    out.innerHTML = `<div class="list">${rs.map(r => linha(r, 1)).join('')}</div>${rs.length ? '' : `<div class="nf"><p><b>${esc(normTag(inp.value))}</b> não está cadastrado.</p>${pode('editar') ? `<div class="row">${Object.keys(MODS).map(m => `<button class="btn pri" type="button" data-cad="${m}">Cadastrar como ${MODS[m].um}</button>`).join('')}</div>` : '<p class="note">Seu perfil é de consulta: peça o cadastro a um técnico ou ao administrador.</p>'}</div>`}`;
+    for (const b of out.querySelectorAll('[data-cad]')) b.onclick = () => cadastro(b.dataset.cad, inp.value);
+  };
+}
+const saudacao = () => { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; };
+function tiles(GG) {
+  return `<div class="tiles">${GG.map(g => { const rs = doGrupo(g); if (!rs.length) return ''; const sit = sitLista(rs); let ex = '';
+    if (g.k === 'cabos') { const mt = metros('cabos'); ex = `${fm(mt.feito)} de ${fm(mt.prev)} m`; }
+    else if (g.k === 'instr') { let ok = 0; for (const r of rs) if (estado(MODS.instr.etapas[0], r.et.calib) === 'ok') ok++; ex = `${ok} calibrados`; }
+    else if (g.k === 'infra') { const mt = metros('infra'); ex = `${fm(mt.feito)} m montados`; }
+    else ex = sit.ok ? `${sit.ok} concluído(s)` : `${sit.nini} não iniciado(s)`;
+    return `<button type="button" class="tile" data-grp="${g.k}" style="--mc:${g.cor}"><b class="tn">${g.curto}</b><span class="tr">${rosca(sit, 58)}<span class="tx"><b>${rs.length}</b> ${rs.length === 1 ? 'item' : 'itens'}<br><span style="color:${COR.and}">${sit.and} em and.</span><br><span class="note">${esc(ex)}</span></span></span></button>`; }).join('')}</div>`;
+}
+function abreGrupo(k) { const g = grupo(k); if (!g) return; if (g.mod === 'equip') { S.q.equip.g = k; S.q.equip.f = ''; } location.hash = g.mod; if (location.hash === '#' + g.mod) render(); }
+function vInicio() {
+  syncPendAuto();
+  const d = hoje(), nada = !Object.keys(MODS).some(m => doMod(m).length);
+  const Dd = nada ? null : dadosRDO(d), seg = segunda(d), temSem = semanas().includes(seg);
+  let lanc = 0; for (const m of Object.keys(MODS)) for (const r of doMod(m)) for (const x of Object.values(r.et || {})) if (x && (x.st === 'ok' || x.st === 'med') && x.data === d) lanc++;
+  const A = Dd ? Dd.prog.ader : { n: 0 }, AS = temSem ? aderencia(progRDO(diasDaSemana(seg).filter(x => x <= d).length > 1 ? (diasDaSemana(seg).filter(x => x <= d).pop() + '|' + diasDaSemana(seg).filter(x => x <= d).join(',')) : d)) : { n: 0 };
+  const RP = resumoP(d), eu = (S.cfg.user || '').split(' ')[0];
+  V.innerHTML = `<div class="hi">${esc(new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }))}${temSem ? ' · ' + esc(rotSem(seg)) : ''}</div><h1 class="ola">${saudacao()}${eu ? ', ' + esc(eu) : ''}</h1>
+  <div class="busca-geral"><input class="inp" id="bg" type="search" placeholder="Buscar TAG (ex.: PIT001)" aria-label="Buscar TAG"><div id="bgRes"></div></div>
+  <div class="atalhos">${pode('editar') ? '<a class="btn pri" href="#msg">Lançar por mensagem</a>' : ''}<a class="btn" href="#relatorios">Gerar RDO</a></div>
+  ${nada ? `<div class="empty" style="margin-top:16px"><h3>Nenhum item cadastrado</h3><p>Importe a lista de cabos e a de instrumentos, cadastre pela busca, ou carregue um exemplo para conhecer o app.</p>${pode('admin') ? '<div class="row" style="justify-content:center"><a class="btn pri" href="#importar">Importar listas</a><button class="btn" id="exBtn" type="button">Carregar exemplo</button></div>' : '<p class="note">Assim que a equipe sincronizar, os itens aparecem aqui.</p>'}</div>` : `
+  <a class="hoje" href="#relatorios"><div><b>Hoje</b>${temSem ? ` <span>· programação ${esc(rotSem(seg))}</span>` : ''}</div>
+   <div class="hg"><div><strong>${lanc}</strong>lançamentos</div><div><strong>${A.n ? `${A.ok}/${A.n}` : '—'}</strong>programadas atendidas</div><div><strong>${Dd.fora.length}</strong>fora da programação</div></div>
+   ${A.n || AS.n ? `<div class="hb"><i style="width:${Math.round(A.n ? A.pAtiv : 0)}%"></i></div><div class="hs">${A.n ? `Aderência do dia ${Math.round(A.pAtiv)}%` : 'Sem programação hoje'}${AS.n ? ` · semana ${Math.round(AS.pAtiv)}%` : ''}</div>` : `<div class="hs">${temSem ? 'Sem programação para hoje' : 'Importe a programação semanal para comparar com o executado'}</div>`}</a>
+  <div class="sec"><b>Panorama da obra</b><a href="#itens">ver tudo ›</a></div>
+  ${tiles(GRUPOS)}
+  ${RP.ab.length ? `<a class="pendl" href="#pend"><strong>${RP.ab.length}</strong><span>pendência(s) aberta(s)${RP.novas ? ` · ${RP.novas} nova(s) hoje` : ''}</span><i>›</i></a>` : ''}
+  ${painelTestes(d) ? `<details class="card" style="margin-top:16px"><summary style="font-weight:700;cursor:pointer;min-height:32px">Testes e calibrações</summary>${painelTestes(d)}</details>` : ''}`}`;
+  const ex = $('#exBtn'); if (ex) ex.onclick = exemplo;
+  ligaBusca($('#bg'), $('#bgRes'));
+  for (const b of V.querySelectorAll('[data-grp]')) b.onclick = () => abreGrupo(b.dataset.grp);
+  if (!nada) guardaResumo();
+}
+function vItens() {
+  V.innerHTML = `<div class="h"><div><h1>Itens</h1><p class="sub">${esc(OBRA)} · toque na atividade para ver a lista</p></div></div>${tiles(GRUPOS)}
+  <div class="list" style="margin-top:16px">${GRUPOS.filter(g => !doGrupo(g).length).map(g => `<button type="button" class="it" data-grp="${g.k}"><span><b>${g.nome}</b><span class="d">Nenhum item cadastrado</span></span><span class="seta">›</span></button>`).join('')}</div>`;
+  for (const b of V.querySelectorAll('[data-grp]')) b.onclick = () => abreGrupo(b.dataset.grp);
+}
+function vLancar() {
+  V.innerHTML = `<div class="h"><div><h1>Lançar</h1><p class="sub">Marque o avanço de um item, lance várias mensagens de uma vez ou registre o que foi feito fora da programação.</p></div></div>
+  <div class="busca-geral"><input class="inp" id="lb" type="search" placeholder="Buscar TAG para marcar avanço (ex.: PIT001)" aria-label="Buscar TAG"><div id="lbRes"></div></div>
+  <div class="list" style="margin-top:14px">${[...(pode('editar') ? [['#msg', 'Lançar por mensagem do WhatsApp', 'Cole o avanço mandado no grupo e lance vários itens de uma vez'], ['#prog', 'Atividade não programada', 'Registre o que foi executado fora da programação semanal'], ['#pend', 'Nova pendência', 'Registre uma pendência de campo']] : []), ['#relatorios', 'Gerar RDO', 'Dia, vários dias, período, semana ou geral']].map(([h, t, dd]) => `<a class="it" href="${h}" style="text-decoration:none;color:inherit"><span><b>${t}</b><span class="d">${dd}</span></span><span class="seta">›</span></a>`).join('')}</div>`;
+  ligaBusca($('#lb'), $('#lbRes')); $('#lb').focus();
+}
+const ST_OBRA = { nini: ['Não iniciado', '#6b6b66', '#ececea'], and: ['Em andamento', '#a36f00', '#fff3d1'], ok: ['Concluído', '#1f7a3a', '#dff3e4'] };
+function vObras() {
+  guardaResumo();
+  const n = { nini: 0, and: 0, ok: 0 }; for (const o of OB.lista) if (o.res) n[o.res.st]++;
+  V.innerHTML = `<div class="hi">${esc(new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }))}</div><h1 class="ola">${saudacao()}${S.cfg.user ? ', ' + esc(S.cfg.user.split(' ')[0]) : ''}</h1>
+  <p class="note" style="margin:0 0 4px">Toque na obra para abrir. ${[n.and ? `${n.and} em andamento` : '', n.nini ? `${n.nini} não iniciada(s)` : '', n.ok ? `${n.ok} concluída(s)` : ''].filter(Boolean).join(' · ')}</p>
+  ${OB.lista.map(o => { const r = o.res, st = ST_OBRA[r ? r.st : 'nini']; return `<button type="button" class="obc" data-obra="${esc(o.id)}"><span class="oh"><span><b class="on">${esc(o.nome)}</b><span class="oc">Cliente: <b>${esc(r && r.cliente || '—')}</b><br>Contratada: ${r && r.contratada ? `<b>${esc(r.contratada)}</b>` : '<i>a definir</i>'}</span></span><span class="ost" style="color:${st[1]};background:${st[2]}">${r ? st[0] : 'Abrir para atualizar'}</span></span>
+   ${r ? `<span class="op"><strong>${Math.round(r.pct)}%</strong> avanço geral por etapas</span><span class="obar"><i style="width:${r.pct}%;background:${r.st === 'ok' ? '#1f7a3a' : '#c98a00'}"></i></span>
+   ${r.st === 'and' ? `<span class="omods">${r.mods.map(m => `<span><span>${esc(m.l)}</span><span class="mb"><i style="width:${m.p}%"></i></span><b>${m.p}%</b></span>`).join('')}</span>` : ''}
+   <span class="oft"><span class="note">${r.st === 'nini' ? (r.itens ? 'Listas importadas · nenhum avanço lançado' : 'Nenhum item cadastrado') : r.ult ? 'Último lançamento: ' + brData(r.ult) : ''}</span><br><span style="font-weight:600;color:${r.pend ? '#c0261b' : 'var(--mut)'}">${r.pend ? r.pend + ' pendência(s) aberta(s)' : 'Sem pendências'}</span><span class="go">Abrir ›</span></span>` : '<span class="oft"><span class="note">A situação aparece depois que a obra for aberta neste aparelho.</span><span class="go">Abrir ›</span></span>'}</button>`; }).join('')}
+  ${pode('admin') ? `<form id="fObra" class="card" style="margin-top:14px"><h2 style="font-size:20px;margin-bottom:8px">+ Nova obra</h2><div class="fields"><label class="fld"><span>Nome da obra / contrato</span><input name="nome" required placeholder="Ex.: Cluster 9"></label><div class="fld"><span>&nbsp;</span><button class="btn pri" type="submit">Criar obra</button></div></div><p class="note">Depois de criar, informe o cliente e a contratada em Mais → Dados da obra. Os integrantes são os mesmos para todas as obras.</p></form>` : ''}`;
+  for (const b of V.querySelectorAll('[data-obra]')) b.onclick = async () => { if (b.dataset.obra !== OB.atual) await abrirObra(b.dataset.obra); location.hash = 'inicio'; render(); setSyncUI(); sync(); };
+  const f = $('#fObra'); if (f) f.onsubmit = async ev => { ev.preventDefault(); try { const id = await novaObra(new FormData(f).get('nome')); toast('Obra criada'); await abrirObra(id); location.hash = 'obra'; render(); setSyncUI(); } catch (e) { toast(e.message, 5000); } };
+}
+function vDadosObra() {
+  const o = dadosObra(), ed = pode('admin');
+  V.innerHTML = `<div class="h"><div><h1>Dados da obra</h1><p class="sub">Aparecem em Minhas obras e no cabeçalho do RDO.</p></div></div>
+  <form id="fDO" class="card"><div class="fields"><label class="fld"><span>Nome da obra</span><input value="${esc(OBRA)}" disabled></label>
+  <label class="fld"><span>Cliente</span><input name="cliente" value="${esc(o.cliente || '')}" placeholder="Ex.: Eneva"${ed ? '' : ' disabled'}></label>
+  <label class="fld"><span>Contratada (executante)</span><input name="contratada" value="${esc(o.contratada || '')}" placeholder="Nome da contratada"${ed ? '' : ' disabled'}></label>
+  <label class="fld"><span>Disciplina</span><input name="disciplina" value="${esc(o.disciplina || 'Elétrica e Instrumentação')}"${ed ? '' : ' disabled'}></label></div>
+  ${ed ? '<div class="row" style="margin-top:12px"><button class="btn pri" type="submit">Salvar</button></div>' : '<p class="note">Só o administrador altera os dados da obra.</p>'}</form>`;
+  const f = $('#fDO'); if (ed) f.onsubmit = ev => { ev.preventDefault(); const fd = Object.fromEntries(new FormData(f)), now = Date.now(), old = S.recs.get('cfg:obra'); tocar({ id: 'cfg:obra', mod: 'cfg', ref: { cliente: String(fd.cliente || '').trim(), contratada: String(fd.contratada || '').trim(), disciplina: String(fd.disciplina || '').trim() }, refAt: now, et: (old && old.et) || {} }); guardaResumo(); toast('Dados da obra salvos'); location.hash = 'inicio'; };
+}
+
 /* ================= NAVEGAÇÃO E INÍCIO ================= */
 function render() {
   navPerfil();
@@ -2034,6 +2481,9 @@ function render() {
   else if (h === 'pend') vPend();
   else if (h === 'prog') vProg();
   else if (h === 'mais') vMais();
+  else if (h === 'itens') vItens();
+  else if (h === 'lancar') vLancar();
+  else if (h === 'obra') vDadosObra();
   else if (h === 'msg') vMsg();
   else if (Object.hasOwn(MODS, h)) vLista(h);
   else if (h === 'importar') vImportar();

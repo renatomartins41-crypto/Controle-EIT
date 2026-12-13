@@ -52,6 +52,28 @@ main{padding:clamp(16px,3vw,32px) max(16px,3vw);padding-bottom:110px;max-width:1
  nav.nav a[aria-current]{background:none;color:var(--ink);box-shadow:inset 0 3px 0 var(--y)}
  nav.nav a.mx{display:none} nav.nav a.so-cel{display:flex}
  .brand .bl{display:none}}
+
+/* v10: Início, Lançar, Minhas obras */
+nav.nav a.lanc span{display:inline}
+@media (max-width:760px){nav.nav a.lanc{position:relative}nav.nav a.lanc svg{width:26px;height:26px;background:var(--ink);color:var(--y);border-radius:50%;padding:9px;box-sizing:content-box;margin-top:-22px;box-shadow:0 2px 6px rgba(0,0,0,.25)}nav.nav a.lanc[aria-current]{box-shadow:none}}
+.hi{font-size:14px;color:var(--mut);text-transform:none}.hi::first-letter{text-transform:uppercase}
+h1.ola{font-size:clamp(26px,6vw,34px);margin:2px 0 14px}
+.atalhos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 16px}.atalhos .btn{justify-content:center;text-align:center}
+.hoje{display:block;background:var(--ink);color:#fff;border-radius:14px;padding:14px 16px;text-decoration:none;margin-bottom:18px}.hoje>div:first-child b{font-size:17px}.hoje>div:first-child span{font-size:13px;color:#d8d8d2}
+.hg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;font-size:12.5px;color:#d8d8d2}.hg strong{display:block;font-size:26px;line-height:1.1;color:var(--y)}
+.hb{height:8px;background:#3a3a3a;border-radius:4px;margin-top:12px}.hb i{display:block;height:8px;background:var(--y);border-radius:4px}.hs{font-size:12px;color:#d8d8d2;margin-top:6px}
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin:4px 0 10px}.sec b{font-size:18px}.sec a{font-size:14px;font-weight:600;color:#1d5fd1;text-decoration:none}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,165px),1fr));gap:10px}
+.tile{all:unset;box-sizing:border-box;cursor:pointer;background:var(--pan);border-radius:12px;padding:10px 10px 8px;border-top:4px solid var(--mc);display:block}.tile:focus-visible{outline:3px solid var(--y)}
+.tile .tn{display:block;color:var(--mc);font-size:15px;margin-bottom:4px}.tile .tr{display:flex;align-items:center;gap:8px}.tile .tx{font-size:12px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.tile .tr>.tx{flex:1}.tile .rosca{flex:none}
+.pendl{display:flex;align-items:center;gap:10px;border:1.5px solid #c0261b;border-radius:10px;padding:10px 14px;margin-top:16px;text-decoration:none;color:var(--ink)}.pendl strong{color:#c0261b;font-size:22px}.pendl i{margin-left:auto;color:#c0261b;font-style:normal;font-weight:700;font-size:20px}
+.obc{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;border:2px solid var(--ink);border-radius:14px;padding:14px;margin-top:12px}.obc:focus-visible{outline:3px solid var(--y)}
+.obc .oh{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.obc .on{display:block;font-size:22px}.obc .oc{display:block;font-size:13px;color:var(--mut);line-height:1.45}.obc .oc b{color:var(--ink)}
+.obc .ost{font-size:13px;font-weight:800;border-radius:20px;padding:5px 10px;white-space:nowrap}
+.obc .op{display:block;margin-top:8px;font-size:13px;color:var(--mut)}.obc .op strong{font-size:28px;color:var(--ink);margin-right:4px}
+.obc .obar{display:block;height:10px;background:var(--con);border-radius:5px;margin:4px 0 8px}.obc .obar i{display:block;height:10px;border-radius:5px}
+.obc .omods{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;margin:6px 0}.obc .omods>span{display:grid;grid-template-columns:78px 1fr 34px;align-items:center;gap:6px;font-size:11.5px}.obc .mb{display:block;height:6px;background:var(--con);border-radius:3px}.obc .mb i{display:block;height:6px;border-radius:3px;background:#c98a00}.obc .omods b{text-align:right}
+.obc .oft{display:block;position:relative;border-top:1px solid var(--con);margin-top:8px;padding:8px 96px 0 0;font-size:13px}.obc .go{position:absolute;right:0;top:12px;background:var(--y);color:#141414;border:2px solid #141414;border-radius:8px;padding:6px 12px;font-weight:800}
 </style>
 <header class="top">
  <a class="brand" href="#obras" aria-label="Trocar de obra"><b>E&amp;I</b><span class="bl">Acompanhamento E&amp;I · </span><span id="brandTxt">Cluster 8</span><i class="troca" aria-hidden="true">▾</i></a>
@@ -60,14 +82,17 @@ main{padding:clamp(16px,3vw,32px) max(16px,3vw);padding-bottom:110px;max-width:1
 <div class="wrap">
 <nav class="nav" id="nav" aria-label="Seções">
  <a href="#inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/></svg>Início</a>
- <a href="#cabos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h6a3 3 0 0 1 3 3v4a3 3 0 0 0 3 3h6M3 7v-2M3 7v2M21 17v-2M21 17v2"/></svg>Cabos</a>
- <a href="#instr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="10" r="6"/><path d="M12 10l3-3M12 16v5M8 21h8"/></svg>Instrum.</a>
- <a href="#infra"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8h18M3 16h18M7 8v8M17 8v8"/></svg>Infra</a>
+ <a href="#itens" class="so-cel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Itens</a>
+ <a href="#lancar" class="lanc" aria-label="Lançar avanço"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 5v14M5 12h14"/></svg><span>Lançar</span></a>
+ <a href="#cabos" class="mx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h6a3 3 0 0 1 3 3v4a3 3 0 0 0 3 3h6M3 7v-2M3 7v2M21 17v-2M21 17v2"/></svg>Cabos</a>
+ <a href="#instr" class="mx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="10" r="6"/><path d="M12 10l3-3M12 16v5M8 21h8"/></svg>Instrum.</a>
+ <a href="#infra" class="mx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8h18M3 16h18M7 8v8M17 8v8"/></svg>Infra</a>
  <a href="#equip" class="mx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h16M6 20V9l6-5 6 5v11M10 20v-5h4v5"/></svg>Equip.</a>
- <a href="#pend"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l9 16H3zM12 10v4M12 17v.5"/></svg>Pendências</a>
+ <a href="#pend" class="mx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l9 16H3zM12 10v4M12 17v.5"/></svg>Pendências</a>
  <a href="#prog" class="mx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15l2 2 4-4"/></svg>Programação</a>
  <a href="#relatorios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h8"/></svg>RDO</a>
  <a href="#importar" class="mx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Importar</a>
+ <a href="#obras" class="mx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/></svg>Minhas obras</a>
  <a href="#ajustes" class="mx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Ajustes</a>
  <a href="#mais" class="so-cel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>Mais</a>
 </nav>
