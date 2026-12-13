@@ -203,7 +203,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.0';
+const VERSAO_APP = '10.1';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -548,6 +548,7 @@ function emailRDO(dia) {
   const MR = MS.filter(m => m !== 'infra'), SR = MR.map(m => serie(m, dia)), mx = Math.max(1, ...SR[0].map((x, i) => SR.reduce((t, sr) => t + sr[i][1], 0)));
   out += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${SR[0].map(([d], i) => `<tr>${td(esc(diaCurto(d)), `white-space:nowrap;width:90px;${noDia(d, dia) ? 'font-weight:700' : ''}`)}${td(barra(MR.map((m, j) => [SR[j][i][1] / mx * 100, COR[m]]), 12))}${tdn(MR.map((m, j) => `<span style="color:${COR[m]}">${SR[j][i][1]}</span>`).join(' + '), 'width:90px')}</tr>`).join('')}</table>
   <p style="${F}font-size:12px;color:${COR.mut};margin:6px 0 0">${MR.map(m => `<span style="color:${COR[m]}">■</span> ${MODS[m].nome}`).join(' &nbsp; ')}</p>
+  ${atenBoxGeral(atenDoPeriodo(dia), dia, F, ehPer(dia) ? 'no período' : 'hoje', 0)}
   <p style="${F}font-size:11px;color:${COR.mut};margin:22px 0 0;border-top:1px solid ${COR.lin};padding-top:8px">Gerado pelo app Controle E&amp;I · ${esc(OBRA)} · ${esc(new Date().toLocaleString('pt-BR'))}${S.cfg.user ? ' · ' + esc(S.cfg.user) : ''}</p></div>`;
   return out;
 }
@@ -710,7 +711,7 @@ function abrir(id, manter) {
   pane.innerHTML = `<div class="ph"><button class="btn sm" id="fechar" type="button" aria-label="Voltar">←</button><h2><span class="tag">${esc(r.ref.tag)}</span></h2><span class="chip ${st.k === 'ok' ? 'ok' : st.k === 'fail' ? 'fail' : 'and'}">${st.k === 'ok' ? 'Concluído' : 'Pendente'}</span></div>
   <div class="pb">
   ${r.mod === 'cabos' ? `<div class="dexpara"><div><span>DE${r.ref.areaDe ? ' · ' + esc(r.ref.areaDe) : ''}</span><b>${esc(r.ref.origem || '—')}</b></div><i aria-hidden="true">→</i><div><span>PARA${r.ref.areaPara ? ' · ' + esc(r.ref.areaPara) : ''}</span><b>${esc(r.ref.destino || '—')}</b></div></div>${r.ref.formacao ? `<p class="lead" style="font-size:17px;margin-top:8px">${esc(r.ref.formacao)}</p>` : ''}` : `<p class="lead">${esc(M.sub(r.ref))}</p>`}
-  <p class="sub" style="margin:6px 0 10px">${esc(M.sub2(r.ref))}</p>
+  <p class="sub" style="margin:6px 0 10px">${esc(M.sub2(r.ref))}</p>${atenNaFicha(r)}
   <div class="prog"><div class="trk"><i class="a" style="width:${pct(st.n, st.tot)}%"></i></div><span class="num">${st.n} de ${st.tot} etapas</span></div>
   ${st.k !== 'ok' ? `<p class="note">Falta: ${esc(pendentes(r).map(e => e.c).join(', '))}</p>` : ''}
   ${r.mod === 'cabos' ? blocoRota(r) : ''}
@@ -721,6 +722,7 @@ function abrir(id, manter) {
   ${r.ref.criadoPor ? `<p class="stamp">Cadastrado por ${esc(r.ref.criadoPor)}</p>` : ''}</div>`;
   $('#sheet').classList.add('open'); document.body.style.overflow = 'hidden'; pane.scrollTop = topo;
   $('#fechar').onclick = fechar;
+  for (const a of pane.querySelectorAll('[data-atf]')) a.onclick = ev => { ev.preventDefault(); S.atenAbrir = a.dataset.atf; fechar(); if (location.hash === '#aten') { S.atenId = S.atenAbrir; S.atenAbrir = ''; render(); } else location.hash = 'aten'; };
   for (const box of pane.querySelectorAll('.stp')) {
     const k = box.dataset.k, et = M.etapas.find(x => x.k === k);
     for (const b of box.querySelectorAll('[data-st]')) b.onclick = () => {
@@ -1054,6 +1056,7 @@ function textoRDO(dia) {
   if (TT.length) { L.push('TESTES E CALIBRAÇÕES'); for (const t of TT) L.push(`- ${t.l}: ${t.aprov} aprovados, ${t.anal} em análise, ${t.reprov} reprovados, ${t.pend} a executar${t.dia ? ` (${t.dia} ${ND})` : ''}`); L.push(''); }
   const RP = resumoP(dia);
   if (RP.ps.length) { L.push('PENDÊNCIAS'); L.push(`${RP.ab.length} abertas (${PEND.prior.map(p => `${RP.porP[p]} ${p.toLowerCase()}`).join(', ')}) · ${RP.co.length} concluídas · ${ND}: ${RP.novas} novas, ${RP.fechadas} concluídas`); for (const r of RP.ab.filter(r => r.ref.prioridade === 'Alta').slice(0, 15)) L.push(`- [Alta] ${r.ref.tag ? r.ref.tag + ': ' : ''}${r.ref.titulo}`); }
+  L.push(...atenTexto(atenDoPeriodo(dia), dia));
   return L.join('\n').trim();
 }
 function tabelaDia(s) {
@@ -1396,7 +1399,7 @@ async function pdfPend(lista, share) {
   await entregar(doc.output('blob'), `Pendencias_${OBRA.replace(/\s+/g, '')}_${hoje()}.pdf`, share);
 }
 function vMais() {
-  const L = [...(pode('editar') ? [['#msg', 'Lançar por mensagem', 'Cole o avanço mandado no WhatsApp e lance vários itens de uma vez']] : []), ['#pend', 'Pendências', 'Pendências automáticas e cadastradas, com exportação'], ['#prog', 'Programação × executado', 'Programação semanal da contratada, aderência e atividades fora da programação'], ['#itens', 'Itens por atividade', 'Cabos, instrumentos, infraestrutura, equipamentos, aterramento, SPDA e iluminação'], ['#obras', 'Minhas obras', 'Situação de cada obra, trocar de obra ou criar uma nova'], ['#obra', 'Dados da obra', 'Cliente e contratada (aparecem no RDO)'], ...(pode('admin') ? [['#importar', 'Importar listas', 'Listas de cabos e de instrumentos da obra']] : []), ['#ajustes', 'Ajustes', 'Equipe, integrantes, logo e cópia de segurança']];
+  const L = [...(pode('editar') ? [['#msg', 'Lançar por mensagem', 'Cole o avanço mandado no WhatsApp e lance vários itens de uma vez']] : []), ['#aten', 'Pontos de atenção', 'Avisos ao gestor com tratativas e resolução; saem no RDO'], ['#pend', 'Pendências', 'Pendências automáticas e cadastradas, com exportação'], ['#prog', 'Programação × executado', 'Programação semanal da contratada, aderência e atividades fora da programação'], ['#itens', 'Itens por atividade', 'Cabos, instrumentos, infraestrutura, equipamentos, aterramento, SPDA e iluminação'], ['#obras', 'Minhas obras', 'Situação de cada obra, trocar de obra ou criar uma nova'], ['#obra', 'Dados da obra', 'Cliente e contratada (aparecem no RDO)'], ...(pode('admin') ? [['#importar', 'Importar listas', 'Listas de cabos e de instrumentos da obra']] : []), ['#ajustes', 'Ajustes', 'Equipe, integrantes, logo e cópia de segurança']];
   V.innerHTML = `<div class="h"><div><h1>Mais</h1><p class="sub">${esc(OBRA)}</p></div></div><div class="list">${L.map(([h, t, d]) => `<a class="it" href="${h}" style="text-decoration:none;color:inherit"><span><b>${t}</b><span class="d">${d}</span></span><span class="seta">›</span></a>`).join('')}</div>`;
 }
 
@@ -2035,6 +2038,136 @@ function vMsg() {
   if (S.msgTxt) ler();
 }
 
+/* ================= PONTOS DE ATENÇÃO =================
+   Registro 'aten:…': ref { titulo, texto, prio, tags[], data, manter, criadoPor }; et: tratativas 't_…' {st:'trat'} e resolução 'res' {st:'res'}. */
+const PRIO = { 'Alta': ['ALTA', '#c0261b', '#fff5f3'], 'Média': ['MÉDIA', '#c98a00', '#fff8e6'], 'Informativo': ['INFORMATIVO', '#2557d6', '#eef3ff'] };
+const ORD_P = { 'Alta': 0, 'Média': 1, 'Informativo': 2 };
+const atens = () => [...S.recs.values()].filter(r => r.mod === 'aten' && vivo(r));
+function atenInfo(r) {
+  const res = r.et && r.et.res && r.et.res.st === 'res' ? r.et.res : null;
+  const trats = Object.entries(r.et || {}).filter(([k, x]) => k.startsWith('t_') && x && x.st === 'trat').map(([, x]) => x).sort((a, b) => (a.data || '').localeCompare(b.data || '') || (a.at || 0) - (b.at || 0));
+  return { res, trats, data: r.ref.data || hojeDe(r.refAt || Date.now()) };
+}
+const atenAbertos = () => atens().filter(r => !atenInfo(r).res);
+/* Pontos que entram num RDO: abertos até o fim do período (os de "só no dia" apenas na data deles) e os resolvidos dentro do período */
+function atenDoPeriodo(p) {
+  const fim = fimP(p), ds = diasP(p), ini = ds ? ds[0] : fim;
+  return atens().filter(r => {
+    const { res, data } = atenInfo(r); if (data > fim) return false;
+    if (res && res.data <= fim) return res.data >= ini;
+    return r.ref.manter ? true : noDia(data, p);
+  }).sort((a, b) => (ORD_P[a.ref.prio] ?? 3) - (ORD_P[b.ref.prio] ?? 3) || atenInfo(a).data.localeCompare(atenInfo(b).data));
+}
+/* HTML para o e-mail */
+function atenCorpo(r, p, F) {
+  const { res, trats, data } = atenInfo(r), fim = fimP(p), dias = diasEntre(data, res && res.data <= fim ? res.data : fim);
+  const resolv = res && res.data <= fim;
+  let h = `<div style="${F}font-size:13px;line-height:1.5">${esc(r.ref.texto || '')}</div>`;
+  for (const t of trats.filter(t => (t.data || '') <= fim)) h += `<div style="${F}margin-top:6px;border-left:4px solid #2557d6;background:#eef3ff;padding:5px 9px;font-size:12.5px;line-height:1.45"><b style="color:#2557d6">↻ Tratativa · ${esc(brData(t.data).slice(0, 5))}</b><br>${esc(t.texto || '')}</div>`;
+  if (resolv) h += `<div style="${F}margin-top:6px;border-left:4px solid #1f7a3a;background:#e6f4ea;padding:5px 9px;font-size:12.5px;line-height:1.45"><b style="color:#1f7a3a">✅ Resolvido · ${esc(brData(res.data).slice(0, 5))}</b><br>${esc(res.texto || '')}</div>`;
+  return { h, dias, resolv, data, res };
+}
+const selo = (t, c) => `<span style="background:${c};color:#fff;font-size:11px;font-weight:800;border-radius:9px;padding:1px 8px">${t}</span>`;
+function atenLinhaGeral(r, p, F, ult) {
+  const P = PRIO[r.ref.prio] || PRIO['Média'], c = atenCorpo(r, p, F);
+  const quando = c.resolv ? `${brData(c.data).slice(0, 5)} a ${brData(c.res.data).slice(0, 5)} (${c.dias} dia${c.dias === 1 ? '' : 's'})` : c.dias ? `desde ${brData(c.data).slice(0, 5)} (${c.dias} dia${c.dias === 1 ? '' : 's'})` : brData(c.data).slice(0, 5);
+  return `<tr><td style="${F}padding:11px 0;${ult ? '' : 'border-bottom:1px solid #f0c9c4;'}font-size:13px;line-height:1.5">${selo(P[0], P[1])}${c.resolv ? ' ' + selo('RESOLVIDO', '#1f7a3a') : ''} <b style="font-size:14px">${esc(r.ref.titulo || '')}</b> <span style="font-size:11px;color:#6b6b66">· ${quando}</span>${c.h}${(r.ref.tags || []).length ? `<div style="${F}font-size:11px;color:#57574f;margin-top:4px">Relacionado: ${r.ref.tags.map(t => '<b>' + esc(t) + '</b>').join(', ')}${c.resolv ? '' : r.ref.manter ? ' · em aberto até ser resolvido' : ''}</div>` : ''}</td></tr>`;
+}
+function atenInline(r, p, F, outras) {
+  const P = PRIO[r.ref.prio] || PRIO['Média'], c = atenCorpo(r, p, F);
+  return `<div style="${F}margin-top:6px;border:1.5px solid ${P[1]};border-left:5px solid ${P[1]};background:${P[2]};border-radius:4px;padding:6px 9px;font-size:12.5px;line-height:1.45"><b style="color:${P[1]}">⚠ PONTO DE ATENÇÃO</b> ${selo(P[0], P[1])}${c.resolv ? ' ' + selo('RESOLVIDO', '#1f7a3a') : ''} <b>${esc(r.ref.titulo || '')}</b>${c.h}<div style="${F}font-size:11px;color:#57574f;margin-top:3px">${c.resolv ? '' : c.dias ? `desde ${brData(c.data).slice(0, 5)} (${c.dias} dia${c.dias === 1 ? '' : 's'})` : brData(c.data).slice(0, 5)}${outras.length ? ` · também afeta ${outras.map(esc).join(', ')}` : ''}</div></div>`;
+}
+function atenBoxGeral(L, p, F, contexto, nInline) {
+  if (!L.length) return nInline ? `<p style="${F}font-size:11px;color:#6b6b66;margin:14px 0 0">⚠ ${nInline} ponto(s) de atenção aparecem junto das atividades acima.</p>` : '';
+  const ab = L.filter(r => !(atenInfo(r).res && atenInfo(r).res.data <= fimP(p))).length, rs = L.length - ab;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:26px 0 6px;border:2px solid #c0261b;background:#fff5f3"><tr><td style="${F}background:#c0261b;color:#fff;padding:9px 14px;font-size:16px;font-weight:800">⚠ PONTOS DE ATENÇÃO${nInline ? ' GERAIS' : ''} <span style="font-weight:400;font-size:12px;color:#ffd9d4">· ${[ab ? `${ab} em aberto` : '', rs ? `${rs} resolvido(s) ${contexto}` : ''].filter(Boolean).join(' · ')}</span></td></tr><tr><td style="padding:2px 14px 8px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${L.map((r, i) => atenLinhaGeral(r, p, F, i === L.length - 1)).join('')}</table></td></tr></table>${nInline ? `<p style="${F}font-size:11px;color:#6b6b66;margin:0 0 4px">Os pontos ligados a TAGs com atividade neste RDO aparecem junto da atividade (${nInline}).</p>` : ''}`;
+}
+/* Distribui os pontos: junto da TAG (a primeira vez completo, depois só a referência) ou no quadro geral */
+const tagCasa = (t, tagItem) => { const a = compacto(t), b = compacto(tagItem); return !!a && (a === b || (a.length >= 4 && /[a-z]/.test(a) && /\d/.test(a) && b.endsWith(a))); };
+function atenDistrib(L, presentes) {
+  const st = { shown: new Map(), inline: new Set() }, P = [...presentes];
+  const casaT = (r, t) => (r.ref.tags || []).some(x => tagCasa(x, t));
+  const geral = L.filter(r => !(r.ref.tags || []).some(t => P.some(b => tagCasa(t, b))));
+  const naTag = (tag, p, F) => {
+    let h = '';
+    for (const r of L) if (!geral.includes(r) && casaT(r, tag)) {
+      if (!st.shown.has(r.id)) { st.shown.set(r.id, tag); st.inline.add(r.id); h += atenInline(r, p, F, (r.ref.tags || []).filter(t => !tagCasa(t, tag))); }
+      else h += `<div style="${F}margin-top:4px;font-size:12px;color:${(PRIO[r.ref.prio] || PRIO['Média'])[1]}"><b>⚠ Ponto de atenção:</b> ${esc(r.ref.titulo || '')} (detalhe em ${esc(st.shown.get(r.id))})</div>`;
+    }
+    return h;
+  };
+  return { geral, naTag, st };
+}
+/* Texto simples */
+function atenTexto(L, p) {
+  if (!L.length) return [];
+  const out = ['', 'PONTOS DE ATENÇÃO'];
+  for (const r of L) {
+    const c = atenInfo(r), fim = fimP(p), resolv = c.res && c.res.data <= fim;
+    out.push(`[${(PRIO[r.ref.prio] || PRIO['Média'])[0]}]${resolv ? ' [RESOLVIDO]' : ''} ${r.ref.titulo} (desde ${brData(c.data)})`, `  ${r.ref.texto || ''}`);
+    for (const t of c.trats.filter(t => (t.data || '') <= fim)) out.push(`  Tratativa ${brData(t.data)}: ${t.texto}`);
+    if (resolv) out.push(`  Resolvido ${brData(c.res.data)}: ${c.res.texto}`);
+    if ((r.ref.tags || []).length) out.push(`  TAGs: ${r.ref.tags.join(', ')}`);
+  }
+  return out;
+}
+/* ---------- Tela: lista, cadastro e histórico ---------- */
+function vAten() {
+  const sel = S.atenId && S.recs.get(S.atenId), ed = pode('editar');
+  if (vivo(sel)) return vAtenDet(sel);
+  const ab = atenAbertos().sort((a, b) => (ORD_P[a.ref.prio] ?? 3) - (ORD_P[b.ref.prio] ?? 3) || atenInfo(b).data.localeCompare(atenInfo(a).data));
+  const lim = dataMenos(hoje(), 30), rs = atens().filter(r => { const x = atenInfo(r).res; return x && x.data >= lim; }).sort((a, b) => atenInfo(b).res.data.localeCompare(atenInfo(a).res.data));
+  const card = r => { const P = PRIO[r.ref.prio] || PRIO['Média'], c = atenInfo(r), d = diasEntre(c.data, c.res ? c.res.data : hoje()); return `<button type="button" class="atc" data-at="${esc(r.id)}" style="--pc:${c.res ? '#1f7a3a' : P[1]};--pb:${c.res ? '#e6f4ea' : P[2]}"><span class="sel" style="background:${P[1]}">${P[0]}</span>${c.res ? ' <span class="sel" style="background:#1f7a3a">RESOLVIDO</span>' : ''} <b>${esc(r.ref.titulo)}</b><span class="note">${c.res ? `resolvido em ${brData(c.res.data)}` : `${d ? `desde ${brData(c.data).slice(0, 5)} (${d} dia${d === 1 ? '' : 's'})` : brData(c.data)}`} · ${r.ref.manter ? 'até ser resolvido' : 'só no RDO do dia'}${(r.ref.tags || []).length ? ' · ' + esc(r.ref.tags.join(', ')) : ''}${c.trats.length ? ` · ${c.trats.length} tratativa(s)` : ''}</span></button>`; };
+  V.innerHTML = `<div class="h"><div><h1>Pontos de atenção</h1><p class="sub">Entram no RDO depois do avanço e antes dos gráficos. Ligados a uma TAG com atividade no RDO, aparecem junto dela.</p></div></div>
+  ${ed ? `<details class="card" ${ab.length ? '' : 'open'} style="margin-bottom:16px"><summary style="font-weight:800;font-size:18px;cursor:pointer;min-height:32px">+ Novo ponto de atenção</summary><form id="fAt" style="margin-top:10px"><div class="fields">
+   <label class="fld" style="grid-column:1/-1"><span>Título</span><input name="titulo" required maxlength="120" placeholder="Ex.: Falta de tubing para a linha de processo"></label>
+   <label class="fld" style="grid-column:1/-1"><span>Descrição</span><textarea name="texto" rows="3" class="inp" placeholder="O que está acontecendo e o que impacta"></textarea></label>
+   <div class="fld" style="grid-column:1/-1"><span>Prioridade</span><div class="seg" role="group" aria-label="Prioridade" style="display:grid;grid-template-columns:repeat(3,1fr)">${Object.keys(PRIO).map((k, i) => `<button type="button" data-pr="${k}" aria-pressed="${i === 0}">${k}</button>`).join('')}</div></div>
+   <label class="fld"><span>TAGs relacionadas (opcional)</span><input name="tags" placeholder="Ex.: 08-0000-PIT-001, PIT-003"></label>
+   <label class="fld"><span>Data</span><input type="date" name="data" value="${hoje()}"></label></div>
+   <label class="chk" style="margin-top:10px"><input type="checkbox" name="manter" checked> <span><b>Manter nos próximos RDOs até ser resolvido</b><br><span class="note">Desmarcado: aparece só no RDO deste dia</span></span></label>
+   <div class="row" style="margin-top:12px"><button class="btn pri" type="submit">Adicionar ponto de atenção</button></div></form></details>` : ''}
+  <h2 style="font-size:20px">Em aberto · ${ab.length}</h2>${ab.length ? `<div>${ab.map(card).join('')}</div>` : '<p class="note">Nenhum ponto de atenção em aberto.</p>'}
+  ${rs.length ? `<h2 style="font-size:20px;margin-top:20px">Resolvidos nos últimos 30 dias · ${rs.length}</h2><div>${rs.map(card).join('')}</div>` : ''}`;
+  for (const b of V.querySelectorAll('[data-at]')) b.onclick = () => { S.atenId = b.dataset.at; vAten(); window.scrollTo(0, 0); };
+  const f = $('#fAt'); if (!f) return;
+  let prio = 'Alta';
+  for (const b of f.querySelectorAll('[data-pr]')) b.onclick = () => { prio = b.dataset.pr; for (const x of f.querySelectorAll('[data-pr]')) x.setAttribute('aria-pressed', x === b); };
+  f.onsubmit = ev => {
+    ev.preventDefault(); const fd = new FormData(f), now = Date.now(), I = indiceTags();
+    const amb = [];
+    const tags = String(fd.get('tags') || '').split(/[,;\n]+/).map(t => t.trim()).filter(Boolean).map(t => { const T = acharTag(t.split(/\s+/), I, [...I.keys()]); if (T && T.amb) amb.push(t); return T && T.ids ? S.recs.get(T.ids[0]).ref.tag : normTag(t); });
+    if (amb.length) toast(`${amb.join(', ')} serve para mais de uma TAG: o ponto vale para todas. Para uma só, escreva a TAG completa.`, 6000);
+    tocar({ id: 'aten:' + now.toString(36) + Math.random().toString(36).slice(2, 6), mod: 'aten', ref: { titulo: String(fd.get('titulo')).trim(), texto: String(fd.get('texto') || '').trim(), prio, tags: [...new Set(tags)], data: fd.get('data') || hoje(), manter: !!fd.get('manter'), criadoPor: S.cfg.user }, refAt: now, et: {} });
+    toast('Ponto de atenção adicionado'); vAten();
+  };
+}
+function vAtenDet(r) {
+  const P = PRIO[r.ref.prio] || PRIO['Média'], c = atenInfo(r), ed = pode('editar'), d = diasEntre(c.data, c.res ? c.res.data : hoje());
+  const ev = [{ t: 'Aberto', c: '#c0261b', b: '#fff5f3', i: '⚠', data: c.data, by: r.ref.criadoPor }, ...c.trats.map(x => ({ t: 'Tratativa', c: '#2557d6', b: '#eef3ff', i: '↻', data: x.data, by: x.by, tx: x.texto })), ...(c.res ? [{ t: 'Resolvido', c: '#1f7a3a', b: '#e6f4ea', i: '✅', data: c.res.data, by: c.res.by, tx: c.res.texto }] : [])];
+  V.innerHTML = `<p style="margin:0 0 8px"><button class="btn sm" id="atVolta" type="button">‹ Pontos de atenção</button></p>
+  <h1 style="font-size:24px;line-height:1.25"><span class="sel" style="background:${P[1]};font-size:12px;vertical-align:middle">${P[0]}</span>${c.res ? ' <span class="sel" style="background:#1f7a3a;font-size:12px;vertical-align:middle">RESOLVIDO</span>' : ''} ${esc(r.ref.titulo)}</h1>
+  <p class="note">Aberto em ${brData(c.data)}${r.ref.criadoPor ? ' por ' + esc(r.ref.criadoPor) : ''} · ${c.res ? `resolvido em ${brData(c.res.data)} (${d} dia${d === 1 ? '' : 's'})` : `em aberto há ${d} dia${d === 1 ? '' : 's'}`} · ${r.ref.manter ? 'aparece nos RDOs até ser resolvido' : 'só no RDO do dia'}${(r.ref.tags || []).length ? ' · ' + esc(r.ref.tags.join(', ')) : ''}</p>
+  ${r.ref.texto ? `<div class="atd" style="border-color:${P[1]};background:${P[2]}">${esc(r.ref.texto)}</div>` : ''}
+  <h2 style="font-size:18px;margin-top:14px">Histórico</h2><div class="atl">${ev.map(e => `<div class="atev" style="--c:${e.c};--bg:${e.b}"><b>${e.i} ${e.t} · ${esc(brData(e.data))}</b>${e.by ? `<span class="note"> · ${esc(e.by)}</span>` : ''}${e.tx ? `<div class="tx">${esc(e.tx)}</div>` : ''}</div>`).join('')}</div>
+  ${ed && !c.res ? `<div class="card" style="margin-top:6px"><b>Atualizar</b><textarea id="atTx" class="inp" rows="3" style="margin-top:8px;width:100%" placeholder="Descreva a tratativa ou o que resolveu…"></textarea><label class="fld" style="max-width:220px;margin-top:8px"><span>Data</span><input type="date" id="atDt" value="${hoje()}"></label>
+   <div class="atbt"><button class="btn" id="atTr" type="button" style="border-color:#2557d6;color:#2557d6;background:#eef3ff">↻ Adicionar tratativa</button><button class="btn" id="atRes" type="button" style="background:#1f7a3a;border-color:#1f7a3a;color:#fff">✅ Marcar como resolvido</button></div></div>` : ''}
+  ${ed && c.res ? '<p><button class="btn sm" id="atReab" type="button">Reabrir ponto de atenção</button></p>' : ''}
+  ${pode('admin') ? '<p style="margin-top:18px"><button class="btn sm del" id="atDel" type="button">Excluir ponto de atenção</button></p>' : ''}`;
+  $('#atVolta').onclick = () => { S.atenId = ''; vAten(); };
+  const salvaEt = (k, x) => { const o = S.recs.get(r.id); o.et = { ...o.et, [k]: { ...x, at: Date.now(), by: S.cfg.user } }; tocar(o); vAtenDet(S.recs.get(r.id)); };
+  const tx = () => String(($('#atTx') || {}).value || '').trim();
+  if ($('#atTr')) $('#atTr').onclick = () => { if (!tx()) return toast('Escreva a tratativa'); salvaEt('t_' + Date.now().toString(36), { st: 'trat', data: $('#atDt').value || hoje(), texto: tx() }); toast('Tratativa adicionada'); };
+  if ($('#atRes')) $('#atRes').onclick = () => { if (!tx()) return toast('Escreva o que resolveu'); salvaEt('res', { st: 'res', data: $('#atDt').value || hoje(), texto: tx() }); toast('Ponto de atenção resolvido'); };
+  if ($('#atReab')) $('#atReab').onclick = () => salvaEt('res', { st: '' });
+  if ($('#atDel')) $('#atDel').onclick = () => confirmar('Excluir este ponto de atenção? Ele sai do app de toda a equipe e dos próximos RDOs.', 'Excluir', () => { const o = S.recs.get(r.id); o.ref = { ...o.ref, _del: 1 }; o.refAt = Date.now(); tocar(o); S.atenId = ''; toast('Ponto de atenção excluído'); vAten(); });
+}
+/* Aviso na ficha do item */
+function atenNaFicha(r) {
+  const L = atenAbertos().filter(a => (a.ref.tags || []).some(t => tagCasa(t, r.ref.tag))); if (!L.length) return '';
+  return L.map(a => { const P = PRIO[a.ref.prio] || PRIO['Média']; return `<a class="atf" href="#aten" data-atf="${esc(a.id)}" style="border-color:${P[1]};background:${P[2]}"><b style="color:${P[1]}">⚠ Ponto de atenção</b> <span class="sel" style="background:${P[1]}">${P[0]}</span> ${esc(a.ref.titulo)}<span class="note"> · desde ${brData(atenInfo(a).data).slice(0, 5)}</span></a>`; }).join('');
+}
+
 /* ================= RDO ENXUTO, RDO DA SEMANA E CURVA S =================
    Monta os dados uma vez (dadosRDO) e gera e-mail, texto e PDF a partir deles. */
 const GRUPOS = [
@@ -2125,7 +2258,7 @@ function linhaAtiv(x, sem) {
   let st = x.st, txt = TXT_A[st];
   if (st === 'parc') txt = x.det ? 'Parcial · ' + x.det : `Parcial (${Math.round(pct(x.real, x.prev))}%)`;
   const sub = [p.edt || (p.item ? 'Item ' + p.item : ''), p.pai || p.disc, vivo(tag) ? `vinculada ao ${tag.ref.tag} no app (montagem = todas as etapas${tag.mod === 'instr' ? ', exceto teste de malha' : ''})` : ''].filter(Boolean).join(' · ');
-  return { l: p.atividade, sub, prev: x.prev, real: x.real, un: p.un || '', st, txt };
+  return { l: p.atividade, sub, prev: x.prev, real: x.real, un: p.un || '', st, txt, tagApp: vivo(tag) ? tag.ref.tag : '' };
 }
 function progRDO(p) {
   const L = progP(p).filter(x => ehEI(x.r.ref.disc)).map(x => {
@@ -2260,7 +2393,11 @@ function emailEnxuto(D) {
   const h3 = (t, n) => `<p style="${F}font-size:14px;font-weight:700;color:#141414;margin:16px 0 6px;border-left:5px solid #141414;padding-left:8px">${t} <span style="font-weight:400;color:${MU}">· ${n}</span></p>`;
   const faixa = (t, s, c = '#141414') => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:26px 0 4px;background:${c}"><tr><td style="${F}padding:10px 14px;color:#fff;font-size:17px;font-weight:700">${t} <span style="font-weight:400;font-size:13px;color:#d8d8d2">· ${esc(s)}</span></td></tr></table>`;
   const stCor = st => st === 'ok' ? OKc : st === 'parc' ? PA : st === 'nao' ? NAc : MU;
-  const tabProg = (L, sem) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade')}${th(sem ? 'Prog. sem.' : 'Prog.', 1)}${th(sem ? 'Real sem.' : 'Real', 1)}${th('Un')}${th('Situação')}</tr>${L.map(x => `<tr>${td(esc(x.l) + sub(x.sub))}${td(fm(x.prev), 'text-align:right')}${td('<b>' + fm(x.real) + '</b>', 'text-align:right')}${td(esc(x.un))}${td(`<b style="color:${stCor(x.st)}">${esc(x.txt)}</b>`)}</tr>`).join('')}</table>`;
+  const Pp = D.semana ? D.semana.pw : D.p, AT = atenDoPeriodo(Pp), pres = new Set();
+  const junta = X => { if (!X) return; for (const x of [...X.prog.cron, ...X.prog.nd]) if (x.tagApp) pres.add(compacto(x.tagApp)); for (const g of X.grupos || []) for (const i of g.itens) pres.add(compacto(i.tag)); };
+  if (D.semana) { junta(D.o.diaDet); junta({ prog: D.semana.prog, grupos: [] }); } else junta(D);
+  const AD = atenDistrib(AT, pres);
+  const tabProg = (L, sem) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade')}${th(sem ? 'Prog. sem.' : 'Prog.', 1)}${th(sem ? 'Real sem.' : 'Real', 1)}${th('Un')}${th('Situação')}</tr>${L.map(x => `<tr>${td(esc(x.l) + sub(x.sub))}${td(fm(x.prev), 'text-align:right')}${td('<b>' + fm(x.real) + '</b>', 'text-align:right')}${td(esc(x.un))}${td(`<b style="color:${stCor(x.st)}">${esc(x.txt)}</b>`)}</tr>${x.tagApp ? (h => h ? `<tr><td colspan="5" style="padding:0 8px 9px;border-bottom:1px solid ${LIN}">${h}</td></tr>` : '')(AD.naTag(x.tagApp, Pp, F)) : ''}`).join('')}</table>`;
   const tabFora = L => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade')}${th('Real', 1)}${th('Un')}${th('Origem')}</tr>${L.map(x => `<tr>${td(esc(x.l) + sub(x.sub))}${td('<b>' + esc(x.q) + '</b>', 'text-align:right')}${td(esc(x.un))}${td(esc(x.origem), `color:${MU}`)}</tr>`).join('')}</table>`;
   const ader = (A, rot, ctx) => { const c = A.pAtiv >= 80 ? OKc : A.pAtiv >= 50 ? PA : NAc; return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f3f3ef"><tr><td style="${P}padding:10px 12px">Aderência à programação semanal ${esc(rot)} ${ctx}: <b style="color:${c};font-size:18px">${Math.round(A.pAtiv)}%</b><br><span style="font-size:12px">${A.n} atividade(s) programada(s): <b style="color:${OKc}">${A.ok} atendida(s)</b> · <b style="color:${PA}">${A.parc} parcial(is)</b> · <b style="color:${NAc}">${A.nao} não atendida(s)</b></span></td></tr></table>`; };
   const blocoAtiv = (X, ctx, sem) => {
@@ -2285,7 +2422,7 @@ function emailEnxuto(D) {
       for (const it of g.itens) {
         const conc = it.conc.map(x => x.hoje ? `<b style="background:#fff3a6;padding:0 3px">${esc(x.l)}</b>` : esc(x.l)).join(', ');
         h += `<tr><td style="${P}border-left:4px solid ${g.cor};padding:8px 10px;border-bottom:1px solid ${LIN};line-height:1.45"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="${P}"><b>${esc(it.tag)}</b> <span style="font-size:11px;color:${MU}">${it.desc ? '· ' + esc(it.desc) : ''}</span>${it.prog ? ` <span style="font-size:11px;font-weight:700;color:#2557d6;border:1px solid #2557d6;border-radius:9px;padding:0 6px">Programado ${esc(D.semRot)}</span>` : ''}</td><td style="${F}text-align:right;white-space:nowrap;font-size:12px;${it.ok ? `color:${OKc};font-weight:700` : `color:${MU}`}">${esc(it.st)}</td></tr></table>
-        <div style="${P}margin-top:3px"><b style="color:${OKc}">Concluído:</b> ${conc || '—'}</div>${it.pend.length ? `<div style="${P}margin-top:2px"><b style="color:${PA}">Pendente:</b> ${esc(it.pend.join(', '))}</div>` : ''}${it.cabo ? `<div style="${F}font-size:12px;color:#57574f;margin-top:2px"><b>Cabo:</b> ${esc(it.cabo)}</div>` : ''}</td></tr>`;
+        <div style="${P}margin-top:3px"><b style="color:${OKc}">Concluído:</b> ${conc || '—'}</div>${it.pend.length ? `<div style="${P}margin-top:2px"><b style="color:${PA}">Pendente:</b> ${esc(it.pend.join(', '))}</div>` : ''}${it.cabo ? `<div style="${F}font-size:12px;color:#57574f;margin-top:2px"><b>Cabo:</b> ${esc(it.cabo)}</div>` : ''}${AD.naTag(it.tag, Pp, F)}</td></tr>`;
       }
       h += '</table>';
     }
@@ -2303,6 +2440,7 @@ function emailEnxuto(D) {
     html += blocoAtiv({ prog: W.prog, fora: W.fora, p: W.pw }, 'na semana', true);
     if (W.grupos.length) html += h2('Avanço por atividade na semana') + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade')}${th('Itens com avanço', 1)}${th('Concluídos', 1)}${th('Produção da semana')}</tr>${W.grupos.map(g => `<tr>${td(`<b style="color:${g.cor}">${g.nome}</b>`, `border-left:4px solid ${g.cor}`)}${td(g.itens.length, 'text-align:right')}${td(g.conc, 'text-align:right')}${td([g.prodM ? `${fm(g.prodM)} m ${g.k === 'cabos' ? 'lançados' : 'montados'}` : '', g.prodU ? `${fm(g.prodU)} un` : '', g.itens.reduce((s, i) => s + i.conc.filter(c => c.hoje).length, 0) + ' etapa(s) concluída(s)'].filter(Boolean).join(' · '), 'font-size:12px')}</tr>`).join('')}</table><p style="${F}font-size:11px;color:${MU};margin:6px 0 0">${D.o.diaDet ? 'O detalhe Concluído / Pendente de cada TAG está na Parte 1 e no app.' : 'O detalhe de cada TAG está no app.'}</p>`;
   } else html += h2('Atividades executadas') + blocoAtiv(D, nd(D.p), false) + av(D);
+  html += atenBoxGeral(AD.geral, Pp, F, D.semana ? 'na semana' : ehPer(D.p) ? 'no período' : 'hoje', AD.st.inline.size);
   if (D.curva && D.curva.tot) {
     const C = D.curva, ult = [...C.pts].reverse().find(x => x.pR != null), pr = ult ? ult.pR : 0;
     html += h2('Curva S · programado × executado') + `<p style="${P}margin:0 0 6px">${C.porSem.map(x => x.rot).join(', ')}: executado <b style="color:#2557d6">${Math.round(pr)}%</b> do programado (${C.tot} atividades-dia programadas)</p><img src="${curvaPNG(C)}" alt="Curva S" width="680" style="width:100%;max-width:680px;height:auto;display:block;border:1px solid ${LIN}"><p style="${F}font-size:11px;color:${MU};margin:4px 0 8px"><span style="color:#2557d6">━</span> Executado acumulado &nbsp; <span style="color:#9a9a93">╍</span> Programado acumulado (soma do programado por dia)${C.pts.some(x => [0, 6].includes(new Date(x.d + 'T12:00:00').getDay())) ? ' &nbsp; faixa amarela = fim de semana' : ''}</p>
@@ -2337,6 +2475,7 @@ function textoEnxuto(D) {
     for (const g of W.grupos) L.push(`- ${g.nome}: ${g.itens.length} com avanço, ${g.conc} concluído(s)${g.prodM ? ', ' + fm(g.prodM) + ' m' : ''}`);
   } else { ativ(D, nd2, false); av(D); }
   if (D.curva && D.curva.tot) { const u = [...D.curva.pts].reverse().find(x => x.pR != null); L.push('', `CURVA S (${D.curva.porSem.map(x => x.rot).join(', ')}): executado ${Math.round(u ? u.pR : 0)}% do programado`); }
+  L.push(...atenTexto(atenDoPeriodo(D.semana ? D.semana.pw : D.p), D.semana ? D.semana.pw : D.p));
   L.push('', 'PANORAMA GERAL'); for (const g of D.pan) L.push(`- ${g.nome}: ${Math.round(pct(g.sit.ok, g.tot))}% concluído (${g.sit.ok} de ${g.tot}) · ${g.ex}`);
   L.push('', `Pendências: ${D.pend.abertas} abertas`);
   return L.join('\n');
@@ -2372,6 +2511,7 @@ async function pdfEnxuto(D, share) {
     ativ({ prog: { ...Wk.prog, ader: { n: 0 } }, fora: Wk.fora }, 'na semana');
     if (Wk.grupos.length) { tit('Avanço por atividade na semana'); tab(['Atividade', 'Itens com avanço', 'Concluídos', 'Produção'], Wk.grupos.map(g => [g.nome, g.itens.length, g.conc, [g.prodM ? fm(g.prodM) + ' m' : '', g.prodU ? fm(g.prodU) + ' un' : ''].filter(Boolean).join(' · ')])); }
   } else { ativ(D, nd(D.p)); av(D); }
+  { const PA2 = D.semana ? D.semana.pw : D.p, LA = atenDoPeriodo(PA2); if (LA.length) { tit('Pontos de atenção', [192, 38, 27]); tab(['Prioridade', 'Ponto de atenção', 'Tratativas e resolução'], LA.map(r => { const c = atenInfo(r), fim = fimP(PA2), rs = c.res && c.res.data <= fim; return [(PRIO[r.ref.prio] || PRIO['Média'])[0] + (rs ? '\nRESOLVIDO' : ''), `${r.ref.titulo} (desde ${brData(c.data)})\n${r.ref.texto || ''}${(r.ref.tags || []).length ? '\nTAGs: ' + r.ref.tags.join(', ') : ''}`, [...c.trats.filter(t => (t.data || '') <= fim).map(t => `Tratativa ${brData(t.data)}: ${t.texto}`), rs ? `Resolvido ${brData(c.res.data)}: ${c.res.texto}` : ''].filter(Boolean).join('\n')]; }), { headStyles: { fillColor: [192, 38, 27], textColor: 255 }, columnStyles: { 0: { cellWidth: 24 } } }); } }
   if (D.curva && D.curva.tot) { if (y > 190) { doc.addPage(); y = 14; } tit('Curva S · programado × executado'); try { doc.addImage(curvaPNG(D.curva), 'PNG', M, y, W - 2 * M, (W - 2 * M) * 0.4); y += (W - 2 * M) * 0.4 + 4; } catch (e) {} tab(['Semana', 'Programado (ativ.-dia)', 'Executado (equiv.)', 'Aderência'], D.curva.porSem.map(x => [x.rot, x.p, fmt(x.r, 1), x.p ? Math.round(x.r / x.p * 100) + '%' : '—'])); }
   if (y > 200) { doc.addPage(); y = 14; } tit('Panorama geral da obra'); y += 2;
   const cw = (W - 2 * M) / 2;
@@ -2429,6 +2569,7 @@ function vInicio() {
    ${A.n || AS.n ? `<div class="hb"><i style="width:${Math.round(A.n ? A.pAtiv : 0)}%"></i></div><div class="hs">${A.n ? `Aderência do dia ${Math.round(A.pAtiv)}%` : 'Sem programação hoje'}${AS.n ? ` · semana ${Math.round(AS.pAtiv)}%` : ''}</div>` : `<div class="hs">${temSem ? 'Sem programação para hoje' : 'Importe a programação semanal para comparar com o executado'}</div>`}</a>
   <div class="sec"><b>Panorama da obra</b><a href="#itens">ver tudo ›</a></div>
   ${tiles(GRUPOS)}
+  ${(n => n ? `<a class="pendl" href="#aten" style="border-color:#c98a00;background:#fff8e6"><strong style="color:#c0261b">⚠ ${n}</strong><span>ponto(s) de atenção em aberto</span><i>›</i></a>` : '')(atenAbertos().length)}
   ${RP.ab.length ? `<a class="pendl" href="#pend"><strong>${RP.ab.length}</strong><span>pendência(s) aberta(s)${RP.novas ? ` · ${RP.novas} nova(s) hoje` : ''}</span><i>›</i></a>` : ''}
   ${painelTestes(d) ? `<details class="card" style="margin-top:16px"><summary style="font-weight:700;cursor:pointer;min-height:32px">Testes e calibrações</summary>${painelTestes(d)}</details>` : ''}`}`;
   const ex = $('#exBtn'); if (ex) ex.onclick = exemplo;
@@ -2444,7 +2585,7 @@ function vItens() {
 function vLancar() {
   V.innerHTML = `<div class="h"><div><h1>Lançar</h1><p class="sub">Marque o avanço de um item, lance várias mensagens de uma vez ou registre o que foi feito fora da programação.</p></div></div>
   <div class="busca-geral"><input class="inp" id="lb" type="search" placeholder="Buscar TAG para marcar avanço (ex.: PIT001)" aria-label="Buscar TAG"><div id="lbRes"></div></div>
-  <div class="list" style="margin-top:14px">${[...(pode('editar') ? [['#msg', 'Lançar por mensagem do WhatsApp', 'Cole o avanço mandado no grupo e lance vários itens de uma vez'], ['#prog', 'Atividade não programada', 'Registre o que foi executado fora da programação semanal'], ['#pend', 'Nova pendência', 'Registre uma pendência de campo']] : []), ['#relatorios', 'Gerar RDO', 'Dia, vários dias, período, semana ou geral']].map(([h, t, dd]) => `<a class="it" href="${h}" style="text-decoration:none;color:inherit"><span><b>${t}</b><span class="d">${dd}</span></span><span class="seta">›</span></a>`).join('')}</div>`;
+  <div class="list" style="margin-top:14px">${[...(pode('editar') ? [['#msg', 'Lançar por mensagem do WhatsApp', 'Cole o avanço mandado no grupo e lance vários itens de uma vez'], ['#aten', 'Ponto de atenção', 'Avise o gestor sobre algo que requer atenção especial (sai no RDO)'], ['#prog', 'Atividade não programada', 'Registre o que foi executado fora da programação semanal'], ['#pend', 'Nova pendência', 'Registre uma pendência de campo']] : []), ['#relatorios', 'Gerar RDO', 'Dia, vários dias, período, semana ou geral']].map(([h, t, dd]) => `<a class="it" href="${h}" style="text-decoration:none;color:inherit"><span><b>${t}</b><span class="d">${dd}</span></span><span class="seta">›</span></a>`).join('')}</div>`;
   ligaBusca($('#lb'), $('#lbRes')); $('#lb').focus();
 }
 const ST_OBRA = { nini: ['Não iniciado', '#6b6b66', '#ececea'], and: ['Em andamento', '#a36f00', '#fff3d1'], ok: ['Concluído', '#1f7a3a', '#dff3e4'] };
@@ -2484,6 +2625,7 @@ function render() {
   else if (h === 'itens') vItens();
   else if (h === 'lancar') vLancar();
   else if (h === 'obra') vDadosObra();
+  else if (h === 'aten') vAten();
   else if (h === 'msg') vMsg();
   else if (Object.hasOwn(MODS, h)) vLista(h);
   else if (h === 'importar') vImportar();
@@ -2495,7 +2637,7 @@ document.addEventListener('click', e => { const o = e.target.closest('[data-open
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') fechar(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#modal').classList.contains('open')) fechaModal(); else if ($('#sheet').classList.contains('open')) fechar(); } });
 $('#syncBtn').onclick = () => { if (!S.cfg.url) location.hash = 'ajustes'; else sync(); };
-window.addEventListener('hashchange', () => { S.lim = 150; if ($('#sheet').classList.contains('open')) { $('#sheet').classList.remove('open'); document.body.style.overflow = ''; } render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { S.lim = 150; S.atenId = S.atenAbrir || ''; S.atenAbrir = ''; if ($('#sheet').classList.contains('open')) { $('#sheet').classList.remove('open'); document.body.style.overflow = ''; } render(); window.scrollTo(0, 0); });
 window.addEventListener('online', () => { setSyncUI(); sync(); });
 window.addEventListener('offline', setSyncUI);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });

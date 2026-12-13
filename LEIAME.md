@@ -1,4 +1,4 @@
-# Controle E&I · Cluster 8 — versão 10.0
+# Controle E&I · Cluster 8 — versão 10.1
 
 App web instalável (PWA) para controle de campo de:
 
@@ -121,3 +121,10 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - **Curva S** (programado × executado das programações semanais): só a semana do relatório, semanas escolhidas ou todas. Cada atividade programada num dia vale 1 ponto; o executado vale a fração atendida. Sábado e domingo entram quando a programação de fim de semana for importada.
 - **Minhas obras:** com duas obras ou mais, o app abre na lista de obras com a situação de cada uma (não iniciado, em andamento, concluído). **Mais → Dados da obra:** cliente e contratada.
 - O PDF do RDO enxuto segue o formato do e-mail. O Excel continua com o detalhe completo de cada item.
+
+## Novidades da versão 10.1: Pontos de atenção
+
+- **Lançar → Ponto de atenção** (ou Mais → Pontos de atenção): título, descrição, prioridade (Alta, Média, Informativo), TAGs relacionadas (opcional), data e a opção **Manter nos próximos RDOs até ser resolvido** (desmarcada: aparece só no RDO do dia).
+- **Histórico de cada ponto:** ↻ **Adicionar tratativa** (pode haver várias) e ✅ **Marcar como resolvido**, informando o que resolveu. Dá para reabrir.
+- **No RDO:** ligado a uma TAG que aparece nas atividades do RDO, o ponto entra junto dela (completo na primeira vez, depois só a referência). Os demais vão para o quadro **Pontos de atenção gerais**, depois do avanço e antes dos gráficos. Se a TAG sair da programação e não tiver avanço, o ponto em aberto volta para o quadro geral. O ponto resolvido aparece no RDO do dia da resolução (e no RDO da semana) e depois sai.
+- O aviso também aparece na ficha do item e na tela inicial (quantidade em aberto).
