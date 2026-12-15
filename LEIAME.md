@@ -1,4 +1,4 @@
-# Controle de Obra · Cluster 8 — versão 10.6
+# Controle de Obra · Cluster 8 — versão 10.7
 
 App web instalável (PWA) para controle de campo de:
 
@@ -168,3 +168,8 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 
 - **Programação semanal com fórmulas:** o app reconhece a planilha da contratada mesmo quando as datas dos dias, a linha Prev/Real e a numeração dos itens são fórmulas salvas sem o resultado calculado (caso da S51). As datas saem do texto do período ("14/12 a 18/12").
 - Se ainda assim a tabela não for encontrada, a mensagem orienta: abrir no Excel, salvar e importar de novo.
+
+## Novidades da versão 10.7
+
+- **Motivo das atividades programadas não atendidas ou parciais**, em Programação × executado: botão "Informar motivo do dia" (aplica a todas de uma vez) ou "+ Informar motivo" em cada atividade, com atalhos dos motivos já usados.
+- No RDO (e-mail, texto e PDF), o motivo aparece logo abaixo da aderência quando é o mesmo para todas; quando são diferentes, aparece na linha de cada atividade. No RDO da semana ou do período, os motivos dos dias se juntam por atividade.

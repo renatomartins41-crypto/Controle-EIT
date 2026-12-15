@@ -235,7 +235,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.6';
+const VERSAO_APP = '10.7';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -587,7 +587,7 @@ function emailRDO(dia) {
     const AP = aderencia(LP), corA = AP.pAtiv >= 80 ? COR_A.ok : AP.pAtiv >= 50 ? COR_A.parc : COR_A.nao;
     out += h2('Programação × executado (E&amp;I)');
     if (LP.length) out += `<p style="${F}font-size:13px;margin:0 0 8px">Aderência ${DD}: <b style="color:${corA};font-size:16px">${Math.round(AP.pAtiv)}%</b> das atividades (${AP.ok} atendidas, ${AP.parc} parciais, ${AP.nao} não atendidas) · <b>${Math.round(AP.pQtd)}%</b> das quantidades programadas</p>
-    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade programada')}${thn('Prog.')}${thn('Real')}${th('Un')}${th('Situação')}</tr>${LP.map(x => `<tr>${td(`${esc(x.r.ref.atividade)}<br><span style="font-size:11px;color:${COR.mut}">${esc([x.r.ref.pai, x.r.ref.disc].filter(Boolean).join(' · '))}</span>`)}${tdn(fm(x.prev))}${tdn(`<b>${fm(x.real)}</b>`)}${td(esc(x.r.ref.un))}${td(`<b style="color:${COR_A[x.st]}">${TXT_A[x.st]}</b>`, 'white-space:nowrap')}</tr>`).join('')}</table>`;
+    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade programada')}${thn('Prog.')}${thn('Real')}${th('Un')}${th('Situação')}</tr>${LP.map(x => `<tr>${td(`${esc(x.r.ref.atividade)}<br><span style="font-size:11px;color:${COR.mut}">${esc([x.r.ref.pai, x.r.ref.disc].filter(Boolean).join(' · '))}</span>${(x.st === 'nao' || x.st === 'parc') && motP(x.r, dia) ? `<br><span style="font-size:12px;color:#8a1c12"><b>Motivo:</b> ${esc(motP(x.r, dia))}</span>` : ''}`)}${tdn(fm(x.prev))}${tdn(`<b>${fm(x.real)}</b>`)}${td(esc(x.r.ref.un))}${td(`<b style="color:${COR_A[x.st]}">${TXT_A[x.st]}</b>`, 'white-space:nowrap')}</tr>`).join('')}</table>`;
     if (FA.length || FM.length) out += `<p style="${F}font-size:13px;font-weight:700;margin:12px 0 4px">Executado fora da programação</p><table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${[...FA.map(x => [x.l, `${fm(x.q)} ${x.un}`, 'controles do app']), ...FM.map(r => [r.ref.atividade, r.ref.qtd ? `${fm(nn(r.ref.qtd))} ${r.ref.un || ''}` : '', r.ref.obs || ''])].map(l => `<tr>${td(esc(l[0]))}${tdn(esc(l[1]))}${td(esc(l[2]), `font-size:12px;color:${COR.mut}`)}</tr>`).join('')}</table>`;
   }
   /* Por atividade */
@@ -1153,7 +1153,7 @@ function textoRDO(dia) {
   const ND = nd(dia), NDc = ND[0].toUpperCase() + ND.slice(1), DD = ehPer(dia) ? 'do período' : 'do dia';
   const L = [`RDO - Elétrica e Instrumentação - ${OBRA} - ${rotP(dia)}`, ''];
   const LP = progP(dia).filter(x => ehEI(x.r.ref.disc)), FM = foraManualP(dia), FA = foraAutoP(dia);
-  if (LP.length || FM.length) { const AP = aderencia(LP); L.push('PROGRAMAÇÃO × EXECUTADO'); if (LP.length) { L.push(`Aderência: ${Math.round(AP.pAtiv)}% das atividades (${AP.ok} atendidas, ${AP.parc} parciais, ${AP.nao} não atendidas) · ${Math.round(AP.pQtd)}% das quantidades`); for (const x of LP) L.push(`- ${x.r.ref.atividade}: prog. ${fm(x.prev)} ${x.r.ref.un} · real ${fm(x.real)} ${x.r.ref.un} (${TXT_A[x.st]})`); }
+  if (LP.length || FM.length) { const AP = aderencia(LP); L.push('PROGRAMAÇÃO × EXECUTADO'); if (LP.length) { L.push(`Aderência: ${Math.round(AP.pAtiv)}% das atividades (${AP.ok} atendidas, ${AP.parc} parciais, ${AP.nao} não atendidas) · ${Math.round(AP.pQtd)}% das quantidades`); for (const x of LP) L.push(`- ${x.r.ref.atividade}: prog. ${fm(x.prev)} ${x.r.ref.un} · real ${fm(x.real)} ${x.r.ref.un} (${TXT_A[x.st]})${(x.st === 'nao' || x.st === 'parc') && motP(x.r, dia) ? ' · Motivo: ' + motP(x.r, dia) : ''}`); }
     if (FA.length || FM.length) { L.push('Fora da programação:'); for (const x of FA) L.push(`- ${x.l}: ${fm(x.q)} ${x.un}`); for (const r of FM) L.push(`- ${r.ref.atividade}${r.ref.qtd ? ': ' + fm(nn(r.ref.qtd)) + ' ' + (r.ref.un || '') : ''}`); } L.push(''); }
   for (const m of modsAtivos()) {
     const s = stats(m, dia), M = MODS[m];
@@ -1843,6 +1843,10 @@ function realAuto(f, d) {
   return 0;
 }
 const ativs = () => doMod('prog').filter(r => r.ref.tipo === 'ativ');
+/* Motivo de atividade programada não atendida (ou parcial), por dia */
+const motDia = (r, d) => { const x = (r.et || {})['mot_' + d]; return x && x.st === 'mot' && x.tx ? x.tx : ''; };
+const motP = (r, p) => { const ds = diasP(p), ks = ds ? ds.map(d => 'mot_' + d) : Object.keys(r.et || {}).filter(k => k.startsWith('mot_') && k.slice(4) <= fimP(p)); return [...new Set(ks.map(k => (r.et || {})[k]).filter(x => x && x.st === 'mot' && x.tx).map(x => x.tx))].join(' / '); };
+const motivosUsados = () => [...new Set(ativs().flatMap(r => Object.entries(r.et || {}).filter(([k, x]) => k.startsWith('mot_') && x && x.st === 'mot' && x.tx).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).map(([, x]) => x.tx)))].slice(0, 5);
 function realDe(r, d) {
   const x = r.et['r_' + d];
   if (x && x.st === 'real') return { q: nn(x.qtd), src: 'manual' };
@@ -1914,6 +1918,7 @@ function vProg() {
    <div><div class="big" style="font-size:30px">${AV.n ? Math.round(AV.pQtd) + '%' : '—'}</div><div class="note">das quantidades programadas</div></div>
    <div class="leg">${['ok', 'parc', 'nao'].map(k => `<span><i style="background:${COR_A[k]}"></i><b>${AV[k]}</b> ${TXT_A[k].toLowerCase()}</span>`).join('')}</div></div></section>
   <h3 style="margin:18px 0 6px">Programado para ${esc(dSem(d))}, ${esc(brData(d))} · ${LV.length} atividade(s)</h3>
+  ${pode('editar') && d <= d0 && LV.some(x => x.st === 'nao' || x.st === 'parc') ? `<button class="btn" type="button" data-mot="*" style="margin-bottom:8px">Informar motivo do dia (${LV.filter(x => x.st === 'nao' || x.st === 'parc').length} não atendida(s) ou parcial(is))</button>` : ''}
   ${LV.length ? `<div class="list">${LV.map(x => linhaProg(x, d)).join('')}</div>` : '<p class="note">Nada programado neste dia' + (so ? ' para elétrica e instrumentação' : '') + '.</p>'}
   <h3 style="margin:22px 0 6px">Executado fora da programação</h3>
   ${foraHTML(d, L)}
@@ -1926,6 +1931,7 @@ function vProg() {
   for (const b of V.querySelectorAll('[data-dia]')) b.onclick = () => { S.progDia = b.dataset.dia; vProg(); };
   for (const i of V.querySelectorAll('[data-real]')) i.onchange = () => { const v = String(i.value).trim(); setEtapa(i.dataset.real, 'r_' + d, v === '' ? { st: 'del' } : { st: 'real', qtd: String(num(v)) }); vProg(); };
   for (const b of V.querySelectorAll('[data-fonte]')) b.onclick = () => trocarFonte(b.dataset.fonte);
+  for (const b of V.querySelectorAll('[data-mot]')) b.onclick = () => motivoModal(b.dataset.mot, d, LV.filter(x => x.st === 'nao' || x.st === 'parc').map(x => x.r.id));
   for (const b of V.querySelectorAll('[data-delfora]')) b.onclick = () => confirmar('Apagar este registro?', 'Apagar', () => { const r = S.recs.get(b.dataset.delfora); r.ref = { ...r.ref, _del: 1 }; r.refAt = Date.now(); tocar(r); vProg(); });
   const ff = $('#fFora'); if (ff) ff.onsubmit = ev => { ev.preventDefault(); const fd = Object.fromEntries(new FormData(ff)); if (!String(fd.atividade || '').trim()) return; const now = Date.now(), id = 'prog:fora:' + now.toString(36) + Math.random().toString(36).slice(2, 5); tocar({ id, mod: 'prog', ref: { tipo: 'fora', data: d, atividade: fd.atividade.trim(), disc: fd.disc, qtd: String(num(fd.qtd) || ''), un: fd.un, obs: String(fd.obs || '').trim(), criadoPor: S.cfg.user }, refAt: now, et: {} }); toast('Registrado como não programado'); vProg(); };
   for (const [id, sh] of [['pgPre', 1], ['pgPreB', 0]]) { const b = $('#' + id); if (b) b.onclick = async () => { b.disabled = true; const t = b.textContent; b.textContent = 'Preenchendo…'; try { await preencherSemana(seg, !!sh); } catch (e) { toast(e.message, 6000); } b.disabled = false; b.textContent = t; }; }
@@ -1935,7 +1941,21 @@ function linhaProg(x, d) {
   const r = x.r, p = r.ref, ed = pode('editar') && d <= hoje(), man = r.et['r_' + d] && r.et['r_' + d].st === 'real', auto = realAuto(p.fonte, d);
   return `<div class="pg"><div class="pgt"><span class="chip" style="border-color:${COR_A[x.st]};color:${COR_A[x.st]}">${TXT_A[x.st]}</span><b>${esc(p.atividade)}</b><span class="d note">${esc([p.pai, p.disc, p.area, p.secao !== 'Cronograma' ? p.secao : ''].filter(Boolean).join(' · '))}</span></div>
   <div class="pgq"><span>Prog. <b>${fm(x.prev)}</b> ${esc(p.un)}</span><label>Real <input class="inp" inputmode="decimal" data-real="${esc(r.id)}" value="${man ? esc(fm(nn(r.et['r_' + d].qtd))) : ''}" placeholder="${auto != null ? fm(auto) : '0'}" ${ed ? '' : 'disabled'} aria-label="Realizado de ${esc(p.atividade)}"> ${esc(p.un)}</label></div>
+  ${(x.st === 'nao' || x.st === 'parc') ? `<div class="pgm">${motDia(r, d) ? `Motivo: <b>${esc(motDia(r, d))}</b>${ed ? ` · <button type="button" class="lnk" data-mot="${esc(r.id)}">editar</button>` : ''}` : ed ? `<button type="button" class="lnk" data-mot="${esc(r.id)}">+ Informar motivo</button>` : ''}</div>` : ''}
   <div class="note pgf">${p.fonte && p.fonte !== 'manual' ? `${man ? 'Valor digitado (o app indicava ' + fm(auto) + ')' : 'Do app: <b>' + fm(auto) + '</b>'} · ${esc(rotFonte(p.fonte))}` : 'Realizado lançado à mão'}${pode('editar') ? ` · <button type="button" class="lnk" data-fonte="${esc(r.id)}">trocar</button>` : ''}</div></div>`;
+}
+function motivoModal(id, d, ids) {
+  const todos = id === '*', r = todos ? null : S.recs.get(id), atual = r ? motDia(r, d) : '', us = motivosUsados();
+  modal(`<h3>Motivo · ${esc(dSem(d))} ${esc(brData(d))}</h3><p class="note">${todos ? `Vale para as ${ids.length} atividade(s) não atendida(s) ou parcial(is) do dia.` : esc(r.ref.atividade)}</p>
+  <form id="fMot"><label class="fld"><span>Motivo</span><textarea name="tx" rows="3" class="inp" placeholder="Ex.: teste do poço de gás (Halliburton), frente paralisada">${esc(atual)}</textarea></label>
+  ${us.length ? `<div class="chips" style="justify-content:flex-start;margin:8px 0">${us.map(t => `<button type="button" class="chip" data-usa="${esc(t)}" style="font:inherit;font-size:13px;cursor:pointer;background:none">${esc(t)}</button>`).join('')}</div>` : ''}
+  ${!todos && ids.length > 1 ? `<label class="chk" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" name="todas"> Aplicar a todas as ${ids.length} não atendidas ou parciais do dia</label>` : ''}
+  <div class="row">${atual ? '<button class="btn del" type="button" id="motDel">Apagar</button>' : ''}<button class="btn" type="button" data-x>Cancelar</button><button class="btn pri" type="submit">Salvar</button></div></form>`);
+  for (const b of $('#mbox').querySelectorAll('[data-usa]')) b.onclick = () => { $('#fMot [name=tx]').value = b.dataset.usa; };
+  const grava = tx => { const alvo = todos || ($('#fMot [name=todas]') || {}).checked ? ids : [id]; for (const k of alvo) setEtapa(k, 'mot_' + d, tx ? { st: 'mot', tx } : { st: 'del' }); fechaModal(); toast(tx ? `Motivo registrado em ${alvo.length} atividade(s)` : 'Motivo apagado'); vProg(); };
+  $('#fMot').onsubmit = ev => { ev.preventDefault(); const tx = String($('#fMot [name=tx]').value || '').replace(/\s+/g, ' ').trim(); if (tx) grava(tx); };
+  if ($('#motDel')) $('#motDel').onclick = () => grava('');
+  $('#fMot [name=tx]').focus();
 }
 function foraHTML(d, L) {
   const au = foraAuto(d, L), ma = foraManual(d);
@@ -2675,7 +2695,9 @@ function dadosRDO(p, o = {}) {
   const D = { p, rot: rotP(p), obra: OBRA, cliente: ob.cliente || '', contratada: ob.contratada || '', semRot, sems, o };
   /* Programação */
   const LP = progRDO(p), fontes = LP.map(x => x.r.ref.fonte);
-  D.prog = { tem: LP.length > 0 || sems.length > 0, ader: aderencia(LP), cron: LP.filter(x => (x.r.ref.secao || 'Cronograma') === 'Cronograma').map(linhaAtiv), nd: LP.filter(x => x.r.ref.secao && x.r.ref.secao !== 'Cronograma').map(linhaAtiv) };
+  const la = x => { const o = linhaAtiv(x); o.mot = o.st === 'nao' || o.st === 'parc' ? motP(x.r, p) : ''; return o; };
+  D.prog = { tem: LP.length > 0 || sems.length > 0, ader: aderencia(LP), cron: LP.filter(x => (x.r.ref.secao || 'Cronograma') === 'Cronograma').map(la), nd: LP.filter(x => x.r.ref.secao && x.r.ref.secao !== 'Cronograma').map(la) };
+  { const fal = [...D.prog.cron, ...D.prog.nd].filter(x => x.st === 'nao' || x.st === 'parc'), m0 = fal.length > 1 && fal[0].mot && fal.every(x => x.mot === fal[0].mot) ? fal[0].mot : ''; D.prog.motG = m0; if (m0) for (const x of fal) x.mot = ''; }
   /* Avanço por atividade e não programadas */
   const progTags = new Set(LP.filter(x => (x.r.ref.fonte || '').startsWith('tag:')).map(x => x.r.ref.fonte.slice(4)));
   D.grupos = []; const fora = [];
@@ -2804,7 +2826,7 @@ function emailEnxuto(D) {
   const junta = X => { if (!X) return; for (const x of [...X.prog.cron, ...X.prog.nd]) if (x.tagApp) pres.add(compacto(x.tagApp)); for (const g of X.grupos || []) for (const i of g.itens) pres.add(compacto(i.tag)); };
   if (D.semana) { junta(D.o.diaDet); junta({ prog: D.semana.prog, grupos: [] }); } else junta(D);
   const AD = atenDistrib(AT, pres);
-  const tabProg = (L, sem) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade')}${th(sem ? 'Prog. sem.' : 'Prog.', 1)}${th(sem ? 'Real sem.' : 'Real', 1)}${th('Un')}${th('Situação')}</tr>${L.map(x => `<tr>${td(esc(x.l) + sub(x.sub))}${td(fm(x.prev), 'text-align:right')}${td('<b>' + fm(x.real) + '</b>', 'text-align:right')}${td(esc(x.un))}${td(`<b style="color:${stCor(x.st)}">${esc(x.txt)}</b>`)}</tr>${x.tagApp ? (h => h ? `<tr><td colspan="5" style="padding:0 8px 9px;border-bottom:1px solid ${LIN}">${h}</td></tr>` : '')(AD.naTag(x.tagApp, Pp, F)) : ''}`).join('')}</table>`;
+  const tabProg = (L, sem) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade')}${th(sem ? 'Prog. sem.' : 'Prog.', 1)}${th(sem ? 'Real sem.' : 'Real', 1)}${th('Un')}${th('Situação')}</tr>${L.map(x => `<tr>${td(esc(x.l) + sub(x.sub) + (x.mot ? `<br><span style="font-size:12px;color:#8a1c12"><b>Motivo:</b> ${esc(x.mot)}</span>` : ''))}${td(fm(x.prev), 'text-align:right')}${td('<b>' + fm(x.real) + '</b>', 'text-align:right')}${td(esc(x.un))}${td(`<b style="color:${stCor(x.st)}">${esc(x.txt)}</b>`)}</tr>${x.tagApp ? (h => h ? `<tr><td colspan="5" style="padding:0 8px 9px;border-bottom:1px solid ${LIN}">${h}</td></tr>` : '')(AD.naTag(x.tagApp, Pp, F)) : ''}`).join('')}</table>`;
   const tabFora = L => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade')}${th('Real', 1)}${th('Un')}${th('Origem')}</tr>${L.map(x => `<tr>${td(esc(x.l) + sub(x.sub))}${td('<b>' + esc(x.q) + '</b>', 'text-align:right')}${td(esc(x.un))}${td(esc(x.origem), `color:${MU}`)}</tr>`).join('')}</table>`;
   const ader = (A, rot, ctx) => { const c = A.pAtiv >= 80 ? OKc : A.pAtiv >= 50 ? PA : NAc; return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f3f3ef"><tr><td style="${P}padding:10px 12px">Aderência à programação semanal ${esc(rot)} ${ctx}: <b style="color:${c};font-size:18px">${Math.round(A.pAtiv)}%</b><br><span style="font-size:12px">${A.n} atividade(s) programada(s): <b style="color:${OKc}">${A.ok} atendida(s)</b> · <b style="color:${PA}">${A.parc} parcial(is)</b> · <b style="color:${NAc}">${A.nao} não atendida(s)</b></span></td></tr></table>`; };
   const blocoAtiv = (X, ctx, sem) => {
@@ -2812,6 +2834,7 @@ function emailEnxuto(D) {
     let h = '';
     if (pr.cron.length || pr.nd.length) {
       if (!sem) h += ader(pr.ader, rot, ctx);
+      if (pr.motG) h += `<p style="${P}margin:8px 0 0;color:#8a1c12"><b>Motivo das não atendidas:</b> ${esc(pr.motG)}</p>`;
       if (pr.cron.length) h += h3(`Programadas ${esc(rot)} · itens do cronograma`, pr.cron.length) + tabProg(pr.cron, sem);
       if (pr.nd.length) h += h3(`Programadas ${esc(rot)} · não detalhadas no cronograma`, pr.nd.length) + tabProg(pr.nd, sem);
       if (X.fora.length) h += h3(rot ? `Não programadas na ${esc(rot)}` : 'Não programadas', X.fora.length) + tabFora(X.fora);
@@ -2869,8 +2892,9 @@ function textoEnxuto(D) {
     const pr = X.prog;
     if (pr.cron.length || pr.nd.length) {
       if (!sem) L.push('', `Aderência à programação ${D.semRot} ${ctx}: ${Math.round(pr.ader.pAtiv)}% (${pr.ader.ok} atendidas, ${pr.ader.parc} parciais, ${pr.ader.nao} não atendidas)`);
-      if (pr.cron.length) { L.push('', `PROGRAMADAS ${D.semRot} - ITENS DO CRONOGRAMA`); for (const x of pr.cron) L.push(`- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}`); }
-      if (pr.nd.length) { L.push('', `PROGRAMADAS ${D.semRot} - NÃO DETALHADAS NO CRONOGRAMA`); for (const x of pr.nd) L.push(`- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}`); }
+      if (pr.motG) L.push(`Motivo das não atendidas: ${pr.motG}`);
+      if (pr.cron.length) { L.push('', `PROGRAMADAS ${D.semRot} - ITENS DO CRONOGRAMA`); for (const x of pr.cron) L.push(`- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}`); }
+      if (pr.nd.length) { L.push('', `PROGRAMADAS ${D.semRot} - NÃO DETALHADAS NO CRONOGRAMA`); for (const x of pr.nd) L.push(`- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}`); }
       if (X.fora.length) { L.push('', `NÃO PROGRAMADAS NA ${D.semRot}`); for (const x of X.fora) L.push(`- ${x.l}: ${x.q} ${x.un} (${x.sub})`); }
     } else if (X.fora.length) { L.push('', 'AVANÇO SEM PROGRAMAÇÃO SEMANAL'); for (const x of X.fora) L.push(`- ${x.l}: ${x.q} ${x.un} (${x.sub})`); }
   };
@@ -2909,8 +2933,9 @@ async function pdfEnxuto(D, share) {
     const pr = X.prog;
     if (pr.cron.length || pr.nd.length) {
       if (pr.ader.n) { tit(`Aderência à programação ${D.semRot} ${ctx}: ${Math.round(pr.ader.pAtiv)}%  (${pr.ader.ok} atendidas · ${pr.ader.parc} parciais · ${pr.ader.nao} não atendidas)`); y += 3; }
-      if (pr.cron.length) { tit(`Programadas ${D.semRot} · itens do cronograma`); tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.cron.map(x => [x.l + (x.sub ? '\n' + x.sub : ''), fm(x.prev), fm(x.real), x.un, x.txt])); }
-      if (pr.nd.length) { tit(`Programadas ${D.semRot} · não detalhadas no cronograma`); tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.nd.map(x => [x.l + (x.sub ? '\n' + x.sub : ''), fm(x.prev), fm(x.real), x.un, x.txt])); }
+      if (pr.motG) { doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(138, 28, 18); const ls = doc.splitTextToSize(pdfTxt('Motivo das não atendidas: ' + pr.motG), 184); doc.text(ls, M + 3, y); doc.setTextColor(0); y += ls.length * 4.5 + 3; }
+      if (pr.cron.length) { tit(`Programadas ${D.semRot} · itens do cronograma`); tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.cron.map(x => [x.l + (x.sub ? '\n' + x.sub : '') + (x.mot ? '\nMotivo: ' + x.mot : ''), fm(x.prev), fm(x.real), x.un, x.txt])); }
+      if (pr.nd.length) { tit(`Programadas ${D.semRot} · não detalhadas no cronograma`); tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.nd.map(x => [x.l + (x.sub ? '\n' + x.sub : '') + (x.mot ? '\nMotivo: ' + x.mot : ''), fm(x.prev), fm(x.real), x.un, x.txt])); }
       if (X.fora.length) { tit(D.semRot ? `Não programadas na ${D.semRot}` : 'Não programadas'); tab(['Atividade', 'Real', 'Un', 'Origem'], X.fora.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); }
     } else if (X.fora.length) { tit('Avanço sem programação semanal'); tab(['Atividade', 'Real', 'Un', 'Origem'], X.fora.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); }
   };
