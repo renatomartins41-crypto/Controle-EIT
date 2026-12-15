@@ -235,7 +235,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.5';
+const VERSAO_APP = '10.6';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -947,7 +947,7 @@ async function lerArquivo(file) {
       const v = (T[m.s.r] || [])[m.s.c] ?? '';
       for (let r = m.s.r; r <= m.e.r; r++) { T[r] = T[r] || []; for (let c = m.s.c; c <= m.e.c; c++) if (!(r === m.s.r && c === m.s.c)) T[r][c] = v; }
     }
-    abas[n] = A.map((l, i) => Array.from(l || [], (c, j) => ({ s: String(c ?? '').replace(/\s+/g, ' ').trim(), v: ((B[i] || [])[j]) ?? '' })));
+    abas[n] = A.map((l, i) => Array.from(l || [], (c, j) => { const o = { s: String(c ?? '').replace(/\s+/g, ' ').trim(), v: ((B[i] || [])[j]) ?? '' }; if (!o.s || o.s === '0') { const x = ws[XLSX.utils.encode_cell({ r: i, c: j })]; if (x && x.f) { o.f = String(x.f); o.s = ''; o.v = ''; } } return o; }));
   }
   return { tipo: 'xlsx', abas };
 }
@@ -1762,25 +1762,26 @@ function paraData(c, ano) {
   m = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/.exec(t); if (m) return `${m[3] ? (m[3].length === 2 ? '20' + m[3] : m[3]) : ano}-${pad2(m[2])}-${pad2(m[1])}`;
   return '';
 }
+const fTxt = c => { if (!c) return ''; if (c.s) return c.s; const m = c.f ? [...c.f.matchAll(/"((?:[^"]|"")*)"/g)].map(x => x[1]).filter(Boolean) : []; return m.length ? m[m.length - 1] : ''; };
 function lerProgramacao(abas) {
   for (const [aba, L] of Object.entries(abas)) {
     let h = -1; for (let i = 0; i < Math.min(40, L.length); i++) if ((L[i] || []).some(c => norm(c.s) === 'atividade')) { h = i; break; }
     if (h < 0) continue;
     const H = (L[h] || []).map(c => norm(c.s)), col = (...ns) => H.findIndex(x => ns.includes(x));
     const cA = col('atividade'), cEdt = col('edt'), cIt = col('item'), cD = col('disciplina'), cE = col('area', 'local', 'frente'), cF = H.findIndex(x => /^qtd prev/.test(x)), cU = col('un', 'unid', 'unidade');
-    let pr = -1; for (let i = h + 1; i < h + 6 && i < L.length; i++) if ((L[i] || []).some(c => norm(c.s) === 'prev')) { pr = i; break; }
+    let pr = -1; for (let i = h + 1; i < h + 6 && i < L.length; i++) if ((L[i] || []).some(c => norm(fTxt(c)) === 'prev')) { pr = i; break; }
     if (pr < 0 || cA < 0) continue;
     const topo = L.slice(0, h).flat().map(c => c.s).join(' '), ano = (/(20\d{2})/.exec(topo) || [])[1] || String(new Date().getFullYear());
-    const dias = []; (L[pr] || []).forEach((c, j) => { if (norm(c.s) === 'prev') dias.push({ j, d: paraData((L[h] || [])[j], ano) }); });
+    const dias = []; (L[pr] || []).forEach((c, j) => { if (norm(fTxt(c)) === 'prev') dias.push({ j, d: paraData((L[h] || [])[j], ano) }); });
     if (dias.some(x => !x.d)) { const m = /(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\s*a\s*\d{1,2}\/\d{1,2}(?:\/(\d{4}))?/.exec(topo); if (m) { const x = new Date(`${m[3] || m[4] || ano}-${pad2(m[2])}-${pad2(m[1])}T12:00:00`); dias.forEach((y, k) => { const z = new Date(x); z.setDate(z.getDate() + k); y.d = `${z.getFullYear()}-${pad2(z.getMonth() + 1)}-${pad2(z.getDate())}`; }); } }
     if (!dias.length || dias.some(x => !x.d)) throw new Error('Não consegui ler as datas dos dias da programação.');
-    const itens = [], pais = {}; let secao = 'Cronograma';
+    const itens = [], pais = {}; let secao = 'Cronograma', nIt = 0;
     for (let i = pr + 1; i < L.length; i++) {
       const l = L[i] || [], g = j => (j >= 0 ? ((l[j] || {}).s || '') : '').trim(), na = norm(g(0));
-      if (/nao detalhad/.test(na)) { secao = 'Não detalhada no cronograma'; continue; }
-      if (/fora da programa/.test(na)) { secao = 'Fora da programação'; continue; }
+      if (/nao detalhad/.test(na)) { secao = 'Não detalhada no cronograma'; nIt = 0; continue; }
+      if (/fora da programa/.test(na)) { secao = 'Fora da programação'; nIt = 0; continue; }
       const at = g(cA); if (!at) continue;
-      const it = g(cIt), edt = g(cEdt);
+      const it = g(cIt) || (cIt >= 0 && (l[cIt] || {}).f ? String(++nIt) : ''), edt = g(cEdt);
       if (!it && edt) { pais[edt.split('.').length] = at.replace(/\s*\(\d+ atividades?\)\s*$/i, ''); continue; }
       if (!it && secao === 'Cronograma') continue;
       const prev = {}, real = {}; let tot = 0;
@@ -1795,7 +1796,7 @@ function lerProgramacao(abas) {
     const mapa = { realCol: Object.fromEntries(dias.map(x => [x.d, colLetra(x.j + 2)])), cA: colLetra(cA + 1), cD: cD >= 0 ? colLetra(cD + 1) : '', cE: cE >= 0 ? colLetra(cE + 1) : '', cU: cU >= 0 ? colLetra(cU + 1) : '', foraIni, passo };
     return { aba, dias: dias.map(x => x.d), itens, mapa };
   }
-  throw new Error('Não encontrei a tabela da programação (coluna "Atividade" e colunas Prev/Real por dia).');
+  throw new Error('Não encontrei a tabela da programação (coluna "Atividade" e colunas Prev/Real por dia). Se a planilha foi alterada, abra no Excel, salve e importe de novo.');
 }
 /* ---------- De onde vem o realizado ---------- */
 function fontesDisp() {

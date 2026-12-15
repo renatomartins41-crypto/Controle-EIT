@@ -1,4 +1,4 @@
-# Controle de Obra · Cluster 8 — versão 10.5
+# Controle de Obra · Cluster 8 — versão 10.6
 
 App web instalável (PWA) para controle de campo de:
 
@@ -163,3 +163,8 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - Infraestrutura passa a contar "itens" (trechos e caixas); no RDO, as caixas aparecem como "caixa/caixas".
 - Os dados das 11 caixas e dos 4 bancos de fibra entram pelo arquivo `Atualizacao_Cluster8_caixas_e_fibra.json` (Ajustes → Restaurar cópia). Coordenadas e cotas ficam na observação da etapa Instalação.
 - Alterações de campo ainda sem revisão do projeto: registre como ponto de atenção ligado à TAG e resolva quando a revisão sair.
+
+## Novidades da versão 10.6
+
+- **Programação semanal com fórmulas:** o app reconhece a planilha da contratada mesmo quando as datas dos dias, a linha Prev/Real e a numeração dos itens são fórmulas salvas sem o resultado calculado (caso da S51). As datas saem do texto do período ("14/12 a 18/12").
+- Se ainda assim a tabela não for encontrada, a mensagem orienta: abrir no Excel, salvar e importar de novo.
