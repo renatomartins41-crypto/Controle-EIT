@@ -7,9 +7,12 @@
    Para mudar etapas ou campos, edite estas listas e aumente VERSAO no sw.js. */
 const RES = { k: 'res', l: 'Resultado', t: 'sel', o: ['Aprovado', 'Reprovado'] };
 const NA = v => /^(n\s*\/?\s*a|-+|na)$/i.test(String(v ?? '').trim());
-const TIPOS_EQ = ['Transformador', 'Placas fotovoltaicas', 'Poste de iluminação', 'Poste da concessionária', 'Medidor de energia', 'Poste de SPDA', 'Malha de aterramento', 'Hastes de aterramento', 'Caixa / poço de inspeção', 'Captores e descidas (SPDA)', 'Eletrocentro', 'Biruta', 'Compressor', 'Painel / eletrocentro', 'Outro'];
+const METROS_TIPO = ['Fibra óptica', 'Malha de aterramento'];
+const SO_LISTA = ['Compressor', 'Placas fotovoltaicas', 'Biruta', 'Câmera CFTV', 'Fibra óptica'];
+const MAL = ['Malha de aterramento'], HST = ['Hastes de aterramento'], PCO = ['Poste da concessionária'], MH = [...MAL, ...HST], MHP = [...MH, ...PCO];
+const TIPOS_EQ = ['Transformador', 'Placas fotovoltaicas', 'Poste de iluminação', 'Poste da concessionária', 'Medidor de energia', 'Poste de SPDA', 'Malha de aterramento', 'Hastes de aterramento', 'Caixa / poço de inspeção', 'Captores e descidas (SPDA)', 'Eletrocentro', 'Biruta', 'Compressor', 'Câmera CFTV', 'Fibra óptica', 'Painel / eletrocentro', 'Outro'];
 /* Grupos do panorama e do RDO: os equipamentos se dividem em Equipamentos, Aterramento, SPDA e Iluminação pelo tipo */
-const GRUPO_EQ = { 'Malha de aterramento': 'aterr', 'Hastes de aterramento': 'aterr', 'Caixa / poço de inspeção': 'aterr', 'Poste de SPDA': 'spda', 'Captores e descidas (SPDA)': 'spda', 'Poste de iluminação': 'ilum' };
+const GRUPO_EQ = { 'Malha de aterramento': 'aterr', 'Hastes de aterramento': 'aterr', 'Caixa / poço de inspeção': 'aterr', 'Poste de SPDA': 'spda', 'Captores e descidas (SPDA)': 'spda', 'Poste de iluminação': 'ilum', 'Câmera CFTV': 'tele', 'Fibra óptica': 'tele' };
 const grupoDe = r => r.mod === 'equip' ? GRUPO_EQ[r.ref.tipo] || 'equip' : r.mod;
 const MODS = {
   cabos: {
@@ -38,7 +41,7 @@ const MODS = {
       { k: 'doc', l: 'Lista de origem', sin: ['documento', 'lista'] }
     ],
     etapas: [
-      { k: 'lanc', l: 'Lançamento conforme DE x PARA', c: 'Lançamento', x: [{ k: 'comp', l: 'Comprimento lançado (m)', t: 'num' }] },
+      { k: 'lanc', l: 'Lançamento conforme DE x PARA', c: 'Lançamento', dia: 1, x: [{ k: 'comp', l: 'Comprimento lançado (m)', t: 'num' }] },
       { k: 'amar', l: 'Amarração', c: 'Amarração' },
       { k: 'term1', l: 'Terminação 1ª ponta', c: 'Term. 1ª' },
       { k: 'term2', l: 'Terminação 2ª ponta', c: 'Term. 2ª' },
@@ -120,14 +123,14 @@ const MODS = {
     ]
   },
   infra: {
-    nome: 'Infraestrutura', curto: 'Infraestrutura', um: 'trecho', ums: 'trechos',
+    nome: 'Infraestrutura', curto: 'Infraestrutura', um: 'item', ums: 'itens',
     titulo: 'CONTROLE DE MONTAGEM DE INFRAESTRUTURA',
     filtro: { k: 'tipo', l: 'Todos os tipos', o: ['Banco de dutos', 'Eletrocalha', 'Eletroduto', 'Leito', 'Perfilado', 'Caixa de passagem'] },
     chave: r => normTag(r.tag),
     sub: r => [r.tipo, r.dimensao, r.local].filter(Boolean).join(' · ') || '—',
     sub2: r => [r.comp ? 'previsto ' + r.comp + ' m' : '', r.doc].filter(Boolean).join(' · '),
     ref: [
-      { k: 'tag', l: 'Identificação do trecho', sin: ['trecho', 'tag', 'identificacao'] },
+      { k: 'tag', l: 'Identificação (trecho ou caixa)', sin: ['trecho', 'tag', 'identificacao'] },
       { k: 'tipo', l: 'Tipo', o: ['Banco de dutos', 'Eletrocalha', 'Eletroduto', 'Leito', 'Perfilado', 'Caixa de passagem'], sin: ['tipo'] },
       { k: 'dimensao', l: 'Dimensão (ex.: 1", 300x100)', sin: ['dimensao', 'diametro', 'bitola'] },
       { k: 'local', l: 'Local / de - para', sin: ['local', 'area'] },
@@ -137,10 +140,23 @@ const MODS = {
     etapas: [
       { k: 'mont', l: 'Montado', c: 'Montado', x: [{ k: 'comp', l: 'Comprimento montado (m)', t: 'num' }] },
       { k: 'sup', l: 'Suportado', c: 'Suportado' },
-      { k: 'aterr', l: 'Aterrado / equipotencializado', c: 'Aterrado' }
+      { k: 'aterr', l: 'Aterrado / equipotencializado', c: 'Aterrado' },
+      { k: 'vala', l: 'Abertura de vala', c: 'Vala', soTipos: ['Banco de dutos'], dia: 1 },
+      { k: 'eletr', l: 'Montagem de eletrodutos', c: 'Eletrodutos', soTipos: ['Banco de dutos'], dia: 1 },
+      { k: 'forma', l: 'Montagem de forma', c: 'Forma', soTipos: ['Banco de dutos'], dia: 1 },
+      { k: 'concr', l: 'Concretagem', c: 'Concretagem', soTipos: ['Banco de dutos'], dia: 1 },
+      { k: 'fita', l: 'Fita de sinalização', c: 'Fita', soTipos: ['Banco de dutos'], dia: 1 },
+      { k: 'reat', l: 'Reaterro', c: 'Reaterro', soTipos: ['Banco de dutos'], dia: 1 },
+      { k: 'cinst', l: 'Instalação', c: 'Instalação', soTipos: ['Caixa de passagem'] },
+      { k: 'cdim', l: 'Dimensões', c: 'Dimensões', soTipos: ['Caixa de passagem'], x: [{ k: 'med', l: 'Dimensões medidas' }] },
+      { k: 'creat', l: 'Reaterro', c: 'Reaterro', soTipos: ['Caixa de passagem'] },
+      { k: 'caterr', l: 'Aterramento', c: 'Aterramento', soTipos: ['Caixa de passagem'] },
+      { k: 'cacab', l: 'Acabamento', c: 'Acabamento', soTipos: ['Caixa de passagem'] },
+      { k: 'ctampa', l: 'Tampa', c: 'Tampa', soTipos: ['Caixa de passagem'] },
+      { k: 'cident', l: 'Identificação', c: 'Identificação', soTipos: ['Caixa de passagem'] }
     ],
     /* N/A automático conforme o tipo do trecho */
-    naTipo: { 'Banco de dutos': { sup: 'N/A: banco de dutos enterrado', aterr: 'N/A: banco de dutos enterrado' }, 'Eletroduto': { aterr: 'N/A: eletroduto (altere se precisar)' }, 'Caixa de passagem': { aterr: 'N/A: caixa de passagem (altere se precisar)' } },
+    naTipo: { 'Eletroduto': { aterr: 'N/A: eletroduto (altere se precisar)' } },
     modelo: [
       ['Trecho', r => r.ref.tag, 16], ['Tipo', r => r.ref.tipo, 14], ['Dimensão', r => r.ref.dimensao, 11], ['Local', r => r.ref.local, 22],
       ['Comprimento Previsto (m)', r => num(r.ref.comp), 11], ['Montado', 'mont', 10], ['Metros Montados', r => metrosItem(r).m || '', 10],
@@ -153,7 +169,7 @@ const MODS = {
     filtro: { k: 'tipo', l: 'Todos os tipos', o: TIPOS_EQ },
     chave: r => normTag(r.tag),
     sub: r => [r.tipo, r.descricao, r.local].filter(Boolean).join(' · ') || '—',
-    sub2: r => [r.qtd ? 'previsto ' + r.qtd + ' un' : '', r.doc].filter(Boolean).join(' · '),
+    sub2: r => [r.qtd ? 'previsto ' + r.qtd + (['Fibra óptica', 'Malha de aterramento'].includes(r.tipo) ? ' m' : ' un') : '', r.doc].filter(Boolean).join(' · '),
     ref: [
       { k: 'tag', l: 'TAG / identificação', sin: ['tag', 'identificacao'] },
       { k: 'tipo', l: 'Tipo', o: TIPOS_EQ, sin: ['tipo'] },
@@ -163,27 +179,43 @@ const MODS = {
       { k: 'doc', l: 'Documento / referência', sin: ['documento', 'desenho'] }
     ],
     etapas: [
-      { k: 'base', l: 'Base / fundação liberada', c: 'Base' },
-      { k: 'mont', l: 'Montagem / posicionamento', c: 'Montagem' },
-      { k: 'fix', l: 'Fixação / nivelamento', c: 'Fixação' },
-      { k: 'aterr', l: 'Aterramento', c: 'Aterramento' },
-      { k: 'conex', l: 'Conexão elétrica', c: 'Conexão elét.' },
-      { k: 'ident', l: 'Identificação / plaquetas', c: 'Identificação' },
-      { k: 'teste', l: 'Teste / energização', c: 'Teste', teste: 1, x: [{ k: 'cert', l: 'Nº do relatório' }, RES] },
-      { k: 'spda', l: 'Instalação do SPDA', c: 'SPDA', soTipos: ['Eletrocentro'] }
+      { k: 'base', l: 'Base / fundação liberada', c: 'Base', naoTipos: MHP },
+      { k: 'mont', l: 'Montagem / posicionamento', c: 'Montagem', naoTipos: MAL },
+      { k: 'fix', l: 'Fixação / nivelamento', c: 'Fixação', naoTipos: MHP },
+      { k: 'aterr', l: 'Aterramento', c: 'Aterramento', naoTipos: MH },
+      { k: 'conex', l: 'Conexão elétrica', c: 'Conexão elét.', naoTipos: MHP },
+      { k: 'ident', l: 'Identificação / plaquetas', c: 'Identificação', naoTipos: MHP },
+      { k: 'teste', l: 'Teste / energização', c: 'Teste', teste: 1, x: [{ k: 'cert', l: 'Nº do relatório' }, RES], naoTipos: MHP },
+      { k: 'spda', l: 'Instalação do SPDA', c: 'SPDA', soTipos: ['Eletrocentro'] },
+      { k: 'vala', l: 'Abertura de vala', c: 'Vala', soTipos: MAL, dia: 1 },
+      { k: 'cabo', l: 'Lançamento do cabo de aterramento', c: 'Cabo de aterramento', soTipos: MAL, dia: 1 },
+      { k: 'reat', l: 'Reaterro e compactação', c: 'Reaterro', soTipos: MAL, dia: 1 },
+      { k: 'perf', l: 'Perfuração para instalação dos postes', c: 'Perfuração', soTipos: PCO, x: [{ k: 'un', l: 'Postes concluídos (un)', t: 'num' }] },
+      { k: 'conc', l: 'Concretagem da base', c: 'Concretagem', soTipos: PCO, x: [{ k: 'un', l: 'Postes concluídos (un)', t: 'num' }] },
+      { k: 'isol', l: 'Instalação dos isoladores', c: 'Isoladores', soTipos: PCO },
+      { k: 'trafo', l: 'Instalação do transformador', c: 'Transformador', soTipos: PCO },
+      { k: 'chave', l: 'Instalação da chave seccionadora', c: 'Chave seccionadora', soTipos: PCO },
+      { k: 'cabmt', l: 'Lançamento e fixação do cabo de média tensão', c: 'Cabo de média', soTipos: PCO, x: [{ k: 'comp', l: 'Metros lançados (m)', t: 'num' }] },
+      { k: 'infra', l: 'Infraestrutura montada', c: 'Infra', soTipos: SO_LISTA },
+      { k: 'lcab', l: 'Cabos lançados', c: 'Cabos lançados', soTipos: SO_LISTA, x: [{ k: 'cabo', l: 'Cabo (identificação)' }, { k: 'comp', l: 'Metros lançados (m)', t: 'num' }] },
+      { k: 'fus1', l: 'Fusão / terminação no Cluster 8', c: 'Fusão Cluster 8', soTipos: SO_LISTA },
+      { k: 'fus2', l: 'Fusão / terminação no eletrocentro da UTG', c: 'Fusão UTG', soTipos: SO_LISTA },
+      { k: 'conect', l: 'Conexão das hastes à malha (conector)', c: 'Conexão à malha', soTipos: HST, x: [{ k: 'un', l: 'Hastes conectadas (un)', t: 'num' }] },
+      { k: 'tmal', l: 'Teste da malha de aterramento', c: 'Teste da malha', teste: 1, soTipos: MAL, x: [{ k: 'cert', l: 'Nº do relatório' }, { k: 'ohm', l: 'Resistência medida (Ω)', t: 'num' }, RES] }
     ],
     /* Nome da etapa conforme o tipo de equipamento */
-    rotTipo: { 'Eletrocentro': { mont: 'Posicionamento', fix: 'Fixação na base' } },
+    rotTipo: { 'Eletrocentro': { mont: 'Posicionamento', fix: 'Fixação na base' }, 'Hastes de aterramento': { mont: 'Cravação das hastes' }, 'Poste da concessionária': { mont: 'Posicionamento e nivelamento', aterr: 'Aterramento' },
+      'Compressor': { mont: 'Posicionamento', fix: 'Fixação', aterr: 'Aterramento', conex: 'Cabos ligados' },
+      'Placas fotovoltaicas': { mont: 'Instalação das placas', aterr: 'Aterramento', conex: 'Cabos ligados' },
+      'Biruta': { base: 'Base / fundação', mont: 'Montagem do mastro e da biruta', aterr: 'Aterramento', conex: 'Cabos ligados' },
+      'Câmera CFTV': { mont: 'Montagem da câmera e do suporte', aterr: 'Aterramento', conex: 'Cabos ligados', teste: 'Teste de imagem' },
+      'Fibra óptica': { mont: 'Lançamento da fibra', teste: 'Certificação (teste OTDR / power meter)' } },
     naTipo: {
       'Eletrocentro': { base: 'N/A (altere se precisar)', conex: 'N/A (altere se precisar)', ident: 'N/A (altere se precisar)', teste: 'N/A (altere se precisar)' },
       'Captores e descidas (SPDA)': { base: 'N/A', fix: 'N/A (altere se precisar)', conex: 'N/A', ident: 'N/A (altere se precisar)', teste: 'N/A (altere se tiver medição)' },
       'Poste de iluminação': { teste: 'N/A (altere se precisar)' },
-      'Biruta': { conex: 'N/A: biruta sem ligação elétrica (altere se tiver iluminação)', teste: 'N/A (altere se precisar)' },
-      'Poste da concessionária': { fix: 'N/A (altere se precisar)', aterr: 'N/A (altere se precisar)', conex: 'N/A: rede da concessionária', ident: 'N/A (altere se precisar)', teste: 'N/A (altere se precisar)' },
       'Medidor de energia': { base: 'N/A (altere se precisar)' },
       'Poste de SPDA': { fix: 'N/A (altere se precisar)', conex: 'N/A (altere se precisar)', ident: 'N/A (altere se precisar)', teste: 'N/A (altere se precisar)' },
-      'Malha de aterramento': { base: 'N/A', fix: 'N/A', aterr: 'N/A: é o próprio aterramento', conex: 'N/A (altere se precisar)', ident: 'N/A', teste: 'N/A (altere se tiver medição de resistência)' },
-      'Hastes de aterramento': { base: 'N/A', fix: 'N/A', aterr: 'N/A: é o próprio aterramento', conex: 'N/A (altere se precisar)', ident: 'N/A', teste: 'N/A (altere se precisar)' },
       'Caixa / poço de inspeção': { fix: 'N/A', aterr: 'N/A', conex: 'N/A', teste: 'N/A' }
     },
     modelo: [
@@ -203,7 +235,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.1';
+const VERSAO_APP = '10.5';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -265,6 +297,14 @@ const gdb = {
   get(k) { return new Promise(ok => { try { const q = this.db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result ? q.result.v : null); q.onerror = () => ok(null); } catch (e) { ok(null); } }); },
   put(k, v) { return new Promise(ok => { try { const t = this.db.transaction('kv', 'readwrite'); t.objectStore('kv').put({ k, v }); t.oncomplete = ok; t.onerror = () => ok(); } catch (e) { ok(); } }); }
 };
+/* Fotos: banco próprio, só neste aparelho (não sincronizam) */
+const fdb = {
+  db: null,
+  open() { return new Promise(ok => { try { const r = indexedDB.open('controle-ei-fotos', 1); r.onupgradeneeded = () => r.result.createObjectStore('f', { keyPath: 'id' }); r.onsuccess = () => { this.db = r.result; ok(); }; r.onerror = () => ok(); } catch (e) { ok(); } }); },
+  async all(obra) { if (!this.db) await this.open(); return new Promise(ok => { try { const q = this.db.transaction('f').objectStore('f').getAll(); q.onsuccess = () => ok((q.result || []).filter(f => f.obra === obra)); q.onerror = () => ok([]); } catch (e) { ok([]); } }); },
+  async put(f) { if (!this.db) await this.open(); return new Promise(ok => { try { const t = this.db.transaction('f', 'readwrite'); t.objectStore('f').put(f); t.oncomplete = ok; t.onerror = () => ok(); } catch (e) { ok(); } }); },
+  async del(ids) { if (!this.db) await this.open(); return new Promise(ok => { try { const t = this.db.transaction('f', 'readwrite'); for (const id of [].concat(ids)) t.objectStore('f').delete(id); t.oncomplete = ok; t.onerror = () => ok(); } catch (e) { ok(); } }); }
+};
 const saveCfg = () => { const id = {}, ob = {}; for (const [k, v] of Object.entries(S.cfg)) (IDENT.includes(k) ? id : ob)[k] = v; gdb.put('ident', id); gdb.put('obras', OB); return idb.put('kv', { k: 'cfg', v: ob }).catch(() => {}); };
 async function abrirObra(id) {
   const o = OB.lista.find(x => x.id === id) || OB.lista[0];
@@ -276,6 +316,29 @@ async function abrirObra(id) {
   const c = (await idb.all('kv')).find(x => x.k === 'cfg'); S.cfg.lastSrv = 0; S.cfg.lastSync = 0;
   if (c) for (const [k, v] of Object.entries(c.v)) if (!IDENT.includes(k)) S.cfg[k] = v;
   const b = $('#brandTxt'); if (b) b.textContent = OBRA;
+  S.fotos = await fdb.all(o.id);
+  migraMalha();
+}
+function migraMalha() {
+  for (const r of S.recs.values()) {
+    if (!vivo(r) || r.mod !== 'equip' || r.ref.tipo !== 'Malha de aterramento' || r.et.cabo) continue;
+    const m = r.et.mont; if (!m || m.st !== 'ok') continue;
+    const now = Date.now();
+    for (const k of ['vala', 'cabo', 'reat']) r.et[k] = { st: 'ok', data: m.data, at: now, by: m.by, obs: 'convertido da montagem' };
+    tocar(r);
+  }
+  for (const r of S.recs.values()) {
+    if (!vivo(r) || r.mod !== 'equip' || r.ref.tipo !== 'Hastes de aterramento' || r.et.conect) continue;
+    const m = r.et.mont; if (!m || m.st !== 'ok') continue;
+    r.et.conect = { st: 'ok', data: m.data, at: Date.now(), by: m.by, obs: 'convertido da instalação' }; tocar(r);
+  }
+  for (const r of S.recs.values()) {
+    if (!vivo(r) || r.mod !== 'equip' || r.ref.tipo !== 'Poste da concessionária' || r.et.perf) continue;
+    if (r.et.aterr && r.et.aterr.st === 'na' && r.et.aterr.auto) r.et.aterr = dicaNA(r.et.aterr.obs, Date.now(), S.cfg.user);
+    const u = metrosItem(r).u || 0, q = nn(r.ref.qtd) || 0; if (!u) continue;
+    r.et.perf = u >= q && q ? { st: 'ok', un: u, data: (r.et.mont || {}).data || hoje(), at: Date.now(), by: S.cfg.user, obs: 'convertido do posicionamento' } : { st: '', un: u, at: Date.now(), by: S.cfg.user, obs: `${u} de ${q} perfurados (convertido do posicionamento)` };
+    tocar(r);
+  }
 }
 const slug = t => norm(t).replace(/\s+/g, '-').slice(0, 40) || 'obra';
 function mesclarObras(lista) {
@@ -314,21 +377,27 @@ const porTag = (a, b) => a.ref.tag.localeCompare(b.ref.tag, 'pt-BR', { numeric: 
 function estado(et, e) {
   if (!e) return '';
   if (e.st === 'na') return 'na';
+  if (e.st === 'prog') return 'prog';
   if (e.st !== 'ok') return '';
   if (et.teste) { if (e.res === 'Reprovado') return 'fail'; if (e.res !== 'Aprovado') return 'and'; }
   return 'ok';
 }
 const feita = s => s === 'ok' || s === 'na';
 /* Etapas que valem para o item (algumas só existem para um tipo, ex.: SPDA do eletrocentro) e o nome conforme o tipo */
-const ets = r => MODS[r.mod].etapas.filter(e => !e.soTipos || e.soTipos.includes(r.ref.tipo));
+const valeE = (e, r) => r.mod === 'infra' && ['Banco de dutos', 'Caixa de passagem'].includes(r.ref.tipo) ? !!(e.soTipos && e.soTipos.includes(r.ref.tipo)) : r.mod === 'equip' && SO_LISTA.includes(r.ref.tipo) ? ORD_TIPO[r.ref.tipo].includes(e.k) : (!e.soTipos || e.soTipos.includes(r.ref.tipo)) && !(e.naoTipos || []).includes(r.ref.tipo);
+const ORD_TIPO = { 'Poste da concessionária': ['perf', 'mont', 'conc', 'isol', 'trafo', 'chave', 'cabmt', 'aterr'],
+  'Compressor': ['mont', 'fix', 'aterr', 'infra', 'lcab', 'conex'], 'Placas fotovoltaicas': ['mont', 'aterr', 'lcab', 'conex'],
+  'Biruta': ['base', 'mont', 'aterr', 'infra', 'lcab', 'conex'], 'Câmera CFTV': ['mont', 'aterr', 'infra', 'lcab', 'conex', 'teste'], 'Fibra óptica': ['mont', 'fus1', 'fus2', 'teste'] };
+const cE = (e, r) => { const t = ((MODS[r.mod].rotTipo || {})[r.ref.tipo] || {})[e.k]; return t || e.c || e.l; };
+const ets = r => { const L = MODS[r.mod].etapas.filter(e => valeE(e, r)), o = r.mod === 'equip' && ORD_TIPO[r.ref.tipo]; return o ? L.sort((a, b) => o.indexOf(a.k) - o.indexOf(b.k)) : L; };
 const rotE = (e, r) => ((MODS[r.mod].rotTipo || {})[r.ref.tipo] || {})[e.k] || e.l;
 function status(r) {
-  const E = ets(r); let n = 0, fail = 0, any = 0;
-  for (const et of E) { const s = estado(et, r.et[et.k]); if (feita(s)) n++; if (s === 'fail') fail++; if (s) any++; }
-  const tot = E.length;
+  const E = ets(r); let n = 0, fail = 0, any = 0, na = 0;
+  for (const et of E) { const s = estado(et, r.et[et.k]); if (s === 'na') { na++; continue; } if (s === 'ok') n++; if (s === 'fail') fail++; if (s) any++; }
+  const tot = E.length - na;
   if (!any && (r.mod === 'infra' || r.mod === 'equip') && meds(r).length) any = 1;
-  if (n === tot) return { k: 'ok', l: 'Concluído', n, tot };
-  return { k: fail ? 'fail' : 'pend', l: fail ? 'Pendente · teste reprovado' : any ? 'Pendente' : 'Não iniciado', n, tot, ini: !!any };
+  if (n === tot) return { k: 'ok', l: 'Concluído', n, tot, na };
+  return { k: fail ? 'fail' : 'pend', l: fail ? 'Em andamento · teste reprovado' : any ? 'Em andamento' : 'Não iniciado', n, tot, na, ini: !!any };
 }
 const pendentes = r => ets(r).filter(et => !feita(estado(et, r.et[et.k])));
 
@@ -336,7 +405,7 @@ const pendentes = r => ets(r).filter(et => !feita(estado(et, r.et[et.k])));
 function stats(m, dia) {
   const M = MODS[m], rs = doMod(m);
   const et = M.etapas.map(e => { let ok = 0, na = 0, d = 0;
-    let ap = 0; for (const r of rs) { if (e.soTipos && !e.soTipos.includes(r.ref.tipo)) continue; ap++; const x = r.et[e.k], s = estado(e, x); if (s === 'ok') { ok++; if (dia && noDia(x.data, dia)) d++; } if (s === 'na') na++; }
+    let ap = 0; for (const r of rs) { if (!valeE(e, r)) continue; ap++; const x = r.et[e.k], s = estado(e, x); if (s === 'ok') { ok++; if (dia && noDia(x.data, dia)) d++; } if (s === 'na') na++; }
     return { e, ok, na, d, aplic: ap - na }; }).filter(x => x.aplic > 0 || !x.e.soTipos);
   let conc = 0, concDia = 0;
   const movDia = [];
@@ -345,7 +414,9 @@ function stats(m, dia) {
     if (dia) {
       const feitasDia = ets(r).filter(e => estado(e, r.et[e.k]) === 'ok' && noDia(r.et[e.k].data, dia));
       const md = m === 'infra' || m === 'equip' ? metrosItem(r, dia) : null;
-      if (feitasDia.length || (md && (md.d || md.ud))) movDia.push({ r, ets: feitasDia, st, md });
+      const det = ets(r).filter(e => e.dia).map(e => ({ e, d: somaEt(r, e.k, dia), t: somaEt(r, e.k) })).filter(x => x.d);
+      if (md) md.det = det;
+      if (feitasDia.length || det.length || (md && (md.d || md.ud))) movDia.push({ r, ets: feitasDia.filter(e => !det.some(x => x.e.k === e.k)), st, md });
       if (st.k === 'ok') { const datas = ets(r).map(e => r.et[e.k] && r.et[e.k].st === 'ok' ? r.et[e.k].data || '' : '').filter(Boolean).sort(); if (datas.length && noDia(datas[datas.length - 1], dia)) concDia++; }
     }
   }
@@ -356,13 +427,17 @@ function stats(m, dia) {
 
 /* ================= METROS, ROTAS E INFRAESTRUTURA ================= */
 const meds = r => Object.entries(r.et || {}).filter(([k, v]) => k.startsWith('m_') && v && v.st === 'med').map(([k, v]) => ({ k, ...v })).sort((a, b) => (a.data || '').localeCompare(b.data || '') || a.at - b.at);
+const medsEt = (r, k) => meds(r).filter(x => x.e === k);
+const somaEt = (r, k, dia) => medsEt(r, k).reduce((a, x) => a + (dia ? (noDia(x.data, dia) ? nn(x.qtd) : 0) : nn(x.qtd)), 0);
+const prevM = r => r.mod === 'cabos' ? nn(r.ref.comp) : r.mod === 'infra' ? nn(r.ref.comp) : ['Fibra óptica', 'Malha de aterramento'].includes(r.ref.tipo) ? nn(r.ref.qtd) : 0;
 const nn = v => { const x = num(v); return typeof x === 'number' ? x : 0; };
 /* Metros de um item: cabo = comprimento lançado (ou o da lista); trecho = soma das medições, ou o comprimento montado */
 function metrosItem(r, dia) {
-  if (r.mod === 'cabos') { const e = r.et.lanc; if (estado({}, e) !== 'ok') return { m: 0, d: 0 }; const m = nn(e.comp) || nn(r.ref.comp); return { m, d: dia && noDia(e.data, dia) ? m : 0 }; }
+  if (r.mod === 'cabos') { if (medsEt(r, 'lanc').length) return { m: somaEt(r, 'lanc'), d: dia ? somaEt(r, 'lanc', dia) : 0 }; const e = r.et.lanc; if (estado({}, e) !== 'ok') return { m: 0, d: 0 }; const m = nn(e.comp) || nn(r.ref.comp); return { m, d: dia && noDia(e.data, dia) ? m : 0 }; }
   if (r.mod === 'infra' || r.mod === 'equip') {
-    const ms = meds(r);
+    const ms = meds(r).filter(x => !x.e);
     if (ms.length) { let m = 0, d = 0, u = 0, ud = 0; for (const x of ms) { const q = nn(x.qtd); if (x.un === 'un') { u += q; if (noDia(x.data, dia)) ud += q; } else { m += q; if (noDia(x.data, dia)) d += q; } } return { m, d, u, ud }; }
+    if (r.ref.tipo === 'Banco de dutos') { const t = somaEt(r, 'eletr'), el = r.et.eletr || {}; if (t) return { m: t, d: dia ? somaEt(r, 'eletr', dia) : 0, u: 0, ud: 0 }; if (estado({}, el) !== 'ok') return { m: 0, d: 0, u: 0, ud: 0 }; const m = nn(el.comp) || nn(r.ref.comp); return { m, d: dia && noDia(el.data, dia) ? m : 0, u: 0, ud: 0 }; }
     const e = r.et.mont; if (estado({}, e) !== 'ok') return { m: 0, d: 0, u: 0, ud: 0 };
     if (r.mod === 'equip') { const u = nn(r.ref.qtd) || 1; return { m: 0, d: 0, u, ud: dia && noDia(e.data, dia) ? u : 0 }; }
     const m = nn(e.comp) || nn(r.ref.comp); return { m, d: dia && noDia(e.data, dia) ? m : 0, u: 0, ud: 0 };
@@ -375,6 +450,9 @@ function metros(m, dia) {
   return o;
 }
 const fm = v => fmt(Math.round(v * 10) / 10, 1);
+/* Sistema do banco de dutos conforme a disciplina do cabo: a numeração S-xx-xx se repete entre os documentos */
+const sisCabo = c => /fibra/i.test(c.ref.disc || '') ? 'FO' : /instrum|autom/i.test(c.ref.disc || '') ? 'IG' : /cftv/i.test((c.ref.disc || '') + ' ' + (c.ref.destino || '')) ? 'CFTV' : 'EA';
+const idTrecho = (c, p) => { if (p.tipo !== 'Banco de dutos') return 'infra:' + p.t; const n = 'infra:BD-' + sisCabo(c) + '-' + p.t; return vivo(S.recs.get(n)) || !vivo(S.recs.get('infra:' + p.t)) ? n : 'infra:' + p.t; };
 /* Trechos da rota de um cabo: S-xx-xx banco de dutos, EC-... eletrocalha, ELE-xx eletroduto; "ELETRODUTO" sem número = eletroduto exposto sem identificação */
 function partesRota(rota) {
   return String(rota || '').split('/').map(x => normTag(x)).filter(Boolean).map(t =>
@@ -382,17 +460,19 @@ function partesRota(rota) {
 }
 function situacaoRota(r) {
   const ps = partesRota(r.ref.rota); if (!ps.length) return null;
-  const itens = ps.map(p => { if (p.tipo === 'exposto') return { ...p, k: 'exp' }; const ir = S.recs.get('infra:' + p.t); const st = vivo(ir) ? status(ir) : null; return { ...p, id: vivo(ir) ? ir.id : '', k: !st ? 'nc' : st.k === 'ok' ? 'ok' : 'pend' }; });
+  const itens = ps.map(p => { if (p.tipo === 'exposto') return { ...p, k: 'exp' }; const ir = S.recs.get(idTrecho(r, p)); if (vivo(ir)) p = { ...p, t: ir.ref.tag }; const st = vivo(ir) ? status(ir) : null; return { ...p, id: vivo(ir) ? ir.id : '', k: !st ? 'nc' : st.k === 'ok' ? 'ok' : 'pend' }; });
   return { itens, liberada: itens.every(x => x.k === 'ok' || x.k === 'exp'), temExp: itens.some(x => x.k === 'exp') };
 }
+/* Dica de N/A: a lista ou o tipo indicam N/A, mas a etapa fica pendente até alguém confirmar na obra */
+const dicaNA = (obs, at, by) => ({ st: '', sug: String(obs || '').replace(/^N\/A automático:\s*/, ''), at, by });
 function aplicaNaTipo(r, now, quem) {
   const na = ((MODS[r.mod] || {}).naTipo || {})[r.ref.tipo] || {};
-  for (const [k, obs] of Object.entries(na)) if (!r.et[k]) r.et[k] = { st: 'na', auto: 1, obs, at: now, by: quem };
+  for (const [k, obs] of Object.entries(na)) if (!r.et[k]) r.et[k] = dicaNA(obs, now, quem);
 }
 /* Cria os trechos identificados a partir das rotas da lista de cabos (sem apagar nada) */
 function gerarTrechos() {
   const now = Date.now(), mud = [], usos = {};
-  for (const c of doMod('cabos')) for (const p of partesRota(c.ref.rota)) if (p.tipo !== 'exposto') { usos[p.t] = usos[p.t] || { tipo: p.tipo, n: 0 }; usos[p.t].n++; }
+  for (const c of doMod('cabos')) for (const p of partesRota(c.ref.rota)) if (p.tipo !== 'exposto') { const t = p.tipo === 'Banco de dutos' ? 'BD-' + sisCabo(c) + '-' + p.t : p.t; usos[t] = usos[t] || { tipo: p.tipo, n: 0 }; usos[t].n++; }
   for (const [t, u] of Object.entries(usos)) {
     const id = 'infra:' + t, old = S.recs.get(id); if (vivo(old)) continue;
     const r = { id, mod: 'infra', ref: { tag: t, tipo: u.tipo, doc: 'Rotas da lista de cabos' }, refAt: now, et: old ? old.et : {}, upd: now, dirty: 1 };
@@ -401,7 +481,7 @@ function gerarTrechos() {
   if (mud.length) { persist(mud); agendaSync(); }
   return mud.length;
 }
-const cabosDoTrecho = t => doMod('cabos').filter(c => partesRota(c.ref.rota).some(p => p.t === t)).sort(porTag);
+const cabosDoTrecho = t => { const m = /^BD-(EA|IG|CFTV|FO)-(S-\d+-\d+)$/.exec(t); return doMod('cabos').filter(c => partesRota(c.ref.rota).some(p => m ? p.t === m[2] && sisCabo(c) === m[1] : p.t === t)).sort(porTag); };
 function proximoExp() { let n = 0; for (const r of doMod('infra')) { const m = /^EXP-(\d+)$/.exec(r.ref.tag); if (m) n = Math.max(n, +m[1]); } return 'EXP-' + String(n + 1).padStart(3, '0'); }
 
 /* ================= TELAS ================= */
@@ -549,7 +629,8 @@ function emailRDO(dia) {
   out += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${SR[0].map(([d], i) => `<tr>${td(esc(diaCurto(d)), `white-space:nowrap;width:90px;${noDia(d, dia) ? 'font-weight:700' : ''}`)}${td(barra(MR.map((m, j) => [SR[j][i][1] / mx * 100, COR[m]]), 12))}${tdn(MR.map((m, j) => `<span style="color:${COR[m]}">${SR[j][i][1]}</span>`).join(' + '), 'width:90px')}</tr>`).join('')}</table>
   <p style="${F}font-size:12px;color:${COR.mut};margin:6px 0 0">${MR.map(m => `<span style="color:${COR[m]}">■</span> ${MODS[m].nome}`).join(' &nbsp; ')}</p>
   ${atenBoxGeral(atenDoPeriodo(dia), dia, F, ehPer(dia) ? 'no período' : 'hoje', 0)}
-  <p style="${F}font-size:11px;color:${COR.mut};margin:22px 0 0;border-top:1px solid ${COR.lin};padding-top:8px">Gerado pelo app Controle E&amp;I · ${esc(OBRA)} · ${esc(new Date().toLocaleString('pt-BR'))}${S.cfg.user ? ' · ' + esc(S.cfg.user) : ''}</p></div>`;
+  ${(n => n ? `<p style="margin:10px 0;font:13px Arial;color:#0f2a4a">📷 ${fotosLinha(n)}</p>` : '')((F2 => F2.ger.length + F2.at.length)(fotosRDO(dia, atenDoPeriodo(dia))))}
+  <p style="${F}font-size:11px;color:${COR.mut};margin:22px 0 0;border-top:1px solid ${COR.lin};padding-top:8px">Gerado pelo app Controle de Obra · ${esc(OBRA)} · ${esc(new Date().toLocaleString('pt-BR'))}${S.cfg.user ? ' · ' + esc(S.cfg.user) : ''}</p></div>`;
   return out;
 }
 const hojeDe = ts => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -651,7 +732,7 @@ function sugerirEquip() {
     const n = normTag(t); if (!n || vist.has(n)) continue;
     if (/POSTE|BIRUTA|FOTOC|TRANSF|TRAFO|FOTOVOLT|SOLAR/.test(n) || /-K-\d+[A-Z]?$/.test(n)) vist.set(n, { tag: n, tipo: tipoDe(n), local: a || '', descricao: '', origem: 'lista de cabos' });
   }
-  for (const x of [{ tag: 'TRAFO-CONCESSIONARIA', tipo: 'Transformador', descricao: 'Transformador monofásico da concessionária (alimentação do eletrocentro)' }, { tag: 'PLACAS-FV', tipo: 'Placas fotovoltaicas', descricao: 'Conjunto de placas fotovoltaicas', qtd: '' }]) vist.set(x.tag, { ...x, origem: 'item comum' });
+  for (const x of [{ tag: 'TRAFO-CONCESSIONARIA', tipo: 'Transformador', descricao: 'Transformador monofásico da concessionária (alimentação do eletrocentro)' }, { tag: 'PLACAS-FV', tipo: 'Placas fotovoltaicas', descricao: 'Conjunto de placas fotovoltaicas', qtd: '' }, { tag: 'CFTV-CAM-01', tipo: 'Câmera CFTV', descricao: 'Câmera do CFTV (TAG a definir)' }, { tag: 'FO-F01', tipo: 'Fibra óptica', descricao: 'Fibra óptica F01: Cluster 8 → eletrocentro da UTG', local: 'Cluster 8 → UTG' }, { tag: 'FO-F02', tipo: 'Fibra óptica', descricao: 'Fibra óptica F02: Cluster 8 → eletrocentro da UTG', local: 'Cluster 8 → UTG' }]) vist.set(x.tag, { ...x, origem: 'item comum' });
   const lista = [...vist.values()].filter(x => !vivo(S.recs.get('equip:' + x.tag)));
   if (!lista.length) return toast('Todas as sugestões já estão cadastradas');
   modal(`<h3>Sugestões de equipamentos</h3><p class="sub">Marque o que quer cadastrar. Dá para completar os dados depois.</p>
@@ -681,7 +762,7 @@ function loteInfra(lista) {
 function linha(r, mostraMod) {
   const M = MODS[r.mod], st = status(r);
   return `<button class="it" type="button" data-open="${esc(r.id)}"><span><span class="tag">${esc(r.ref.tag)}</span>${r.dirty ? ' <span class="note">· não sincronizado</span>' : ''}<span class="d">${mostraMod ? `<b>${esc(M.curto)}</b> · ` : ''}${esc(M.sub(r.ref))}${r.mod === 'infra' && metrosItem(r).m ? ` · ${fm(metrosItem(r).m)} m montados` : ''}</span></span>
-  <span class="ir"><span class="mini" aria-hidden="true"><i style="width:${pct(st.n, st.tot)}%"></i></span><span class="num note">${st.n}/${st.tot}</span><span class="chip ${st.k === 'ok' ? 'ok' : st.k === 'fail' ? 'fail' : st.ini ? 'and' : ''}">${st.k === 'ok' ? 'Concluído' : st.k === 'fail' ? 'Reprovado' : 'Pendente'}</span></span></button>`;
+  <span class="ir"><span class="mini" aria-hidden="true"><i style="width:${pct(st.n, st.tot)}%"></i></span><span class="num note">${st.n}/${st.tot}</span><span class="chip ${st.k === 'ok' ? 'ok' : st.k === 'fail' ? 'fail' : st.ini ? 'and' : ''}">${st.k === 'ok' ? 'Concluído' : st.k === 'fail' ? 'Reprovado' : st.ini ? 'Em andamento' : 'Não iniciado'}</span></span></button>`;
 }
 
 /* ---------- Ficha do item: checklist ---------- */
@@ -692,13 +773,40 @@ function campo(f, val, pref = '') {
   const typ = f.t === 'date' ? 'date' : 'text', im = f.t === 'num' ? ' inputmode="decimal"' : '', dl = f.o ? ` list="dl-${f.k}"` : '';
   return `<label class="fld">${lab}<input name="${n}" type="${typ}"${im}${dl} value="${esc(v)}">${f.o ? `<datalist id="dl-${f.k}">${f.o.map(o => `<option value="${esc(o)}">`).join('')}</datalist>` : ''}</label>`;
 }
-const SLAB = { ok: 'Concluída', na: 'Não se aplica', fail: 'Teste reprovado', and: 'Falta resultado do teste', '': 'Pendente' };
+const SLAB = { ok: 'Concluída', na: 'Não se aplica', fail: 'Teste reprovado', and: 'Falta resultado do teste', prog: 'Em andamento', '': 'Não iniciada' };
 function etapaHTML(r, et, i, aberta) {
   const e = r.et[et.k] || {}, s = estado(et, r.et[et.k]), sel = e.st || '';
   const extras = (et.x || []).map(f => campo(f, e[f.k])).join('');
-  const resumo = [e.st === 'ok' && e.data ? brData(e.data) : '', e.cert ? 'Nº ' + e.cert : '', e.obs ? 'obs.: ' + e.obs : ''].filter(Boolean).join(' · ');
-  return `<div class="stp ${s}" data-k="${et.k}"><div class="sh"><span class="sn">${i + 1}</span><span class="sl">${esc(rotE(et, r))}<small>${esc(SLAB[s])}${resumo ? ' · ' + esc(resumo) : ''}</small></span></div>
-  <div class="seg" role="group" aria-label="${esc(rotE(et, r))}">${[['', 'Pendente'], ['ok', 'Feito'], ['na', 'N/A']].map(([v, l]) => `<button type="button" data-st="${v}" aria-pressed="${sel === v}"${pode('editar') ? '' : ' disabled'}>${l}</button>`).join('')}</div>
+  const pv = prevM(r), tEt = et.dia ? somaEt(r, et.k) : 0;
+  const mEt = et.dia && tEt ? `${fm(tEt)}${pv ? ' de ' + fm(pv) : ''} m` : '';
+  const resumo = [e.st === 'ok' && e.data ? brData(e.data) : '', mEt, e.cert ? 'Nº ' + e.cert : '', e.obs ? 'obs.: ' + e.obs : ''].filter(Boolean).join(' · ');
+  const sTx = !s && e.sug ? e.sug.replace(/^N\/A[:\s]*/i, '').replace(/\(?\s*altere se [^)]*\)?/i, '').replace(/^[(:\s]+|[)\s.]+$/g, '').trim() : '';
+  const sug = !s && e.sug ? `<p class="sugna">💡 Sugestão de N/A${sTx ? ': ' + esc(sTx) : ''}. Se confirmar na obra, toque em <b>N/A</b>.</p>` : '';
+  let avT = '';
+  if (r.mod === 'equip' && (et.k === 'lcab' || et.k === 'conex') && SO_LISTA.includes(r.ref.tipo)) {
+    const cs = cabosDoInstr(r);
+    if (cs.length) {
+      const li = cs.map(c => { const lado = compacto(c.ref.destino) === compacto(r.ref.tag) ? 'term2' : 'term1', k2 = et.k === 'lcab' ? 'lanc' : lado, x = c.et[k2], ok = estado({}, x) === 'ok';
+        return `<li>${ok ? '✓' : '○'} <b>${esc(c.ref.tag)}</b> ${esc(c.ref.formacao || '')} <span class="note">${ok ? (et.k === 'lcab' ? 'lançado' : 'ligado') + (x.data ? ' em ' + brData(x.data).slice(0, 5) : '') : 'pendente'}</span></li>`; }).join('');
+      const n = cs.filter(c => estado({}, c.et[et.k === 'lcab' ? 'lanc' : (compacto(c.ref.destino) === compacto(r.ref.tag) ? 'term2' : 'term1')]) === 'ok').length;
+      avT = `<div class="avt cab"><b>Cabos da lista ligados a esta TAG: ${n} de ${cs.length} ${et.k === 'lcab' ? 'lançados' : 'ligados'}</b><ul>${li}</ul>${n === cs.length && s !== 'ok' ? 'Todos prontos: pode marcar esta etapa como feita.' : 'Atualiza sozinho com os lançamentos dos cabos.'}</div>`;
+    } else if (r.ref.tipo === 'Placas fotovoltaicas') avT = `<p class="avt cab">Cabeamento fornecido pela Device (fora da lista de cabos): marque aqui quando concluir.</p>`;
+    else if (et.k === 'lcab') avT = `<p class="avt cab">Nenhum cabo da lista está ligado a esta TAG. Informe à mão o cabo e os metros ao marcar como feito.</p>`;
+  }
+  if (r.ref.tipo === 'Fibra óptica' && et.k === 'mont' && s !== 'ok') { const x = metrosItem(r); avT = `<p class="avt cab">${x.m ? `<b>${fm(x.m)} m lançados até agora</b> (total ainda não definido). ` : ''}Lance os metros do dia em <b>Produção</b>, logo abaixo. Quando a fibra estiver toda lançada, marque esta etapa como feita.</p>`; }
+  if (et.k === 'tmal' && s !== 'ok') {
+    const falta = ets(r).filter(x => x.k !== 'tmal' && estado(x, r.et[x.k]) !== 'ok' && estado(x, r.et[x.k]) !== 'na').map(x => x.l.toLowerCase());
+    const hs = [...S.recs.values()].filter(x => vivo(x) && x.mod === 'equip' && (x.ref.tipo === 'Hastes de aterramento' || x.ref.tipo === 'Caixa / poço de inspeção') && status(x).k !== 'ok');
+    const it = [...falta, ...hs.map(x => `${x.ref.tipo.toLowerCase().replace('caixa / poço','poços')} (${x.ref.tag})`)];
+    const tgs = [r, ...[...S.recs.values()].filter(x => vivo(x) && x.mod === 'equip' && GRUPO_EQ[x.ref.tipo] === 'aterr')].map(x => x.ref.tag);
+    const pa = atenAbertos().filter(a => (a.ref.tags || []).some(t => tgs.some(g => tagCasa(t, g))));
+    const paH = pa.map(a => `<li><a href="#aten" class="avl" data-atf="${esc(a.id)}">${esc(a.ref.titulo)}</a> <span class="note">desde ${brData(atenInfo(a).data).slice(0, 5)}</span></li>`).join('');
+    avT = pa.length ? `<div class="avt bad"><b>⛔ Pendente para teste.</b> ${it.length ? 'Ainda falta: ' + esc(it.join('; ')) + '. ' : ''}Ponto(s) de atenção em aberto:<ul>${paH}</ul>Quando forem resolvidos, o aviso sai sozinho.</div>` : it.length ? `<p class="avt">⚠ Faça o teste depois de concluir a malha e as hastes. Ainda falta: ${esc(it.join('; '))}.</p>` : `<p class="avt ok">✓ Malha e hastes concluídas: a malha está liberada para o teste.</p>`;
+  }
+  return `<div class="stp ${s === 'prog' ? 'emand' : s}" data-k="${et.k}"><div class="sh"><span class="sn">${i + 1}</span><span class="sl">${esc(rotE(et, r))}<small>${esc(SLAB[s])}${resumo ? ' · ' + esc(resumo) : ''}</small></span></div>${sug}${avT}
+  <div class="seg" role="group" aria-label="${esc(rotE(et, r))}">${[['', 'Não iniciada'], ['prog', 'Em andamento'], ['ok', 'Feito'], ['na', 'N/A']].map(([v, l]) => `<button type="button" data-st="${v}" aria-pressed="${sel === v}"${pode('editar') ? '' : ' disabled'}>${l}</button>`).join('')}</div>
+  ${et.dia && s !== 'na' ? `${s !== 'ok' ? '' : '<!--'}<form class="mdia" data-mdia="${et.k}"><input type="date" name="data" value="${hoje()}" aria-label="Data"><input name="qtd" inputmode="decimal" placeholder="Metros do dia" aria-label="Metros feitos no dia" required><button class="btn sm pri" type="submit">+ Lançar</button></form>${s !== 'ok' ? '' : '-->'}
+  ${medsEt(r, et.k).length ? `<p class="note mdh">${medsEt(r, et.k).map(x => `${brData(x.data).slice(0, 5)}: ${fm(nn(x.qtd))} m${pode('editar') ? ` <button type="button" class="lnk" data-delmed="${x.k}" aria-label="Apagar">✕</button>` : ''}`).join(' · ')}</p>` : ''}` : ''}
   <details ${aberta ? 'open' : ''}><summary>${e.st === 'ok' ? 'Data, ' + (extras ? (et.x || []).map(f => f.l.toLowerCase()).join(', ') + ' e ' : '') + 'observação' : extras ? (et.x || []).map(f => f.l).join(', ') + ' e observação' : e.obs ? 'Ver observação' : 'Adicionar observação'}</summary>
   <div class="fields">${e.st === 'ok' ? campo({ k: 'data', l: 'Data de execução', t: 'date' }, e.data) : ''}${extras}${campo({ k: 'obs', l: 'Observação', t: 'txt' }, e.obs)}</div>
   ${e.at ? `<p class="stamp">Atualizado por ${esc(e.by || '—')} em ${esc(quando(e.at))}</p>` : ''}</details></div>`;
@@ -708,12 +816,12 @@ function abrir(id, manter) {
   const M = MODS[r.mod], st = status(r), pane = $('#pane');
   const abertas = new Set(manter ? [...pane.querySelectorAll('.stp details[open]')].map(d => d.closest('.stp').dataset.k) : []);
   const topo = manter ? pane.scrollTop : 0;
-  pane.innerHTML = `<div class="ph"><button class="btn sm" id="fechar" type="button" aria-label="Voltar">←</button><h2><span class="tag">${esc(r.ref.tag)}</span></h2><span class="chip ${st.k === 'ok' ? 'ok' : st.k === 'fail' ? 'fail' : 'and'}">${st.k === 'ok' ? 'Concluído' : 'Pendente'}</span></div>
+  pane.innerHTML = `<div class="ph"><button class="btn sm" id="fechar" type="button" aria-label="Voltar">←</button><h2><span class="tag">${esc(r.ref.tag)}</span></h2><span class="chip ${st.k === 'ok' ? 'ok' : st.k === 'fail' ? 'fail' : st.ini ? 'and' : ''}">${st.k === 'ok' ? 'Concluído' : st.k === 'fail' ? 'Reprovado' : st.ini ? 'Em andamento' : 'Não iniciado'}</span></div>
   <div class="pb">
   ${r.mod === 'cabos' ? `<div class="dexpara"><div><span>DE${r.ref.areaDe ? ' · ' + esc(r.ref.areaDe) : ''}</span><b>${esc(r.ref.origem || '—')}</b></div><i aria-hidden="true">→</i><div><span>PARA${r.ref.areaPara ? ' · ' + esc(r.ref.areaPara) : ''}</span><b>${esc(r.ref.destino || '—')}</b></div></div>${r.ref.formacao ? `<p class="lead" style="font-size:17px;margin-top:8px">${esc(r.ref.formacao)}</p>` : ''}` : `<p class="lead">${esc(M.sub(r.ref))}</p>`}
   <p class="sub" style="margin:6px 0 10px">${esc(M.sub2(r.ref))}</p>${atenNaFicha(r)}
-  <div class="prog"><div class="trk"><i class="a" style="width:${pct(st.n, st.tot)}%"></i></div><span class="num">${st.n} de ${st.tot} etapas</span></div>
-  ${st.k !== 'ok' ? `<p class="note">Falta: ${esc(pendentes(r).map(e => e.c).join(', '))}</p>` : ''}
+  <div class="prog"><div class="trk"><i class="a" style="width:${pct(st.n, st.tot)}%"></i></div><span class="num">${st.n} de ${st.tot} etapas${st.na ? ` <span class="note">(${st.na} N/A não contam)</span>` : ''}</span></div>
+  ${st.k !== 'ok' ? `<p class="note">Falta: ${esc(pendentes(r).map(e => cE(e, r)).join(', '))}</p>` : ''}
   ${r.mod === 'cabos' ? blocoRota(r) : ''}
   <div class="stps">${ets(r).map((et, i) => etapaHTML(r, et, i, abertas.has(et.k))).join('')}</div>
   ${r.mod === 'infra' || r.mod === 'equip' ? blocoInfra(r) : ''}
@@ -733,9 +841,14 @@ function abrir(id, manter) {
       if (p.st === 'ok' && et.teste && !cur.res) { abrir(id, true); const d = pane.querySelector(`.stp[data-k="${k}"] details`); d.open = true; const c = d.querySelector('[name=cert]'); if (c) c.focus(); toast('Informe o nº e o resultado do teste'); }
       else abrir(id, true);
     };
-    for (const inp of box.querySelectorAll('input,select,textarea')) inp.onchange = () => { setEtapa(id, k, { [inp.name]: inp.value.trim() }); abrir(id, true); };
+    for (const inp of box.querySelectorAll('input,select,textarea')) if (!inp.closest('.mdia')) inp.onchange = () => { setEtapa(id, k, { [inp.name]: inp.value.trim() }); abrir(id, true); };
   }
   if (!pode('editar')) for (const el of pane.querySelectorAll('.stp input,.stp select,.stp textarea,#fref input,#fref select,#fMed input,#fMed select,#fMed button')) el.disabled = true;
+  for (const f of pane.querySelectorAll('[data-mdia]')) f.onsubmit = ev => { ev.preventDefault(); if (!pode('editar')) return; const k = f.dataset.mdia, fd = Object.fromEntries(new FormData(f)), q = num(fd.qtd); if (typeof q !== 'number' || q <= 0) return toast('Informe os metros do dia');
+    setEtapa(id, 'm_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), { st: 'med', e: k, data: fd.data || hoje(), qtd: String(q), un: 'm' });
+    const rr = S.recs.get(id), pv = prevM(rr), t = somaEt(rr, k), cur = rr.et[k] || {};
+    if (pv && t >= pv - 0.05 && estado({}, cur) !== 'ok') { setEtapa(id, k, Object.assign({ st: 'ok', data: fd.data || hoje() }, rr.mod === 'cabos' && k === 'lanc' ? { comp: String(Math.round(t * 10) / 10) } : {})); toast(`${fm(t)} m: etapa concluída`); } else { if (!cur.st) setEtapa(id, k, { st: 'prog' }); toast(`${fm(q)} m lançados · total ${fm(t)}${pv ? ' de ' + fm(pv) : ''} m`); }
+    abrir(id, true); };
   const fm2 = $('#fMed'); if (fm2) fm2.onsubmit = ev => { ev.preventDefault(); if (!pode('editar')) return; const fd = Object.fromEntries(new FormData(fm2)); const q = num(fd.qtd); if (typeof q !== 'number' || q <= 0) return toast('Informe a quantidade');
     setEtapa(id, 'm_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), { st: 'med', data: fd.data || hoje(), qtd: String(q), un: fd.un, obs: String(fd.obs || '').trim() }); abrir(id, true); };
   for (const b of pane.querySelectorAll('[data-delmed]')) b.onclick = () => confirmar('Apagar esta medição?', 'Apagar', () => { setEtapa(id, b.dataset.delmed, { st: 'del' }); abrir(id, true); });
@@ -751,13 +864,16 @@ function blocoRota(r) {
   ${sr.temExp ? '<p class="note" style="margin:6px 0 0">O eletroduto exposto final não tem identificação: confira no campo ou cadastre o trecho em Infraestrutura.</p>' : ''}</div>`;
 }
 function blocoInfra(r) {
-  const ms = meds(r), x = metrosItem(r), cab = /^(S-|EC-|ELE-)/.test(r.ref.tag) ? cabosDoTrecho(r.ref.tag) : [];
+  const ms = meds(r), x = metrosItem(r), cab = /^(S-|EC-|ELE-|BD-)/.test(r.ref.tag) ? cabosDoTrecho(r.ref.tag) : [];
   const eq = r.mod === 'equip';
-  if (eq && !nn(r.ref.qtd) && !ms.length) return `<p class="note" style="margin-top:12px">Para conjuntos (ex.: placas fotovoltaicas), informe a quantidade prevista no cadastro e lance aqui a produção diária em unidades.</p>`;
-  return `<section class="card" style="margin-top:14px"><h3 style="font-size:18px">Produção</h3><p class="sub">Lance as quantidades montadas por dia. Total: ${eq ? `<b>${fm(x.u)} un</b>${nn(r.ref.qtd) ? ` de ${fm(nn(r.ref.qtd))} previstas (${fmt(pct(x.u, nn(r.ref.qtd)), 0)}%)` : ''}` : `<b>${fm(x.m)} m</b>${x.u ? ` · <b>${fm(x.u)} un</b>` : ''}${nn(r.ref.comp) ? ` de ${fm(nn(r.ref.comp))} m previstos (${fmt(pct(x.m, nn(r.ref.comp)), 0)}%)` : ''}`}</p>
+  const fo = METROS_TIPO.includes(r.ref.tipo);
+  if (r.ref.tipo === 'Malha de aterramento') return '';
+  if (r.mod === 'infra' && (r.ref.tipo === 'Banco de dutos' || r.ref.tipo === 'Caixa de passagem')) return cab.length ? `<details class="card" style="margin-top:14px"><summary style="font-weight:700;cursor:pointer;min-height:32px">${cab.length} cabo(s) passam por ${r.ref.tipo === 'Caixa de passagem' ? 'esta caixa' : 'este trecho'}</summary><div class="list" style="margin-top:8px">${cab.map(linha).join('')}</div></details>` : '';
+  if (eq && !fo && !nn(r.ref.qtd) && !ms.length) return `<p class="note" style="margin-top:12px">Para conjuntos (ex.: placas fotovoltaicas), informe a quantidade prevista no cadastro e lance aqui a produção diária em unidades.</p>`;
+  return `<section class="card" style="margin-top:14px"><h3 style="font-size:18px">Produção</h3><p class="sub">${fo ? (r.ref.tipo === 'Fibra óptica' ? 'Lance os metros de fibra lançados por dia. ' : 'Lance os metros de cabo de aterramento concluídos por dia. ') : 'Lance as quantidades montadas por dia. '}Total: ${eq && !fo ? `<b>${fm(x.u)} un</b>${nn(r.ref.qtd) ? ` de ${fm(nn(r.ref.qtd))} previstas (${fmt(pct(x.u, nn(r.ref.qtd)), 0)}%)` : ''}` : `<b>${fm(x.m)} m</b>${eq && fo && nn(r.ref.qtd) ? ` de ${fm(nn(r.ref.qtd))} m previstos (${fmt(100 * x.m / nn(r.ref.qtd), 0)}%)` : ''}${x.u ? ` · <b>${fm(x.u)} un</b>` : ''}${nn(r.ref.comp) ? ` de ${fm(nn(r.ref.comp))} m previstos (${fmt(pct(x.m, nn(r.ref.comp)), 0)}%)` : ''}`}</p>
   ${ms.length ? `<div class="scroll" style="margin-top:8px"><table class="tbl"><thead><tr><th>Data</th><th class="num">Qtd.</th><th>Obs.</th><th>Por</th><th></th></tr></thead><tbody>${ms.map(m => `<tr><td>${esc(brData(m.data))}</td><td class="num">${esc(fm(nn(m.qtd)))} ${esc(m.un || 'm')}</td><td>${esc(m.obs || '')}</td><td class="note">${esc(m.by || '')}</td><td>${pode('editar') ? `<button class="btn sm del" type="button" data-delmed="${esc(m.k)}" aria-label="Apagar medição">×</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
   <form id="fMed" class="fields" style="margin-top:10px"><label class="fld"><span>Data</span><input type="date" name="data" value="${hoje()}"></label><label class="fld"><span>Quantidade</span><input name="qtd" inputmode="decimal" required></label>
-  <label class="fld"><span>Unidade</span><select name="un">${eq ? '<option value="un">unidades</option><option value="m">metros</option>' : '<option value="m">metros</option><option value="un">unidades</option>'}</select></label><label class="fld"><span>Observação</span><input name="obs"></label><div class="fld"><span>&nbsp;</span><button class="btn dk" type="submit">Lançar produção</button></div></form></section>
+  <label class="fld"><span>Unidade</span><select name="un">${eq && !fo ? '<option value="un">unidades</option><option value="m">metros</option>' : '<option value="m">metros</option><option value="un">unidades</option>'}</select></label><label class="fld"><span>Observação</span><input name="obs"></label><div class="fld"><span>&nbsp;</span><button class="btn dk" type="submit">Lançar produção</button></div></form></section>
   ${cab.length ? `<details class="card" style="margin-top:14px"><summary style="font-weight:700;cursor:pointer;min-height:32px">${cab.length} cabo(s) passam por este trecho</summary><div class="list" style="margin-top:8px">${cab.map(linha).join('')}</div></details>` : ''}`;
 }
 function fechar() { $('#sheet').classList.remove('open'); document.body.style.overflow = ''; render(); }
@@ -963,7 +1079,7 @@ function prevImp() {
   ${I.mod === 'cabos' ? `<label class="fld"><span>Disciplina desta lista</span><select id="iDisc"><option value="">Não informar</option>${M.ref[1].o.map(o => `<option${o === I.disc ? ' selected' : ''}>${o}</option>`).join('')}</select></label>` : ''}</div>
  ${I.mod === 'instr' ? `<label class="chk"><input type="checkbox" id="iForn" ${I.forn ? 'checked' : ''}> Lista de painel do fornecedor (WHCP): importar só transmissores, solenoides e itens com calibração; as demais etapas ficam N/A (montado de fábrica)</label>
   ${I.forn ? `<p class="note" style="margin:4px 0 0 32px">${M.fornecedor.regras.map(x => `${itens.filter(r => x === regraForn(M, r)).length} ${x.nome}`).join(' · ')} · mais o próprio painel WHCP (montagem e tubings de interligação) · ${abasTot(I) - itens.length} válvulas manuais e outros itens ficam de fora</p>` : ''}` : ''}
-  ${I.mod === 'instr' && !I.forn ? `<label class="chk"><input type="checkbox" id="iNA" ${I.na ? 'checked' : ''}> Marcar N/A nas etapas que a lista indica N/A (típico elétrico, típico de processo, diagrama de malha) · ${nNA} etapa(s)</label>` : ''}
+  ${I.mod === 'instr' && !I.forn ? `<label class="chk"><input type="checkbox" id="iNA" ${I.na ? 'checked' : ''}> Guardar como dica as etapas que a lista indica N/A (típico elétrico, típico de processo, diagrama de malha) · ${nNA} etapa(s)</label>` : ''}
   ${uma ? `<details class="card" style="margin-top:10px"><summary style="font-weight:700;cursor:pointer;min-height:32px">Correspondência de colunas (${Object.keys(R.map).length} encontradas)</summary><div class="fields" style="margin-top:10px">${M.ref.map(f => `<label class="fld"><span>${esc(f.l)}${f.k === 'tag' ? ' (obrigatório)' : ''}</span><select data-map="${f.k}">${opt(R.map[f.k])}</select></label>`).join('')}</div></details>` : ''}
   <h3 style="font-size:17px;margin:16px 0 6px">Prévia</h3><div class="scroll"><table class="tbl"><thead><tr>${mostra.map(f => `<th>${esc(f.l)}</th>`).join('')}</tr></thead><tbody>${itens.slice(0, 8).map(r => `<tr>${mostra.map(f => `<td>${esc(r[f.k] ?? '')}</td>`).join('')}</tr>`).join('') || '<tr><td>Nenhum item encontrado. Confira a aba, a linha do cabeçalho e a coluna da TAG.</td></tr>'}</tbody></table></div>
   <div class="row" style="margin-top:14px"><button class="btn pri" id="iGo" type="button" ${itens.length ? '' : 'disabled'}>Importar ${itens.length} ${M.ums}</button><span class="note">${novos} novos · ${itens.length - novos} já cadastrados (cadastro atualizado, etapas mantidas)</span></div></section>`;
@@ -998,18 +1114,18 @@ function importar(I, itens) {
     const ref = { ...(vivo(old) ? old.ref : {}), ...novo }; delete ref._del;
     const r = old ? { ...old, ref, refAt: now, et: { ...old.et } } : { id, mod: I.mod, ref, refAt: now, et: {} };
     const rf = I.mod === 'instr' && I.forn ? regraForn(M, ref) : null;
-    if (rf) { if (!ref.area) ref.area = M.fornecedor.area; for (const et of M.etapas) if (!rf.aplica.includes(et.k) && !r.et[et.k]) { r.et[et.k] = { st: 'na', auto: 1, obs: (rf.obs && rf.obs[et.k]) || M.fornecedor.motivo, at: now, by: S.cfg.user }; nNA++; } }
-    else if (I.mod === 'instr' && I.na) for (const x of M.autoNA || []) if (NA(ref[x.campo])) for (const k of x.etapas) if (!r.et[k]) { r.et[k] = { st: 'na', auto: 1, obs: 'N/A automático: ' + x.motivo, at: now, by: S.cfg.user }; nNA++; }
+    if (rf) { if (!ref.area) ref.area = M.fornecedor.area; for (const et of M.etapas) if (!rf.aplica.includes(et.k) && !r.et[et.k]) { r.et[et.k] = dicaNA((rf.obs && rf.obs[et.k]) || M.fornecedor.motivo, now, S.cfg.user); nNA++; } }
+    else if (I.mod === 'instr' && I.na) for (const x of M.autoNA || []) if (NA(ref[x.campo])) for (const k of x.etapas) if (!r.et[k]) { r.et[k] = dicaNA(x.motivo, now, S.cfg.user); nNA++; }
     r.upd = now; r.dirty = 1; S.recs.set(id, r); mud.push(r);
   }
   for (const tg of new Set(itens.map(x => x.origemTag).filter(Boolean))) { const c = S.recs.get(I.mod + ':' + normTag(tg)); if (vivo(c)) { c.ref = { ...c.ref, _del: 1 }; c.refAt = now; c.upd = now; c.dirty = 1; mud.push(c); } }
   if (I.mod === 'instr' && I.forn && M.fornecedor.painel) {
     const P = M.fornecedor.painel, ref = { tag: P.tag, tipo: P.tipo, servico: P.servico, area: M.fornecedor.area, lista: nomeLista(I.nome) }, id = 'instr:' + M.chave(ref);
-    if (!vivo(S.recs.get(id))) { const et = {}; for (const [k, obs] of Object.entries(P.na)) et[k] = { st: 'na', auto: 1, obs, at: now, by: S.cfg.user }; const r = { id, mod: 'instr', ref, refAt: now, et, upd: now, dirty: 1 }; S.recs.set(id, r); mud.push(r); }
+    if (!vivo(S.recs.get(id))) { const et = {}; for (const [k, obs] of Object.entries(P.na)) et[k] = dicaNA(obs, now, S.cfg.user); const r = { id, mod: 'instr', ref, refAt: now, et, upd: now, dirty: 1 }; S.recs.set(id, r); mud.push(r); }
   }
   persist(mud); agendaSync(); S.imp = null; S.q[I.mod].f = ''; S.q[I.mod].t = '';
   const nT = I.mod === 'cabos' ? gerarTrechos() : 0;
-  toast(`${mud.length} ${M.ums} importados${nNA ? ` · ${nNA} etapas N/A pela lista` : ''}${nT ? ` · ${nT} trechos de infraestrutura criados pelas rotas` : ''}`, 4500); location.hash = I.mod;
+  toast(`${mud.length} ${M.ums} importados${nNA ? ` · ${nNA} dicas de N/A da lista (as etapas ficam pendentes)` : ''}${nT ? ` · ${nT} trechos de infraestrutura criados pelas rotas` : ''}`, 4500); location.hash = I.mod;
 }
 async function modelo(m) {
   try { await load('xlsx'); const M = MODS[m]; const ws = XLSX.utils.aoa_to_sheet([M.ref.map(f => f.l)]); ws['!cols'] = M.ref.map(() => ({ wch: 24 }));
@@ -1030,7 +1146,7 @@ async function entregar(blob, nome, compartilhar) {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 const listaTags = (arr0, n = 20) => { const c = new Map(); for (const t of arr0) c.set(t, (c.get(t) || 0) + 1); const arr = [...c].map(([t, q]) => q > 1 ? `${t} (${q} cabos)` : t); return arr.length > n ? arr.slice(0, n).join(', ') + ` e mais ${arr.length - n}` : arr.join(', '); };
-const descMov = (v, longo) => [...v.ets.map(e => longo ? e.l : e.c), v.md && v.md.d ? `+${fm(v.md.d)} m` : '', v.md && v.md.ud ? `+${fm(v.md.ud)} un` : ''].filter(Boolean).join(', ');
+const descMov = (v, longo) => [...v.ets.map(e => longo ? e.l : e.c), ...((v.md && v.md.det) || []).map(x => `${longo ? x.e.l : x.e.c} +${fm(x.d)} m (${fm(x.t)}${prevM(v.r) ? ' de ' + fm(prevM(v.r)) : ''} m)`), v.md && v.md.d ? `+${fm(v.md.d)} m` : '', v.md && v.md.ud ? `+${fm(v.md.ud)} un` : ''].filter(Boolean).join(', ');
 const opcional = m => m === 'infra' || m === 'equip';
 const modsAtivos = () => Object.keys(MODS).filter(m => !opcional(m) || doMod(m).length);
 function textoRDO(dia) {
@@ -1057,6 +1173,7 @@ function textoRDO(dia) {
   const RP = resumoP(dia);
   if (RP.ps.length) { L.push('PENDÊNCIAS'); L.push(`${RP.ab.length} abertas (${PEND.prior.map(p => `${RP.porP[p]} ${p.toLowerCase()}`).join(', ')}) · ${RP.co.length} concluídas · ${ND}: ${RP.novas} novas, ${RP.fechadas} concluídas`); for (const r of RP.ab.filter(r => r.ref.prioridade === 'Alta').slice(0, 15)) L.push(`- [Alta] ${r.ref.tag ? r.ref.tag + ': ' : ''}${r.ref.titulo}`); }
   L.push(...atenTexto(atenDoPeriodo(dia), dia));
+  { const F2 = fotosRDO(dia, atenDoPeriodo(dia)), n = F2.ger.length + F2.at.length; if (n) L.push('', fotosLinha(n)); }
   return L.join('\n').trim();
 }
 function tabelaDia(s) {
@@ -1091,7 +1208,7 @@ async function gerarControle(m, share) {
   let blob;
   try {
     await load('exceljs');
-    const wb = new ExcelJS.Workbook(); wb.creator = S.cfg.user || 'Controle E&I';
+    const wb = new ExcelJS.Workbook(); wb.creator = S.cfg.user || 'Controle de Obra';
     const ws = wb.addWorksheet(M.curto, { views: [{ state: 'frozen', ySplit: 2 }], pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
     ws.columns = cols.map(c => ({ width: c[2] }));
     const brd = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } }, fonte = { name: 'Aptos Narrow', size: 9 };
@@ -1154,7 +1271,8 @@ function vRel() {
     : `<p class="note" style="margin:0">Tudo o que foi executado desde o início até hoje, com o avanço acumulado.</p>`}</div>
    <label class="chk" style="margin-top:12px;justify-content:space-between"><span><b>RDO enxuto</b><br><span class="note">Só o que avançou, com o panorama em gráficos. Desmarque para o RDO completo.</span></span><input type="checkbox" id="rEnx"${R.enx ? ' checked' : ''} style="width:24px;height:24px"></label>
    <p style="margin:10px 0 0"><b>Relatório:</b> ${esc(R.modo === 'semana' && R.seg ? `Semana ${rotSem(R.seg)} (${rotP(dia)})${R.inclDia && R.diaDet ? ' + dia ' + brData(R.diaDet).slice(0, 5) : ''}` : rotP(dia))}</p></section>
-  <section class="card"><h2 style="font-size:21px">E-mail para o gestor</h2><p class="sub">Toque em <b>Copiar para e-mail</b> e cole no corpo do e-mail: tabelas, cores e barras vão junto.</p>
+  ${fotosHTML('rdo:' + (ehPer(dia) ? fimP(dia) : dia), 'Registro fotográfico do dia', 'Fotos gerais das atividades. Entram no PDF, 4 por página. Desmarque "No RDO" para deixar uma foto de fora.')}
+  <section class="card" style="margin-top:16px"><h2 style="font-size:21px">E-mail para o gestor</h2><p class="sub">Toque em <b>Copiar para e-mail</b> e cole no corpo do e-mail: tabelas, cores e barras vão junto.</p>
    <div class="assunto"><span class="note">Assunto</span><b id="rAss">${esc(assuntoRel(dia, D))}</b><button class="btn sm" type="button" id="rAssC">Copiar</button></div>
    <div class="row" style="margin-top:12px"><button class="btn pri" type="button" id="rMail">Copiar para e-mail</button><button class="btn" type="button" id="rTxt">Copiar texto simples</button></div>
    <div class="mailprev scroll" id="emailPrev">${D ? emailEnxuto(D) : emailRDO(dia)}</div></section>
@@ -1180,6 +1298,7 @@ function vRel() {
   if ($('#rLimpa')) $('#rLimpa').onclick = () => { R.dias = []; vRel(); };
   if ($('#rDe')) $('#rDe').onchange = e => { R.de = e.target.value; vRel(); };
   if ($('#rAte')) $('#rAte').onchange = e => { R.ate = e.target.value; vRel(); };
+  ligaFotos(vRel);
   $('#rMail').onclick = async () => { const ok = await copiarRico(D ? emailEnxuto(D) : emailRDO(dia), D ? textoEnxuto(D) : textoRDO(dia), $('#emailPrev')); toast(ok ? 'Copiado — cole no corpo do e-mail' : 'Selecionei o relatório: toque em Copiar no menu do aparelho', 4000); };
   $('#rAssC').onclick = async () => { try { await navigator.clipboard.writeText(assuntoRel(dia, D)); toast('Assunto copiado'); } catch (e) { toast('Não foi possível copiar'); } };
   $('#rTxt').onclick = async () => { const t = D ? textoEnxuto(D) : textoRDO(dia); try { await navigator.clipboard.writeText(t); toast('Texto copiado'); } catch (e) { const d = $('#rdoTxt').closest('details'); d.open = true; const sel = getSelection(), rg = document.createRange(); rg.selectNodeContents($('#rdoTxt')); sel.removeAllRanges(); sel.addRange(rg); toast('Texto selecionado — use Copiar do aparelho'); } };
@@ -1189,35 +1308,256 @@ function vRel() {
 function linhasDetalhe(m) {
   const M = MODS[m], head = [...M.ref.map(f => f.l), 'Status', 'Etapas concluídas', 'Pendências'];
   for (const et of M.etapas) { head.push(`${et.l} · Situação`, `${et.l} · Data`); for (const f of et.x || []) head.push(`${et.l} · ${f.l}`); head.push(`${et.l} · Obs.`); }
-  const rows = doMod(m).sort(porTag).map(r => { const st = status(r); const l = [...M.ref.map(f => r.ref[f.k] ?? ''), st.k === 'ok' ? 'Concluído' : 'Pendente', `${st.n}/${st.tot}`, pendentes(r).map(e => e.c).join(', ')];
+  const rows = doMod(m).sort(porTag).map(r => { const st = status(r); const l = [...M.ref.map(f => r.ref[f.k] ?? ''), st.k === 'ok' ? 'Concluído' : 'Pendente', `${st.n}/${st.tot}`, pendentes(r).map(e => cE(e, r)).join(', ')];
     for (const et of M.etapas) { const e = r.et[et.k] || {}, s = estado(et, r.et[et.k]); l.push(SLAB[s], e.st === 'ok' ? brData(e.data) : ''); for (const f of et.x || []) l.push(e[f.k] ?? ''); l.push(e.obs ?? ''); }
     return l; });
   return [head, ...rows];
 }
+/* ================= EXCEL FORMATADO (gerado com JSZip, sem biblioteca extra) ================= */
+const xEsc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
+const colL = n => { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+class XW {
+  constructor() {
+    this.ws = []; this.fonts = ['<font><sz val="9"/><name val="Arial"/></font>']; this.fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'];
+    this.borders = ['<border><left/><right/><top/><bottom/><diagonal/></border>']; this.xfs = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>']; this.k = {}; this.media = [];
+  }
+  _i(list, xml) { let i = list.indexOf(xml); if (i < 0) { list.push(xml); i = list.length - 1; } return i; }
+  st(o = {}) {
+    const key = JSON.stringify(o); if (this.k[key] != null) return this.k[key];
+    const f = this._i(this.fonts, `<font>${o.b ? '<b/>' : ''}${o.i ? '<i/>' : ''}<sz val="${o.sz || 9}"/><color rgb="FF${o.c || '141414'}"/><name val="Arial"/></font>`);
+    const fi = o.bg ? this._i(this.fills, `<fill><patternFill patternType="solid"><fgColor rgb="FF${o.bg}"/><bgColor indexed="64"/></patternFill></fill>`) : 0;
+    const side = (n, s, c) => s ? `<${n} style="${s}"><color rgb="FF${c}"/></${n}>` : `<${n}/>`;
+    const bd = o.bd ? this._i(this.borders, `<border>${side('left', o.lt ? 'thick' : 'thin', o.lt || 'D3DCE8')}${side('right', 'thin', 'D3DCE8')}${side('top', 'thin', 'D3DCE8')}${side('bottom', 'thin', 'D3DCE8')}<diagonal/></border>`) : o.bb ? this._i(this.borders, `<border><left/><right/><top/>${side('bottom', 'thin', o.bb)}<diagonal/></border>`) : 0;
+    const nf = { pct: 9, pct1: 164, n: 3, n1: 165 }[o.nf] || 0;
+    const al = `<alignment horizontal="${o.al || 'left'}" vertical="center"${o.wrap === false ? '' : ' wrapText="1"'}${o.ind ? ` indent="${o.ind}"` : ''}/>`;
+    this.xfs.push(`<xf numFmtId="${nf}" fontId="${f}" fillId="${fi}" borderId="${bd}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"${nf ? ' applyNumberFormat="1"' : ''}>${al}</xf>`);
+    return (this.k[key] = this.xfs.length - 1);
+  }
+  sheet(nome) {
+    const ws = { nome: nome.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31), rows: {}, ht: {}, cols: {}, merges: [], cf: [], freeze: null, filter: null, titulos: null, img: null };
+    ws.set = (r, c, v, s) => { (ws.rows[r] = ws.rows[r] || {})[c] = { v, s }; };
+    ws.w = (c, w, extra) => { ws.cols[c] = { w, ...(extra || {}) }; };
+    this.ws.push(ws); return ws;
+  }
+  addImg(b64, ext) { this.media.push({ b64, ext }); return this.media.length; }
+  _sheetXml(ws, idx) {
+    const cols = Object.keys(ws.cols).map(Number).sort((a, b) => a - b);
+    const maxC = Math.max(0, ...cols, ...Object.values(ws.rows).flatMap(r => Object.keys(r).map(Number)));
+    let x = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><outlinePr summaryRight="0"/><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"${idx === 0 ? ' tabSelected="1"' : ''}>`;
+    if (ws.freeze) { const [fr, fc] = ws.freeze; x += `<pane${fc ? ` xSplit="${fc}"` : ''}${fr ? ` ySplit="${fr}"` : ''} topLeftCell="${colL(fc)}${fr + 1}" activePane="${fr && fc ? 'bottomRight' : fr ? 'bottomLeft' : 'topRight'}" state="frozen"/>`; }
+    x += `</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15" outlineLevelCol="${cols.some(c => ws.cols[c].lv) ? 1 : 0}"/>`;
+    if (cols.length) x += '<cols>' + cols.map(c => { const o = ws.cols[c]; return `<col min="${c + 1}" max="${c + 1}" width="${o.w}" customWidth="1"${o.hid ? ' hidden="1"' : ''}${o.lv ? ` outlineLevel="${o.lv}"` : ''}/>`; }).join('') + '</cols>';
+    x += '<sheetData>';
+    for (const r of Object.keys({ ...ws.rows, ...ws.ht }).map(Number).sort((a, b) => a - b)) {
+      x += `<row r="${r + 1}"${ws.ht[r] ? ` ht="${ws.ht[r]}" customHeight="1"` : ''}>`;
+      const R = ws.rows[r] || {};
+      for (const c of Object.keys(R).map(Number).sort((a, b) => a - b)) {
+        const { v, s } = R[c], ref = colL(c) + (r + 1), sa = s ? ` s="${s}"` : '';
+        if (v === '' || v == null) x += `<c r="${ref}"${sa}/>`;
+        else if (typeof v === 'number' && Number.isFinite(v)) x += `<c r="${ref}"${sa}><v>${v}</v></c>`;
+        else x += `<c r="${ref}"${sa} t="inlineStr"><is><t xml:space="preserve">${xEsc(v)}</t></is></c>`;
+      }
+      x += '</row>';
+    }
+    x += '</sheetData>';
+    if (ws.filter) x += `<autoFilter ref="${ws.filter}"/>`;
+    if (ws.merges.length) x += `<mergeCells count="${ws.merges.length}">${ws.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`;
+    ws.cf.forEach((c, i) => { x += `<conditionalFormatting sqref="${c.ref}"><cfRule type="dataBar" priority="${i + 1}"><dataBar><cfvo type="num" val="0"/><cfvo type="num" val="1"/><color rgb="FF${c.cor}"/></dataBar></cfRule></conditionalFormatting>`; });
+    x += `<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>${xEsc(`&L${pdfTxt('Controle de Obra · ' + OBRA)}&RPágina &P de &N`)}</oddFooter></headerFooter>`;
+    if (ws.img) x += '<drawing r:id="rId1"/>';
+    return x + '</worksheet>';
+  }
+  async blob() {
+    await load('jszip'); const z = new JSZip(), W = this.ws;
+    const ct = ['<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>', '<Default Extension="xml" ContentType="application/xml"/>', '<Default Extension="png" ContentType="image/png"/>', '<Default Extension="jpeg" ContentType="image/jpeg"/>', '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>', '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'];
+    let dn = '';
+    W.forEach((ws, i) => {
+      ct.push(`<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`);
+      z.file(`xl/worksheets/sheet${i + 1}.xml`, this._sheetXml(ws, i));
+      const nm = `'${ws.nome.replace(/'/g, "''")}'`;
+      if (ws.filter) dn += `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${xEsc(nm + '!' + ws.filter.replace(/([A-Z]+)(\d+)/g, '$$$1$$$2'))}</definedName>`;
+      if (ws.titulos) dn += `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${xEsc(`${nm}!$${ws.titulos[0]}:$${ws.titulos[1]}`)}</definedName>`;
+      if (ws.img) {
+        const m = this.media[ws.img.id - 1], E = 9525, a = ws.img;
+        ct.push(`<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`);
+        z.file(`xl/worksheets/_rels/sheet${i + 1}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${i + 1}.xml"/></Relationships>`);
+        z.file(`xl/drawings/_rels/drawing${i + 1}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${a.id}.${m.ext}"/></Relationships>`);
+        z.file(`xl/drawings/drawing${i + 1}.xml`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>0</xdr:col><xdr:colOff>${a.x * E}</xdr:colOff><xdr:row>${a.r}</xdr:row><xdr:rowOff>${a.y * E}</xdr:rowOff></xdr:from><xdr:to><xdr:col>${a.c2}</xdr:col><xdr:colOff>${a.x2 * E}</xdr:colOff><xdr:row>${a.r2}</xdr:row><xdr:rowOff>${a.y2 * E}</xdr:rowOff></xdr:to><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Logo"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${a.w * E}" cy="${a.h * E}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`);
+      }
+    });
+    this.media.forEach((m, i) => z.file(`xl/media/image${i + 1}.${m.ext}`, m.b64, { base64: true }));
+    z.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">${ct.join('')}</Types>`);
+    z.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+    z.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${W.map((ws, i) => `<sheet name="${xEsc(ws.nome)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${dn ? `<definedNames>${dn}</definedNames>` : ''}</workbook>`);
+    z.file('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${W.map((ws, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${W.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
+    z.file('xl/styles.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="0.0%"/><numFmt numFmtId="165" formatCode="#,##0.0"/></numFmts><fonts count="${this.fonts.length}">${this.fonts.join('')}</fonts><fills count="${this.fills.length}">${this.fills.join('')}</fills><borders count="${this.borders.length}">${this.borders.join('')}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${this.xfs.length}">${this.xfs.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`);
+    return z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+}
+
+/* ---------- Excel do RDO: Resumo, Avanço, Pontos de atenção e uma aba por atividade ---------- */
+const XC = { navy: '0F2A4A', azul: '1E5AA8', tag: 'D6E6FA', zebra: 'F6F9FD', mut: '5C6B7E', hoje: 'D6E6FA', grp: '2B4C7E' };
+const XSIT = { ok: ['E3F3E7', '1F7A3A'], and: ['FFF4CF', '9A6A00'], nini: ['EEF1F5', '5C6B7E'], fail: ['FBE5E3', 'C0261B'] };
+const XVIS = { cabos: ['disc', 'formacao', 'origem', 'destino', 'comp', 'rota'], instr: ['tipo', 'servico', 'fabricante', 'modelo'], infra: ['tipo', 'dimensao', 'local', 'comp'], equip: ['tipo', 'descricao', 'local', 'qtd'] };
+const XROT = { 'Dimensão (ex.: 1", 300x100)': 'Dimensão', 'Local / de - para': 'Local', 'Descrição (potência, modelo…)': 'Descrição', 'Serviço / linha / equipamento': 'Serviço / linha', 'DE (origem)': 'DE', 'PARA (destino)': 'PARA', 'Comprimento (m)': 'Compr. (m)', 'Comprimento previsto (m)': 'Compr. prev. (m)', 'Quantidade prevista (un) — se for um conjunto': 'Qtd. prevista' };
+const sitX = r => { const st = status(r); return st.k === 'ok' ? 'ok' : st.k === 'fail' ? 'fail' : st.ini || st.n ? 'and' : 'nini'; };
+const ROT_SIT = { ok: 'Concluído', and: 'Em andamento', nini: 'Não iniciado', fail: 'Teste reprovado' };
 async function gerarXlsx(dia, share) {
-  const ND = nd(dia), NDc = ND[0].toUpperCase() + ND.slice(1), DD = ehPer(dia) ? 'do período' : 'do dia';
-  await load('xlsx');
-  const wb = XLSX.utils.book_new(), res = [[`Relatório diário E&I - ${OBRA} - ${rotP(dia)}`], [`Gerado em ${new Date().toLocaleString('pt-BR')} por ${S.cfg.user || '—'}`], []];
-  for (const m of modsAtivos()) { const s = stats(m, dia); res.push([MODS[m].nome], ...(s.mt ? [m === 'equip' ? ['Unidades montadas', s.mt.unDia, s.mt.un, s.mt.prev || '', s.mt.prev ? s.mt.un / s.mt.prev : ''] : [m === 'cabos' ? 'Metros lançados' : 'Metros montados', s.mt.dia, s.mt.feito, s.mt.prev || '', s.mt.prev ? s.mt.feito / s.mt.prev : '']] : []), ['Etapa', `${NDc}`, 'Acumulado', 'Previsto', '% concluído']); for (const x of s.et) res.push([x.e.l, x.d, x.ok, x.aplic, x.aplic ? x.ok / x.aplic : 0]); res.push(['Itens concluídos', s.concDia, s.conc, s.total, s.total ? s.conc / s.total : 0], []); }
-  const ws = XLSX.utils.aoa_to_sheet(res); ws['!cols'] = [{ wch: 40 }, { wch: 9 }, { wch: 11 }, { wch: 10 }, { wch: 12 }];
-  for (const k of Object.keys(ws)) if (/^E\d+$/.test(k) && typeof ws[k].v === 'number') ws[k].z = '0.0%';
-  XLSX.utils.book_append_sheet(wb, ws, `Resumo ${DD}`);
-  const mov = [['Atividade', 'TAG', 'Descrição', `Etapas executadas ${ND}`, 'Situação do item']];
-  for (const m of Object.keys(MODS)) for (const v of stats(m, dia).movDia) mov.push([MODS[m].curto, v.r.ref.tag, MODS[m].sub(v.r.ref), descMov(v, 1), v.st.k === 'ok' ? 'Concluído' : `Pendente (${v.st.n}/${v.st.tot})`]);
-  const wm = XLSX.utils.aoa_to_sheet(mov); wm['!cols'] = [{ wch: 13 }, { wch: 18 }, { wch: 30 }, { wch: 60 }, { wch: 18 }]; XLSX.utils.book_append_sheet(wb, wm, `Avanço ${DD}`);
-  for (const m of modsAtivos()) { const a = linhasDetalhe(m), s = XLSX.utils.aoa_to_sheet(a); s['!cols'] = a[0].map(h => ({ wch: Math.min(26, Math.max(10, h.length)) })); s['!autofilter'] = { ref: s['!ref'] }; XLSX.utils.book_append_sheet(wb, s, MODS[m].curto); }
-  await entregar(blobXlsx(wb), `RDO_EI_${OBRA.replace(/\s+/g, '')}_${arqP(dia)}.xlsx`, share);
+  const X = new XW(), ob = dadosObra(), disc = ob.disciplina || 'E&I', ND = nd(dia), per = ehPer(dia);
+  const lg = logoRDO(); let img = 0, lgW = 0;
+  if (lg && lg.src) { const m = lg.src.match(/^data:image\/(png|jpe?g);base64,(.*)$/); if (m) { img = X.addImg(m[2], m[1] === 'png' ? 'png' : 'jpeg'); lgW = Math.round(50 * lg.w / lg.h); } }
+  const linha1 = [ob.cliente ? 'Cliente: ' + ob.cliente : '', ob.contratada ? 'Contratada: ' + ob.contratada : '', 'Disciplina: ' + disc].filter(Boolean).join('  ·  ');
+  const linha2 = `${rotP(dia)}  ·  Gerado por ${S.cfg.user || '—'} em ${new Date().toLocaleString('pt-BR')}`;
+  const cab = (ws, ncol, tit, l2) => {
+    ws.w(0, Math.max(10, Math.ceil((lgW + 18) / 7)));
+    ws.ht[0] = 8; ws.ht[1] = 26; ws.ht[2] = 16; ws.ht[3] = 16; ws.ht[4] = 5;
+    ws.set(1, 1, tit, X.st({ b: 1, sz: 16, c: XC.navy, wrap: false })); ws.set(2, 1, linha1, X.st({ b: 1, sz: 9.5, c: '3A4A5E', wrap: false })); ws.set(3, 1, l2 || linha2, X.st({ sz: 9, c: XC.mut, wrap: false }));
+    const bar = X.st({ bg: XC.azul }); for (let c = 0; c <= ncol; c++) ws.set(4, c, '', bar);
+    if (img) ws.img = { id: img, r: 1, y: 2, x: 8, w: lgW, h: 50, c2: 0, x2: 8 + lgW, r2: 3, y2: 21 };
+  };
+  const th = (ws, r, c, v, o = {}) => ws.set(r, c, v, X.st({ b: 1, c: 'FFFFFF', bg: o.bg || XC.navy, al: o.al || 'center', bd: 1 }));
+  const td = (ws, r, c, v, o = {}) => ws.set(r, c, v, X.st({ bd: 1, al: o.al || 'left', ind: (o.al || 'left') === 'left' ? 1 : 0, b: o.b, c: o.c, bg: o.bg || (o.z ? XC.zebra : null), nf: o.nf, lt: o.lt, i: o.i, sz: o.sz }));
+  const mods = modsAtivos();
+  /* Resumo */
+  const R = X.sheet('Resumo'); cab(R, 6, `RDO · ${disc} · ${OBRA}`);
+  [38, 12, 13, 13, 13, 22].forEach((w, i) => R.w(i + 1, w));
+  let r = 6; R.set(r, 1, 'PANORAMA DA OBRA', X.st({ b: 1, sz: 11, c: XC.navy })); r++;
+  ['Atividade', 'Concluídos', 'Em andamento', 'Não iniciados', 'Total', '% concluído'].forEach((t, j) => th(R, r, j + 1, t, { al: j ? 'center' : 'left' })); R.ht[r] = 22;
+  const r0 = r + 1;
+  for (const m of mods) { r++; const c = { ok: 0, and: 0, nini: 0, fail: 0 }; for (const x of doMod(m)) c[sitX(x)]++; const tot = doMod(m).length, cor = COR[m].slice(1);
+    td(R, r, 1, MODS[m].nome, { b: 1, c: cor, lt: cor }); td(R, r, 2, c.ok, { al: 'center', b: 1, c: '1F7A3A' }); td(R, r, 3, c.and + c.fail, { al: 'center', b: 1, c: '9A6A00' }); td(R, r, 4, c.nini, { al: 'center', c: XC.mut }); td(R, r, 5, tot, { al: 'center', b: 1 }); td(R, r, 6, tot ? c.ok / tot : 0, { al: 'center', b: 1, nf: 'pct1' }); R.ht[r] = 20; }
+  R.cf.push({ ref: `G${r0 + 1}:G${r + 1}`, cor: '5CC77D' });
+  for (const m of mods) {
+    const s = stats(m, dia), cor = COR[m].slice(1); r += 2;
+    for (let c = 1; c <= 6; c++) R.set(r, c, c === 1 ? MODS[m].nome.toUpperCase() : '', X.st({ b: 1, sz: 10.5, c: 'FFFFFF', bg: cor, wrap: false })); R.ht[r] = 22;
+    r++; ['Etapa', per ? 'No período' : 'No dia', 'Acumulado', 'Previsto', '% concluído'].forEach((t, j) => th(R, r, j + 1, t, { bg: '3A4A5E', al: j ? 'center' : 'left' }));
+    if (s.mt && (s.mt.prev || s.mt.feito || s.mt.un)) { r++; const eq = m === 'equip', a = eq ? s.mt.unDia : s.mt.dia, b = eq ? s.mt.un : s.mt.feito, p = s.mt.prev || 0;
+      td(R, r, 1, eq ? 'Unidades montadas (un)' : m === 'cabos' ? 'Metros lançados (m)' : 'Metros montados (m)', { b: 1 }); td(R, r, 2, a || '', { al: 'center', b: 1, bg: a ? XC.hoje : null }); td(R, r, 3, b, { al: 'center', nf: 'n' }); td(R, r, 4, p || '', { al: 'center', nf: 'n' }); td(R, r, 5, p ? b / p : '', { al: 'center', b: 1, nf: 'pct1' }); if (p) R.cf.push({ ref: `F${r + 1}`, cor: '8FB0F0' }); }
+    const r1 = r + 1;
+    s.et.forEach((x, k) => { r++; const z = k % 2 === 1; td(R, r, 1, x.e.l, { z }); td(R, r, 2, x.d || '', { z, al: 'center', b: !!x.d, bg: x.d ? XC.hoje : null }); td(R, r, 3, x.ok, { z, al: 'center' }); td(R, r, 4, x.aplic, { z, al: 'center' }); td(R, r, 5, x.aplic ? x.ok / x.aplic : 0, { z, al: 'center', nf: 'pct1' }); });
+    if (r >= r1) R.cf.push({ ref: `F${r1 + 1}:F${r + 1}`, cor: '9CC3F5' });
+  }
+  r += 2; R.set(r, 1, `Azul-claro = executado ${ND}. As etapas marcadas N/A não entram no previsto. As abas seguintes trazem o avanço ${ND} e a situação de cada item.`, X.st({ i: 1, sz: 8.5, c: XC.mut, wrap: false }));
+  R.freeze = [5, 0]; R.titulos = [1, 5];
+  /* Avanço do dia / período */
+  const A = X.sheet(per ? 'Avanço do período' : 'Avanço do dia'); cab(A, 5, `Avanço ${ND} · ${OBRA}`);
+  [26, 22, 44, 52, 22].forEach((w, i) => A.w(i + 1, w)); r = 6;
+  ['Atividade', 'TAG', 'Descrição', `Etapas executadas ${ND}`, 'Situação do item'].forEach((t, j) => th(A, r, j + 1, t, { al: 'left' })); A.ht[r] = 22; const ra = r;
+  let k = 0;
+  for (const m of mods) for (const v of stats(m, dia).movDia) { r++; k++; const z = k % 2 === 0, cor = COR[m].slice(1), sx = sitX(v.r), st = status(v.r);
+    td(A, r, 1, MODS[m].nome, { b: 1, c: cor, lt: cor }); td(A, r, 2, v.r.ref.tag, { b: 1, c: XC.navy, bg: XC.tag }); td(A, r, 3, MODS[m].sub(v.r.ref), { z }); td(A, r, 4, descMov(v), { z });
+    td(A, r, 5, sx === 'ok' ? 'Concluído' : `${ROT_SIT[sx]} (${st.n}/${st.tot})`, { al: 'center', b: 1, c: XSIT[sx][1], bg: XSIT[sx][0] }); A.ht[r] = 30; }
+  if (!k) { r++; A.set(r, 1, `Nenhum avanço registrado ${ND}.`, X.st({ i: 1, c: XC.mut, wrap: false })); }
+  else A.filter = `B${ra + 1}:F${r + 1}`;
+  A.freeze = [ra + 1, 2]; A.titulos = [ra + 1, ra + 1];
+  /* Pontos de atenção do período */
+  const LA = atenDoPeriodo(per ? dia : dia);
+  if (LA.length) {
+    const P = X.sheet('Pontos de atenção'); cab(P, 6, `Pontos de atenção · ${OBRA}`);
+    [14, 36, 22, 13, 50, 16].forEach((w, i) => P.w(i + 1, w)); r = 6;
+    ['Prioridade', 'Ponto de atenção', 'TAGs', 'Aberto em', 'Último registro', 'Situação'].forEach((t, j) => th(P, r, j + 1, t, { al: 'left' })); const rp = r;
+    for (const a of LA) { r++; const c = atenInfo(a), Pr = PRIO[a.ref.prio] || PRIO['Média'], cor = Pr[1].slice(1), ult = c.res || c.trats[c.trats.length - 1];
+      td(P, r, 1, Pr[0], { b: 1, c: 'FFFFFF', bg: cor, al: 'center' }); td(P, r, 2, a.ref.titulo + (a.ref.texto ? '\n' + a.ref.texto : ''), { b: 0 }); td(P, r, 3, (a.ref.tags || []).join(', ') || 'Geral'); td(P, r, 4, brData(c.data), { al: 'center' });
+      td(P, r, 5, ult ? `${c.res ? 'Resolvido' : 'Tratativa'} · ${brData(ult.data)}: ${ult.texto || ''}` : '—'); td(P, r, 6, c.res ? 'Resolvido' : 'Em aberto', { al: 'center', b: 1, c: c.res ? '1F7A3A' : 'C0261B', bg: c.res ? 'E3F3E7' : 'FBE5E3' }); P.ht[r] = 42; }
+    P.freeze = [rp + 1, 0]; P.titulos = [rp + 1, rp + 1];
+  }
+  /* Uma aba por atividade: uma coluna por etapa */
+  for (const m of mods) {
+    const M = MODS[m], rs = doMod(m).sort(porTag); if (!rs.length) continue;
+    const E = M.etapas.filter(e => rs.some(x => valeE(e, x))), XT = E.flatMap(e => (e.x || []).map(f => ({ e, f })));
+    const vis = (XVIS[m] || []).map(k2 => M.ref.find(f => f.k === k2)).filter(Boolean), outros = M.ref.filter(f => f.k !== 'tag' && !vis.includes(f));
+    const W = X.sheet(M.curto), cols = [['Nº', 5], [M.ref[0].l.replace(/ do (circuito|instrumento)$/, ''), 22], ...vis.map(f => [XROT[f.l] || f.l, { formacao: 20, rota: 28, disc: 14, comp: 11, qtd: 11 }[f.k] || 22]), ['Situação', 14], ['Avanço', 9], ...E.map(e => [e.c || e.l, 12]), ...XT.map(x => [`${x.e.c || x.e.l}\n${x.f.l}`, 13]), ['Falta', 44], ['Observações', 32], ...outros.map(f => [XROT[f.l] || f.l, 20])];
+    const nc = cols.length, nv = nc - outros.length; cab(W, nv, `${M.nome} · situação por item`, `Situação em ${brData(fimP(dia))}  ·  ${rs.length} itens  ·  Gerado por ${S.cfg.user || '—'} em ${new Date().toLocaleString('pt-BR')}`);
+    cols.forEach(([t, w], i) => W.w(i + 1, w, i >= nv ? { hid: 1, lv: 1 } : null));
+    r = 6; let c0 = 1;
+    for (const [t, n] of [['', 2], ['Dados da lista', vis.length], ['Situação', 2], ['Etapas (data de conclusão)', E.length], ['Certificados, relatórios e medições', XT.length], ['', 2], ['Mais dados da lista (clique no + para abrir)', outros.length]]) {
+      if (!n) continue; for (let c = c0; c < c0 + n; c++) W.set(r, c, c === c0 ? t : '', X.st({ b: 1, c: t ? 'D6E6FA' : 'FFFFFF', bg: t ? XC.grp : XC.navy, al: 'center' }));
+      if (n > 1) W.merges.push(`${colL(c0)}${r + 1}:${colL(c0 + n - 1)}${r + 1}`); c0 += n; }
+    W.ht[r] = 18; r = 7; cols.forEach(([t], j) => th(W, r, j + 1, t)); W.ht[r] = 46; const rh = r;
+    rs.forEach((x, i) => {
+      r++; const z = i % 2 === 1, sx = sitX(x), st = status(x); let c = 1;
+      td(W, r, c++, i + 1, { z, al: 'center', c: '8A94A3' }); td(W, r, c++, x.ref.tag, { b: 1, c: XC.navy, bg: XC.tag });
+      for (const f of vis) { let v = x.ref[f.k] ?? ''; if (f.t === 'num' || f.k === 'comp' || f.k === 'qtd') { const n = num(v); if (typeof n === 'number') v = n; } td(W, r, c++, v, { z, al: typeof v === 'number' || f.k === 'disc' ? 'center' : 'left' }); }
+      td(W, r, c++, ROT_SIT[sx], { al: 'center', b: 1, c: XSIT[sx][1], bg: XSIT[sx][0] }); td(W, r, c++, st.tot ? st.n / st.tot : 0, { z, al: 'center', nf: 'pct' });
+      for (const e of E) {
+        if (!valeE(e, x)) { td(W, r, c++, '—', { al: 'center', c: 'B8C2CF', bg: 'F3F5F8' }); continue; }
+        const v = x.et[e.k] || {}, s = estado(e, x.et[e.k]), dt = v.data ? brData(v.data).slice(0, 5) : '';
+        if (s === 'ok') td(W, r, c++, '✓ ' + dt, { al: 'center', b: 1, c: '1F7A3A', bg: 'E3F3E7' });
+        else if (s === 'na') td(W, r, c++, 'N/A', { al: 'center', c: '8A8A85', bg: 'EDEDEA' });
+        else if (s === 'fail') td(W, r, c++, '✗ ' + dt, { al: 'center', b: 1, c: 'C0261B', bg: 'FBE5E3' });
+        else if (s === 'and') td(W, r, c++, 'Aguarda ' + dt, { al: 'center', b: 1, c: '9A6A00', bg: 'FFF4CF' });
+        else if (s === 'prog' && !(e.dia && somaEt(x, e.k))) td(W, r, c++, 'Em andamento', { al: 'center', b: 1, c: '9A6A00', bg: 'FFF4CF' });
+        else if (e.dia && somaEt(x, e.k)) td(W, r, c++, `${fm(somaEt(x, e.k))}${prevM(x) ? ' de ' + fm(prevM(x)) : ''} m`, { al: 'center', b: 1, c: '9A6A00', bg: 'FFF4CF' });
+        else { const mi = e.k === 'mont' && (m === 'equip' || m === 'infra') ? metrosItem(x) : null, q = nn(x.ref.qtd);
+          if (mi && mi.u && q) td(W, r, c++, `${fm(mi.u)} de ${fm(q)}`, { al: 'center', b: 1, c: '9A6A00', bg: 'FFF4CF' });
+          else if (mi && mi.m) td(W, r, c++, `${fm(mi.m)} m`, { al: 'center', b: 1, c: '9A6A00', bg: 'FFF4CF' });
+          else td(W, r, c++, '', { z }); }
+      }
+      for (const { e, f } of XT) { let v = (x.et[e.k] || {})[f.k] ?? ''; const n = f.t === 'num' ? num(v) : null; td(W, r, c++, typeof n === 'number' ? n : v, { z, al: 'center' }); }
+      const falta = pendentes(x).map(e => cE(e, x)); td(W, r, c++, sx === 'ok' ? '' : st.n ? 'Falta: ' + falta.join(', ') : 'Todas as etapas', { z, c: XC.mut });
+      td(W, r, c++, ets(x).map(e => { const v = x.et[e.k]; return v && v.obs && v.st !== 'na' && !/via mensagem|convertido/.test(v.obs) ? `${cE(e, x)}: ${v.obs}` : ''; }).filter(Boolean).join(' | '), { z });
+      for (const f of outros) td(W, r, c++, x.ref[f.k] ?? '', { z });
+      const nl = Math.max(1, ...cols.slice(0, nv).map(([, w], j) => { const v = (W.rows[r][j + 1] || {}).v; return typeof v === 'string' ? Math.ceil(v.length * 1.08 / Math.max(w - 2, 4)) : 1; }));
+      W.ht[r] = Math.max(22, 12.5 * Math.min(nl, 6) + 6);
+    });
+    const pc = colL(2 + vis.length + 2); W.cf.push({ ref: `${pc}${rh + 2}:${pc}${r + 1}`, cor: '5CC77D' });
+    W.filter = `B${rh + 1}:${colL(nc)}${r + 1}`; W.freeze = [rh + 1, 3]; W.titulos = [rh, rh + 1];
+    r += 2; W.set(r, 1, 'Legenda:  ✓ 10/12 = concluída na data  ·  ✗ = teste reprovado  ·  Aguarda = falta o resultado do teste  ·  amarelo = parcial  ·  N/A = não se aplica  ·  — = etapa não vale para o tipo  ·  em branco = pendente', X.st({ i: 1, sz: 8.5, c: XC.mut, wrap: false }));
+  }
+  await entregar(await X.blob(), `RDO_EI_${OBRA.replace(/\s+/g, '')}_${arqP(dia)}.xlsx`, share);
 }
 const pdfTxt = v => String(v ?? '').replace(/→/g, '->').replace(/[–—]/g, '-').replace(/[^\x00-\xFF]/g, '');
 const T = a => a.map(l => l.map(pdfTxt));
-const AT = { styles: { fontSize: 8, cellPadding: 1.5 }, headStyles: { fillColor: [20, 20, 20], textColor: 255 }, alternateRowStyles: { fillColor: [242, 242, 239] }, margin: { left: 12, right: 12, top: 24 } };
+const AT = { styles: { fontSize: 8, cellPadding: 1.5, fillColor: [255, 255, 255] }, headStyles: { fillColor: [15, 42, 74], textColor: 255 }, alternateRowStyles: { fillColor: [246, 249, 253] }, margin: { left: 12, right: 12, top: 24 } };
+/* ---------- Visual dos PDFs: fundo azul-claro com a planta de processo como marca d'água ---------- */
+const PLANTA_SVG = c => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><g fill="${c}"><rect x="88" y="214" width="92" height="196" rx="46"/><rect x="200" y="270" width="80" height="140" rx="16"/><rect x="380" y="132" width="22" height="278"/><path d="M391 52 C420 86 414 108 391 124 C368 108 362 86 391 52 Z"/><rect x="60" y="410" width="392" height="20" rx="6"/></g><g fill="none" stroke="${c}" stroke-width="16" stroke-linejoin="round"><path d="M180 300 H200 M280 330 H380 M134 214 V176 H330 V330"/></g><circle cx="330" cy="246" r="20" fill="none" stroke="${c}" stroke-width="10"/></svg>`;
+let MARCA_PDF = null;
+function marcaPDF() {
+  if (MARCA_PDF) return Promise.resolve(MARCA_PDF);
+  return new Promise(ok => { try { const im = new Image(); im.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = 600; c.getContext('2d').drawImage(im, 0, 0, 600, 600); MARCA_PDF = c.toDataURL('image/png'); } catch (e) { MARCA_PDF = ''; } ok(MARCA_PDF); }; im.onerror = () => ok(''); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(PLANTA_SVG('#d2e1f3')); } catch (e) { ok(''); } });
+}
+/* Pinta o fundo e a marca d'água na página atual e em toda página nova (inclusive as que as tabelas criam) */
+async function fundoPDF(doc) {
+  const mk = await marcaPDF();
+  const pinta = () => { const w = doc.internal.pageSize.getWidth(), h = doc.internal.pageSize.getHeight(); doc.setFillColor(238, 244, 251); doc.rect(0, 0, w, h, 'F'); if (mk) { const t = Math.min(w, h) * 0.72; try { doc.addImage(mk, 'PNG', (w - t) / 2, (h - t) / 2 + 6, t, t, 'marcaRDO'); } catch (e) {} } };
+  pinta();
+  const add = doc.addPage.bind(doc);
+  doc.addPage = (...a) => { const r = add(...a); pinta(); return r; };
+}
+function rodapePDF(doc) {
+  const n = doc.getNumberOfPages(), w = doc.internal.pageSize.getWidth(), h = doc.internal.pageSize.getHeight();
+  for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(110); doc.text(pdfTxt(`Controle de Obra · ${OBRA}`), 12, h - 6); doc.text(`Página ${i} de ${n}`, w - 12, h - 6, { align: 'right' }); }
+  doc.setTextColor(20);
+}
+/* Registro fotográfico no fim do PDF: 4 fotos por página, com legenda e data */
+function pdfFotos(doc, F, novaPag) {
+  const L = [...F.at, ...F.ger]; if (!L.length) return;
+  const w = doc.internal.pageSize.getWidth(), M = 12, gw = (w - 2 * M - 6) / 2, bh = gw * 0.75;
+  let i = 0, y = 0;
+  const pag = () => { novaPag(); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(15, 42, 74); doc.text('REGISTRO FOTOGRAFICO', M, y0()); doc.setTextColor(20); y = y0() + 5; };
+  const y0 = () => 30;
+  pag();
+  L.forEach((f, k) => {
+    if (i === 4) { pag(); i = 0; }
+    const col = i % 2, x = M + col * (gw + 6); if (col === 0 && i) y += bh + 16;
+    const r = (f.w && f.h) ? f.w / f.h : 4 / 3; let iw = gw, ih = gw / r; if (ih > bh) { ih = bh; iw = bh * r; }
+    doc.setFillColor(255, 255, 255); doc.rect(x, y, gw, bh, 'F');
+    try { doc.addImage(f.src, 'JPEG', x + (gw - iw) / 2, y + (bh - ih) / 2, iw, ih); } catch (e) {}
+    if (f.aten) { const P = PRIO[f.aten.ref.prio] || PRIO['Média'], c = P[1].match(/\w\w/g).map(h => parseInt(h, 16)); doc.setFillColor(...c); doc.rect(x, y, 1.6, bh, 'F'); }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.text(doc.splitTextToSize(pdfTxt(legFoto(f, k)), gw)[0] || '', x, y + bh + 4.5);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(90);
+    doc.text(pdfTxt(f.aten ? `Ponto de atencao · ${(f.aten.ref.tags || []).join(', ') || 'geral'} · ${brData(f.dia)}` : `Registro do dia · ${brData(f.dia)}`), x, y + bh + 8.5); doc.setTextColor(20);
+    i++;
+  });
+}
+const fotosLinha = n => n ? `Registro fotográfico: ${n} foto${n === 1 ? '' : 's'} (ver PDF anexo)` : '';
 function cabecalho(doc, titulo) {
   const w = doc.internal.pageSize.getWidth();
   const L = logoRDO();
-  doc.setFillColor(20, 20, 20); doc.rect(0, 0, w, 18, 'F');
+  doc.setFillColor(15, 42, 74); doc.rect(0, 0, w, 18, 'F');
   let xt = 32;
   if (L) { const lh = 12, lw = Math.min(46, L.w * lh / L.h); doc.setFillColor(255, 255, 255); doc.rect(8, 2, lw + 6, 14, 'F'); try { doc.addImage(L.src, /jpeg/.test(L.src.slice(0, 20)) ? 'JPEG' : 'PNG', 11, 3, lw, lh); } catch (e) {} xt = lw + 20; }
-  else { doc.setFillColor(255, 230, 0); doc.rect(12, 5, 16, 8, 'F'); doc.setTextColor(20, 20, 20); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('E&I', 20, 10.5, { align: 'center' }); }
+  else { doc.setFillColor(30, 90, 168); doc.rect(12, 5, 16, 8, 'F'); doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('E&I', 20, 10.5, { align: 'center' }); }
   doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(pdfTxt(titulo), xt, 11);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text(pdfTxt(`${OBRA} · emitido ${new Date().toLocaleString('pt-BR')} · ${S.cfg.user || ''}`), w - 12, 11, { align: 'right' });
   doc.setTextColor(20, 20, 20);
@@ -1227,7 +1567,7 @@ async function gerarPdf(dia, comPend, share) {
   const ND = nd(dia), NDc = ND[0].toUpperCase() + ND.slice(1), DD = ehPer(dia) ? 'do período' : 'do dia';
   await load('jspdf'); await load('autotable');
   const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), cab = `Relatório diário E&I - ${rotP(dia)}`;
-  cabecalho(doc, cab); let y = 28;
+  await fundoPDF(doc); cabecalho(doc, cab); let y = 28;
   for (const m of modsAtivos()) {
     const s = stats(m, dia), M = MODS[m];
     if (y > 230) { doc.addPage(); cabecalho(doc, cab); y = 28; }
@@ -1243,10 +1583,10 @@ async function gerarPdf(dia, comPend, share) {
   if (comPend) for (const m of modsAtivos()) {
     const M = MODS[m], rs = doMod(m).filter(r => status(r).k !== 'ok').sort(porTag); if (!rs.length) continue;
     doc.addPage(); cabecalho(doc, `${M.nome} - pendências por TAG`);
-    doc.autoTable({ ...AT, startY: 24, head: T([['TAG', m === 'cabos' ? 'DE -> PARA' : 'Descrição', 'Etapas', 'Falta', 'Observações']]), body: T(rs.map(r => { const st = status(r); return [r.ref.tag, M.sub(r.ref), `${st.n}/${st.tot}`, pendentes(r).map(e => e.c).join(', '), M.etapas.map(e => r.et[e.k] && r.et[e.k].obs ? `${e.c}: ${r.et[e.k].obs}` : '').filter(Boolean).join(' | ')]; })), columnStyles: { 2: { halign: 'right' } } });
+    doc.autoTable({ ...AT, startY: 24, head: T([['TAG', m === 'cabos' ? 'DE -> PARA' : 'Descrição', 'Etapas', 'Falta', 'Observações']]), body: T(rs.map(r => { const st = status(r); return [r.ref.tag, M.sub(r.ref), `${st.n}/${st.tot}`, pendentes(r).map(e => cE(e, r)).join(', '), M.etapas.map(e => r.et[e.k] && r.et[e.k].obs ? `${e.c}: ${r.et[e.k].obs}` : '').filter(Boolean).join(' | ')]; })), columnStyles: { 2: { halign: 'right' } } });
   }
-  const n = doc.getNumberOfPages(), w = doc.internal.pageSize.getWidth(), h = doc.internal.pageSize.getHeight();
-  for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(110); doc.text(`Página ${i} de ${n}`, w - 12, h - 6, { align: 'right' }); }
+  pdfFotos(doc, fotosRDO(dia, atenDoPeriodo(dia)), () => { doc.addPage(); cabecalho(doc, cab); });
+  rodapePDF(doc);
   await entregar(doc.output('blob'), `RDO_EI_${OBRA.replace(/\s+/g, '')}_${arqP(dia)}.pdf`, share);
 }
 
@@ -1388,7 +1728,7 @@ async function xlsxPend(lista, share) {
 }
 async function pdfPend(lista, share) {
   await load('jspdf'); await load('autotable');
-  const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' }), R = resumoP(hoje());
+  const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' }), R = resumoP(hoje()); await fundoPDF(doc);
   cabecalho(doc, `Pendências - ${brData(hoje())}`);
   titulo(doc, `${R.ab.length} abertas · ${R.co.length} concluídas · ${PEND.prior.map(p => `${p}: ${R.porP[p]}`).join(' · ')}${R.atrasadas ? ` · ${R.atrasadas} com prazo vencido` : ''}`, 28);
   const idx = [0, 1, 2, 3, 4, 6, 8, 9, 10, 12, 13];
@@ -1740,10 +2080,10 @@ function navPerfil() { const a = document.querySelector('#nav a[href="#importar"
 /* ================= AJUSTES / EQUIPE ================= */
 const linkApp = () => location.origin + location.pathname;
 const convite = m => `${linkApp()}?s=${encodeURIComponent(S.cfg.url)}&c=${encodeURIComponent(m.codigo)}`;
-const textoConvite = m => `Olá, ${m.nome}! Seu acesso ao app Controle E&I · ${OBRA} (perfil ${m.perfil}).\n\n1. Abra este link no celular: ${convite(m)}\n2. Instale o app na tela inicial.\n\nNo iPhone, se pedir: endereço do servidor ${S.cfg.url}\nSeu código de acesso: ${m.codigo}`;
+const textoConvite = m => `Olá, ${m.nome}! Seu acesso ao app Controle de Obra · ${OBRA} (perfil ${m.perfil}).\n\n1. Abra este link no celular: ${convite(m)}\n2. Instale o app na tela inicial.\n\nNo iPhone, se pedir: endereço do servidor ${S.cfg.url}\nSeu código de acesso: ${m.codigo}`;
 async function enviarConvite(m) {
   const t = textoConvite(m);
-  if (navigator.share) { try { await navigator.share({ title: 'Acesso ao Controle E&I', text: t }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  if (navigator.share) { try { await navigator.share({ title: 'Acesso ao Controle de Obra', text: t }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(t); toast('Convite copiado — cole no WhatsApp'); } catch (e) { modal(`<h3>Convite para ${esc(m.nome)}</h3><pre class="rdo">${esc(t)}</pre><div class="row"><button class="btn" type="button" data-x>Fechar</button></div>`); }
 }
 function formEquipe(pref = '') {
@@ -1760,6 +2100,22 @@ async function entrar(url, codigo, nome) {
   try { const j = await api({ action: 'login', nome: String(nome || '').trim() }); if (antes.url !== url) S.cfg.lastSrv = 0; S.syncErr = ''; saveCfg(); return j.eu; }
   catch (e) { if (!S.cfg.bloq) { S.cfg.url = antes.url; S.cfg.codigo = antes.codigo; } S.cfg.bloq = false; saveCfg(); throw e; }
 }
+function naAuto() { const o = {}; for (const r of S.recs.values()) { if (!vivo(r) || !MODS[r.mod]) continue; for (const [k, e] of Object.entries(r.et || {})) if (e && e.st === 'na' && e.auto) { (o[r.mod] = o[r.mod] || { n: 0, it: new Set() }).n++; o[r.mod].it.add(r.id); } } return o; }
+const addD = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+function cardFotos() {
+  const n = S.fotos.length, mb = S.fotos.reduce((a, f) => a + (f.src || '').length * 0.75, 0) / 1048576, lim = addD(hoje(), -60), vel = S.fotos.filter(f => f.dia < lim).length;
+  return `<section class="card" style="margin-top:16px"><h2 style="font-size:20px;margin-bottom:6px">Fotos neste aparelho</h2><p class="sub" style="margin-bottom:10px">${n ? `${n} foto${n === 1 ? '' : 's'} · cerca de ${fmt(mb, 1)} MB. Ficam só neste aparelho e entram no PDF do RDO.` : 'Nenhuma foto guardada.'}</p>${vel ? `<button class="btn del" id="ftLimpa" type="button">Apagar as ${vel} foto(s) com mais de 60 dias</button>` : ''}</section>`;
+}
+function cardNA() {
+  const o = naAuto(), tot = Object.values(o).reduce((a, x) => a + x.n, 0);
+  return `<section class="card" style="margin-top:16px"><h2 style="font-size:20px;margin-bottom:6px">Etapas N/A automáticas</h2>
+  <p class="sub" style="margin-bottom:10px">Marcadas pelo app na importação da lista ou pelo tipo do item. As que você marcou à mão não entram aqui.</p>
+  ${tot ? `<ul class="nal">${Object.entries(o).map(([m, x]) => `<li><label><input type="checkbox" data-nam="${m}" checked> <b>${esc(MODS[m].nome)}</b></label><span>${x.n} etapa(s) em ${x.it.size} item(ns)</span></li>`).join('')}</ul>
+  <button class="btn del" id="naLimpa" type="button">Desmarcar N/A das atividades marcadas</button>
+  <p class="note" style="margin-top:8px">Elas voltam a ficar pendentes e contam no avanço. Na ficha, a etapa mostra a dica da lista; você marca N/A só quando confirmar na obra.</p>`
+  : '<p class="note">Nenhuma etapa N/A automática. As próximas importações também não marcam N/A sozinhas.</p>'}</section>`;
+}
+function limpaNA(ms) { const now = Date.now(); let n = 0; for (const r of S.recs.values()) { if (!vivo(r) || !MODS[r.mod] || !ms.includes(r.mod)) continue; let mud = 0; for (const [k, e] of Object.entries(r.et || {})) if (e && e.st === 'na' && e.auto) { r.et[k] = { st: '', sug: (e.obs || '').replace(/^N\/A automático:\s*/, ''), at: now, by: S.cfg.user }; mud = 1; n++; } if (mud) tocar(r); } return n; }
 function vAjustes() {
   const pend = [...S.recs.values()].filter(r => r.dirty).length, p = perfil();
   V.innerHTML = `<div class="h"><div><h1>Ajustes</h1><p class="sub">${pend} registro(s) aguardando envio</p></div></div>
@@ -1771,6 +2127,8 @@ function vAjustes() {
    <div class="row" style="margin-top:12px"><button class="btn pri" id="aEntrar" type="button">Entrar na equipe</button></div>
    <div class="fields" style="margin-top:14px"><label class="fld"><span>Nome neste aparelho (uso sem equipe)</span><input id="aUser" value="${esc(S.cfg.user)}" autocomplete="name"></label></div>`}
   </section>
+  ${cardFotos()}
+  ${pode('admin') ? cardNA() : ''}
   ${S.cfg.url && pode('admin') ? `<section class="card" style="margin-top:16px"><h2 style="font-size:20px;margin-bottom:6px">Integrantes</h2><p class="sub" style="margin-bottom:10px">Só você, como administrador, inclui pessoas, muda o perfil e bloqueia o acesso.</p>
    <form id="fMem" class="fields"><label class="fld"><span>Nome</span><input name="nome" required></label><label class="fld"><span>Perfil</span><select name="perfil"><option>Técnico</option><option>Consulta</option><option>Administrador</option></select></label><div class="fld"><span>&nbsp;</span><button class="btn pri" type="submit">Incluir integrante</button></div></form>
    <div id="mems" style="margin-top:14px"><p class="note">${navigator.onLine ? 'Carregando integrantes…' : 'Sem sinal: a lista aparece quando houver internet.'}</p></div></section>` : ''}
@@ -1781,6 +2139,8 @@ function vAjustes() {
    <div class="row"><label class="btn">${logoRDO() ? 'Trocar logo' : 'Escolher arquivo do logo'}<input id="lgArq" type="file" accept="image/png,image/jpeg" hidden></label>${logoRDO() ? '<button class="btn sm del" id="lgDel" type="button">Remover logo</button>' : ''}</div></section>` : ''}
   ${pode('admin') ? `<section class="card" style="margin-top:16px"><h2 style="font-size:20px;margin-bottom:6px">Exemplo e limpeza</h2><div class="row"><button class="btn" id="exA" type="button">Carregar exemplo</button><button class="btn" id="exR" type="button">Remover itens de exemplo</button><button class="btn del" id="zera" type="button">Apagar dados deste aparelho</button></div></section>` : ''}
   <p class="note" style="margin-top:14px">Versão ${VERSAO_APP} · dados guardados no aparelho e enviados ao servidor da equipe quando houver sinal.</p>`;
+  if ($('#ftLimpa')) $('#ftLimpa').onclick = () => confirmar('Apagar deste aparelho as fotos com mais de 60 dias? Os PDFs já enviados não mudam.', 'Apagar', async () => { const lim = addD(hoje(), -60), ids = S.fotos.filter(f => f.dia < lim).map(f => f.id); S.fotos = S.fotos.filter(f => f.dia >= lim); await fdb.del(ids); toast(ids.length + ' foto(s) apagada(s)'); vAjustes(); });
+  if ($('#naLimpa')) $('#naLimpa').onclick = () => { const ms = [...document.querySelectorAll('[data-nam]:checked')].map(c => c.dataset.nam); if (!ms.length) return toast('Marque ao menos uma atividade'); confirmar('Desmarcar todas as etapas N/A automáticas? Elas voltam a ficar pendentes para toda a equipe.', 'Desmarcar', () => { const n = limpaNA(ms); toast(n + ' etapas desmarcadas'); vAjustes(); }); };
   const on = (id, fn) => { const el = $('#' + id); if (el) el.onclick = fn; };
   on('aEntrar', async () => { const b = $('#aEntrar'); b.disabled = true; b.textContent = 'Entrando…';
     try { const eu = await entrar($('#aUrl').value, $('#aCod').value, $('#aNome').value || $('#aUser').value); toast(`Bem-vindo, ${eu.nome} · ${eu.perfil}`); await sync(); } catch (e) { toast(e.message, 5000); }
@@ -1790,7 +2150,7 @@ function vAjustes() {
   on('aTudo', async () => { S.cfg.lastSrv = 0; saveCfg(); await sync(); toast(S.syncErr ? 'Erro: ' + S.syncErr : 'Dados da equipe baixados'); });
   on('aSair', () => confirmar(pend ? `Há ${pend} registro(s) ainda não enviados. Saindo da equipe eles ficam só neste aparelho. Sair mesmo assim?` : 'Sair da equipe neste aparelho? Os dados continuam aqui e no servidor.', 'Sair', () => { Object.assign(S.cfg, { url: '', codigo: '', perfil: '', bloq: false, lastSrv: 0 }); saveCfg(); setSyncUI(); navPerfil(); vAjustes(); }));
   on('bExp', () => entregar(new Blob([JSON.stringify({ app: 'controle-ei', v: 2, em: Date.now(), recs: [...S.recs.values()] })], { type: 'application/json' }), `Backup_ControleEI_${hoje()}.json`));
-  const bi = $('#bImp'); if (bi) bi.onchange = async e => { try { const d = JSON.parse(await e.target.files[0].text()); if (d.app !== 'controle-ei' || d.v !== 2) throw new Error('Arquivo não é uma cópia desta versão do app'); const mud = []; for (const r of d.recs) { const m = merge(S.recs.get(r.id), r); m.dirty = 1; S.recs.set(m.id, m); mud.push(m); } await persist(mud); agendaSync(); toast(`${mud.length} registros restaurados`); vAjustes(); } catch (err) { toast(err.message, 5000); } };
+  const bi = $('#bImp'); if (bi) bi.onchange = async e => { try { const d = JSON.parse(await e.target.files[0].text()); if (d.app !== 'controle-ei' || d.v !== 2) throw new Error('Arquivo não é uma cópia desta versão do app'); const mud = [], agora = Date.now(); for (const r0 of d.recs) { const r = d.atualizacao ? { ...r0, refAt: agora, upd: agora } : r0; const m = merge(S.recs.get(r.id), r); m.dirty = 1; S.recs.set(m.id, m); mud.push(m); } await persist(mud); agendaSync(); toast(`${mud.length} registros restaurados`); vAjustes(); } catch (err) { toast(err.message, 5000); } };
   on('exA', exemplo);
   const lg = $('#lgArq'); if (lg) lg.onchange = async e => { try { const f = e.target.files[0]; if (!f) return; const d = await lerLogo(f); const old = S.recs.get('cfg:logo'); tocar({ id: 'cfg:logo', mod: 'cfg', ref: { tag: '', ...d }, refAt: Date.now(), et: {}, srv: old ? old.srv : 0 }); toast('Logo salvo'); vAjustes(); } catch (err) { toast(err.message, 5000); } };
   on('lgDel', () => { const r = S.recs.get('cfg:logo') || { id: 'cfg:logo', mod: 'cfg', et: {} }; r.ref = { tag: '', _del: 1 }; r.refAt = Date.now(); tocar(r); toast('Logo removido dos relatórios'); vAjustes(); });
@@ -1886,7 +2246,7 @@ function exemplo() {
 }
 
 function boasVindas() {
-  modal(`<h3>Bem-vindo ao Controle E&amp;I</h3><p class="sub">Recebeu um convite? Abra o link dele, ou informe abaixo o servidor e o seu código. Quem instalou o servidor escolhe aqui o próprio código e vira o administrador.</p>
+  modal(`<h3>Bem-vindo ao Controle de Obra</h3><p class="sub">Recebeu um convite? Abra o link dele, ou informe abaixo o servidor e o seu código. Quem instalou o servidor escolhe aqui o próprio código e vira o administrador.</p>
   ${formEquipe('w')}<div class="row"><button class="btn" type="button" id="wLocal">Usar só neste aparelho</button><button class="btn pri" type="button" id="wEntrar">Entrar na equipe</button></div>`);
   $('#wEntrar').onclick = async () => { const b = $('#wEntrar'); b.disabled = true; b.textContent = 'Entrando…';
     try { const eu = await entrar($('#wUrl').value, $('#wCod').value, $('#wNome').value); fechaModal(); toast(`Bem-vindo, ${eu.nome} · perfil ${eu.perfil}`, 4000); await sync(); render(); }
@@ -2150,11 +2510,13 @@ function vAtenDet(r) {
   <p class="note">Aberto em ${brData(c.data)}${r.ref.criadoPor ? ' por ' + esc(r.ref.criadoPor) : ''} · ${c.res ? `resolvido em ${brData(c.res.data)} (${d} dia${d === 1 ? '' : 's'})` : `em aberto há ${d} dia${d === 1 ? '' : 's'}`} · ${r.ref.manter ? 'aparece nos RDOs até ser resolvido' : 'só no RDO do dia'}${(r.ref.tags || []).length ? ' · ' + esc(r.ref.tags.join(', ')) : ''}</p>
   ${r.ref.texto ? `<div class="atd" style="border-color:${P[1]};background:${P[2]}">${esc(r.ref.texto)}</div>` : ''}
   <h2 style="font-size:18px;margin-top:14px">Histórico</h2><div class="atl">${ev.map(e => `<div class="atev" style="--c:${e.c};--bg:${e.b}"><b>${e.i} ${e.t} · ${esc(brData(e.data))}</b>${e.by ? `<span class="note"> · ${esc(e.by)}</span>` : ''}${e.tx ? `<div class="tx">${esc(e.tx)}</div>` : ''}</div>`).join('')}</div>
+  ${fotosHTML('aten:' + r.id, 'Fotos do ponto de atenção', 'Vão para o RDO junto com o ponto. A legenda em branco usa o título do ponto.')}
   ${ed && !c.res ? `<div class="card" style="margin-top:6px"><b>Atualizar</b><textarea id="atTx" class="inp" rows="3" style="margin-top:8px;width:100%" placeholder="Descreva a tratativa ou o que resolveu…"></textarea><label class="fld" style="max-width:220px;margin-top:8px"><span>Data</span><input type="date" id="atDt" value="${hoje()}"></label>
    <div class="atbt"><button class="btn" id="atTr" type="button" style="border-color:#2557d6;color:#2557d6;background:#eef3ff">↻ Adicionar tratativa</button><button class="btn" id="atRes" type="button" style="background:#1f7a3a;border-color:#1f7a3a;color:#fff">✅ Marcar como resolvido</button></div></div>` : ''}
   ${ed && c.res ? '<p><button class="btn sm" id="atReab" type="button">Reabrir ponto de atenção</button></p>' : ''}
   ${pode('admin') ? '<p style="margin-top:18px"><button class="btn sm del" id="atDel" type="button">Excluir ponto de atenção</button></p>' : ''}`;
   $('#atVolta').onclick = () => { S.atenId = ''; vAten(); };
+  ligaFotos(() => vAtenDet(S.recs.get(r.id)));
   const salvaEt = (k, x) => { const o = S.recs.get(r.id); o.et = { ...o.et, [k]: { ...x, at: Date.now(), by: S.cfg.user } }; tocar(o); vAtenDet(S.recs.get(r.id)); };
   const tx = () => String(($('#atTx') || {}).value || '').trim();
   if ($('#atTr')) $('#atTr').onclick = () => { if (!tx()) return toast('Escreva a tratativa'); salvaEt('t_' + Date.now().toString(36), { st: 'trat', data: $('#atDt').value || hoje(), texto: tx() }); toast('Tratativa adicionada'); };
@@ -2162,6 +2524,38 @@ function vAtenDet(r) {
   if ($('#atReab')) $('#atReab').onclick = () => salvaEt('res', { st: '' });
   if ($('#atDel')) $('#atDel').onclick = () => confirmar('Excluir este ponto de atenção? Ele sai do app de toda a equipe e dos próximos RDOs.', 'Excluir', () => { const o = S.recs.get(r.id); o.ref = { ...o.ref, _del: 1 }; o.refAt = Date.now(); tocar(o); S.atenId = ''; toast('Ponto de atenção excluído'); vAten(); });
 }
+/* ===== Registro fotográfico: fotos ficam só neste aparelho e entram no PDF do RDO ===== */
+S.fotos = S.fotos || [];
+const fotosDe = ref => S.fotos.filter(f => f.ref === ref).sort((a, b) => a.at - b.at);
+function reduzFoto(file) { return new Promise(ok => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok({ src: c.toDataURL('image/jpeg', 0.8), w: c.width, h: c.height }); }; im.onerror = () => { URL.revokeObjectURL(u); ok(null); }; im.src = u; }); }
+async function addFotos(files, ref, dia) {
+  let n = 0;
+  for (const f of files) { const x = await reduzFoto(f); if (!x) continue; const o = { id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), obra: OB.atual, ref, dia, leg: '', rdo: true, ...x, at: Date.now(), by: S.cfg.user }; S.fotos.push(o); await fdb.put(o); n++; }
+  return n;
+}
+function fotosHTML(ref, titulo, nota) {
+  const L = fotosDe(ref);
+  return `<div class="card fts" style="margin-top:12px"><b style="font-size:18px">${titulo}</b>${nota ? `<p class="note" style="margin:4px 0 8px">${nota}</p>` : ''}<label class="btn pri" style="cursor:pointer;width:100%">📷 Tirar foto ou escolher da galeria<input type="file" accept="image/*" multiple hidden data-fref="${esc(ref)}"></label>
+  ${L.length ? `<div class="ftg">${L.map((f, i) => `<figure class="ftc"><img src="${f.src}" alt="Foto ${i + 1}"><figcaption><textarea class="inp" rows="3" data-fleg="${f.id}" placeholder="Legenda (opcional)">${esc(f.leg)}</textarea><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px"><label class="chk" style="margin:0;font-size:13px"><input type="checkbox" data-frdo="${f.id}"${f.rdo ? ' checked' : ''}> No RDO</label><button class="btn sm del" type="button" data-fdel="${f.id}" aria-label="Apagar foto">🗑</button></div></figcaption></figure>`).join('')}</div>` : '<p class="note" style="margin:8px 0 0">Nenhuma foto ainda. As fotos ficam só neste aparelho e entram no PDF do RDO.</p>'}</div>`;
+}
+function ligaFotos(redraw) {
+  for (const inp of document.querySelectorAll('[data-fref]')) inp.onchange = async () => { const fs = [...inp.files]; if (!fs.length) return; toast('Preparando fotos…'); const ref = inp.dataset.fref, dia = ref.startsWith('rdo:') ? ref.slice(4) : hoje(); const n = await addFotos(fs, ref, dia); toast(n + ' foto(s) adicionada(s)'); redraw(); };
+  const acha = id => S.fotos.find(f => f.id === id);
+  for (const x of document.querySelectorAll('[data-fleg]')) x.onchange = () => { const f = acha(x.dataset.fleg); if (f) { f.leg = x.value.trim(); fdb.put(f); } };
+  for (const x of document.querySelectorAll('[data-frdo]')) x.onchange = () => { const f = acha(x.dataset.frdo); if (f) { f.rdo = x.checked; fdb.put(f); } };
+  for (const x of document.querySelectorAll('[data-fdel]')) x.onclick = () => confirmar('Apagar esta foto deste aparelho?', 'Apagar', async () => { S.fotos = S.fotos.filter(f => f.id !== x.dataset.fdel); await fdb.del(x.dataset.fdel); redraw(); });
+}
+/* Fotos que entram no RDO do período: as gerais dos dias do período e as dos pontos de atenção que aparecem nele */
+function fotosRDO(p, atens) {
+  const dl = diasP(p), ger = [], at = [];
+  if (!dl) return { ger, at }; /* RDO geral: sem fotos */
+  const dias = new Set(dl);
+  for (const f of S.fotos) if (f.rdo && f.ref.startsWith('rdo:') && dias.has(f.ref.slice(4))) ger.push(f);
+  for (const r of atens || []) for (const f of fotosDe('aten:' + r.id)) if (f.rdo && dias.has(f.dia)) at.push({ ...f, aten: r });
+  ger.sort((a, b) => (a.ref + a.at).localeCompare(b.ref + b.at));
+  return { ger, at };
+}
+const legFoto = (f, i) => `Foto ${i + 1}` + (f.leg ? ' · ' + f.leg : f.aten ? ' · ' + f.aten.ref.titulo : '');
 /* Aviso na ficha do item */
 function atenNaFicha(r) {
   const L = atenAbertos().filter(a => (a.ref.tags || []).some(t => tagCasa(t, r.ref.tag))); if (!L.length) return '';
@@ -2173,13 +2567,14 @@ function atenNaFicha(r) {
 const GRUPOS = [
   { k: 'cabos', nome: 'Lançamento de cabos', curto: 'Cabos', cor: '#2557d6', mod: 'cabos', ums: 'cabos' },
   { k: 'instr', nome: 'Montagem de instrumentos', curto: 'Instrumentos', cor: '#1f7a6d', mod: 'instr', ums: 'instrumentos' },
-  { k: 'infra', nome: 'Infraestrutura', curto: 'Infraestrutura', cor: '#a0521d', mod: 'infra', ums: 'trechos' },
+  { k: 'infra', nome: 'Infraestrutura', curto: 'Infraestrutura', cor: '#a0521d', mod: 'infra', ums: 'itens' },
   { k: 'equip', nome: 'Montagem de equipamentos', curto: 'Equipamentos', cor: '#6b3fb5', mod: 'equip', ums: 'equipamentos' },
   { k: 'aterr', nome: 'Aterramento', curto: 'Aterramento', cor: '#2f6b3a', mod: 'equip', ums: 'itens' },
   { k: 'spda', nome: 'SPDA', curto: 'SPDA', cor: '#7a5c00', mod: 'equip', ums: 'itens' },
-  { k: 'ilum', nome: 'Iluminação', curto: 'Iluminação', cor: '#b8860b', mod: 'equip', ums: 'itens' }
+  { k: 'ilum', nome: 'Iluminação', curto: 'Iluminação', cor: '#b8860b', mod: 'equip', ums: 'itens' },
+  { k: 'tele', nome: 'Fibra óptica e CFTV', curto: 'Fibra e CFTV', cor: '#0e7490', mod: 'equip', ums: 'itens' }
 ];
-const ORDEM_AV = ['instr', 'cabos', 'infra', 'equip', 'aterr', 'spda', 'ilum'];
+const ORDEM_AV = ['instr', 'cabos', 'infra', 'equip', 'aterr', 'spda', 'ilum', 'tele'];
 const grupo = k => GRUPOS.find(g => g.k === k);
 const doGrupo = g => doMod(g.mod).filter(r => grupoDe(r) === g.k);
 function sitLista(rs) { const o = { ok: 0, and: 0, nini: 0, fail: 0 }; for (const r of rs) { const st = status(r); if (st.k === 'ok') o.ok++; else if (st.k === 'fail') o.fail++; else if (st.ini) o.and++; else o.nini++; } return o; }
@@ -2204,8 +2599,8 @@ function juntaPontas(L) {
 /* Montagem completa de um item: todas as etapas feitas (no instrumento, exceto o teste de malha) */
 function montagem(r) {
   const E = ets(r).filter(e => !(r.mod === 'instr' && e.k === 'tmalha'));
-  let n = 0, ult = ''; for (const e of E) { const x = r.et[e.k], s = estado(e, x); if (feita(s)) { n++; if (s === 'ok' && x.data > ult) ult = x.data; } }
-  return { n, tot: E.length, ok: n === E.length, ult };
+  let n = 0, na = 0, ult = ''; for (const e of E) { const x = r.et[e.k], s = estado(e, x); if (s === 'na') na++; else if (s === 'ok') { n++; if (x.data > ult) ult = x.data; } }
+  return { n, tot: E.length - na, ok: n === E.length - na, ult };
 }
 /* Cabos de um instrumento: mesma TAG, ou o instrumento como DE/PARA */
 function cabosDoInstr(r) {
@@ -2237,8 +2632,8 @@ function infoTag(f, d) {
 function movItem(r, p) {
   const feitas = ets(r).filter(e => estado(e, r.et[e.k]) === 'ok' && noDia(r.et[e.k].data, p));
   const md = r.mod === 'infra' || r.mod === 'equip' ? metrosItem(r, p) : null;
-  const ms = md ? meds(r).filter(x => noDia(x.data, p)) : [];
-  return feitas.length || ms.length ? { feitas, ms, md } : null;
+  const todos = meds(r).filter(x => noDia(x.data, p)), ms = todos.filter(x => !x.e), mse = todos.filter(x => x.e);
+  return feitas.length || todos.length ? { feitas, ms, mse, md } : null;
 }
 /* Um item conta como "programado" se alguma atividade programada no período o cobre (pela fonte do realizado) */
 function cobertoPor(r, mv, fontes) {
@@ -2288,8 +2683,16 @@ function dadosRDO(p, o = {}) {
     for (const r of doGrupo(g).sort(porTag)) {
       const mv = movItem(r, p); if (!mv) continue;
       const st = status(r), E = ets(r);
-      let concl = E.filter(e => estado(e, r.et[e.k]) === 'ok').map(e => { const x = r.et[e.k]; let l = curtoE(e, r); if (e.k === 'lanc' && nn(x.comp || r.ref.comp)) l += ` (${fm(nn(x.comp || r.ref.comp))} m)`; if (e.teste && x.cert) l += ` (${r.mod === 'instr' && e.k === 'calib' ? 'cert.' : 'rel.'} ${x.cert})`; return { l, hoje: noDia(x.data, p) }; });
-      const pend = E.filter(e => !feita(estado(e, r.et[e.k]))).map(e => curtoE(e, r) + (estado(e, r.et[e.k]) === 'fail' ? ' (reprovado)' : ''));
+      let concl = E.filter(e => estado(e, r.et[e.k]) === 'ok').map(e => { const x = r.et[e.k]; let l = curtoE(e, r); if (e.k === 'lanc' && nn(x.comp || r.ref.comp)) l += ` (${fm(nn(x.comp || r.ref.comp))} m)`; if (e.teste && x.cert) l += ` (${r.mod === 'instr' && e.k === 'calib' ? 'cert.' : 'rel.'} ${x.cert})`; return { l, hoje: noDia(x.data, p), k0: e.k }; });
+      const pv = prevM(r), dEt = new Set((mv.mse || []).map(x => x.e));
+      concl = concl.filter(e => !dEt.has(e.k0));
+      const andam = [];
+      for (const k of dEt) { const e = E.find(x => x.k === k); if (!e) continue; const q = (mv.mse || []).filter(x => x.e === k).reduce((a, x) => a + nn(x.qtd), 0), t = somaEt(r, k), l = `${curtoE(e, r)} +${fm(q)} m (${fm(t)}${pv ? ' de ' + fm(pv) : ''} m)`; if (estado(e, r.et[k]) === 'ok') concl.push({ l, hoje: true }); else andam.push({ l, hoje: true }); }
+      const pend = [];
+      for (const e of E.filter(e => !feita(estado(e, r.et[e.k])))) { const s2 = estado(e, r.et[e.k]), t = e.dia ? somaEt(r, e.k) : 0;
+        if (dEt.has(e.k)) continue;
+        if (s2 === 'prog' || t) { andam.push({ l: curtoE(e, r) + (t ? ` (${fm(t)}${pv ? ' de ' + fm(pv) : ''} m)` : '') }); continue; }
+        pend.push(curtoE(e, r) + (s2 === 'fail' ? ' (reprovado)' : '')); }
       let stTxt = st.k === 'ok' ? 'Concluído' : `${st.n} de ${st.tot} etapas`;
       if (mv.ms.length) {
         const q = mv.ms.reduce((s, x) => s + nn(x.qtd), 0), un = mv.ms[0].un === 'un' ? 'un' : 'm', tot = metrosItem(r), prev = r.mod === 'equip' ? nn(r.ref.qtd) : nn(r.ref.comp), feito = un === 'un' ? tot.u : tot.m;
@@ -2298,7 +2701,9 @@ function dadosRDO(p, o = {}) {
         if (prev && st.k !== 'ok') stTxt = `${fm(feito)} de ${fm(prev)} ${un}`;
         if (un === 'un') prodU += q; else prodM += q;
       }
-      if (r.mod === 'cabos' && mv.feitas.some(e => e.k === 'lanc')) prodM += nn(r.et.lanc.comp || r.ref.comp);
+      const kP = r.mod === 'cabos' ? 'lanc' : r.ref.tipo === 'Banco de dutos' ? 'eletr' : r.ref.tipo === 'Malha de aterramento' ? 'cabo' : '';
+      if (kP && medsEt(r, kP).length) prodM += (mv.mse || []).filter(x => x.e === kP).reduce((a, x) => a + nn(x.qtd), 0);
+      else if (r.mod === 'cabos' && mv.feitas.some(e => e.k === 'lanc')) prodM += nn(r.et.lanc.comp || r.ref.comp);
       if (st.k === 'ok') conc++;
       concl = juntaPontas(concl); const pendJ = juntaPontas(pend.map(l => ({ l }))).map(x => x.l);
       let cabo = '';
@@ -2308,11 +2713,12 @@ function dadosRDO(p, o = {}) {
       }
       const desc = r.mod === 'cabos' ? [`${r.ref.origem || '?'} → ${r.ref.destino || '?'}`, nn(r.ref.comp) ? fm(nn(r.ref.comp)) + ' m' : ''].filter(Boolean).join(' · ') : r.mod === 'instr' ? (r.ref.tipo || '').toLowerCase() : r.mod === 'infra' ? [r.ref.tipo, r.ref.dimensao].filter(Boolean).join(' ').toLowerCase() : (r.ref.descricao || r.ref.tipo || '');
       const programado = progTags.has(r.id) || cobertoPor(r, mv, fontes);
-      itens.push({ tag: r.ref.tag, desc, conc: concl, pend: st.k === 'ok' ? [] : pendJ, cabo, st: stTxt, ok: st.k === 'ok', prog: progTags.has(r.id), id: r.id });
+      itens.push({ tag: r.ref.tag, desc, conc: concl, andam, pend: st.k === 'ok' ? [] : pendJ, cabo, st: stTxt, ok: st.k === 'ok', prog: progTags.has(r.id), id: r.id });
       if (!programado) {
-        const chave = r.mod === 'equip' ? r.ref.tipo || g.nome : g.nome, f = foraG.get(chave) || { l: r.mod === 'equip' ? (r.ref.tipo || g.nome) : g.nome, tags: [], m: 0, u: 0, n: 0, conc: 0 };
+        const cx = r.mod === 'infra' && r.ref.tipo === 'Caixa de passagem', chave = r.mod === 'equip' ? r.ref.tipo || g.nome : cx ? 'Caixas de passagem' : g.nome, f = foraG.get(chave) || { cx, l: r.mod === 'equip' ? (r.ref.tipo || g.nome) : cx ? 'Caixas de passagem' : g.nome, tags: [], m: 0, u: 0, n: 0, conc: 0 };
         f.tags.push(r.ref.tag); f.n++; if (st.k === 'ok') f.conc++;
-        if (r.mod === 'cabos' && mv.feitas.some(e => e.k === 'lanc')) f.m += nn(r.et.lanc.comp || r.ref.comp);
+        if (kP && medsEt(r, kP).length) f.m += (mv.mse || []).filter(x => x.e === kP).reduce((a, x) => a + nn(x.qtd), 0);
+        else if (r.mod === 'cabos' && mv.feitas.some(e => e.k === 'lanc')) f.m += nn(r.et.lanc.comp || r.ref.comp);
         for (const x of mv.ms) { if (x.un === 'un') f.u += nn(x.qtd); else f.m += nn(x.qtd); }
         foraG.set(chave, f);
       }
@@ -2320,7 +2726,7 @@ function dadosRDO(p, o = {}) {
     if (itens.length) D.grupos.push({ ...g, itens, conc, prodM, prodU });
     for (const f of foraG.values()) {
       const lista = f.tags.length > 3 ? f.tags.slice(0, 3).join(', ') + ` e mais ${f.tags.length - 3}` : f.tags.join(', ');
-      const q = f.m ? fm(f.m) : f.u ? fm(f.u) : String(f.n), un = f.m ? 'm' : 'un';
+      const q = f.m ? fm(f.m) : f.u ? fm(f.u) : String(f.n), un = f.m ? 'm' : f.u ? 'un' : (f.cx ? (f.n > 1 ? 'caixas' : 'caixa') : k === 'infra' ? (f.n > 1 ? 'trechos' : 'trecho') : f.n > 1 ? 'itens' : 'item');
       fora.push({ l: f.l, sub: `${lista}${f.conc ? ` · ${f.conc} concluído(s)` : ''}`, q, un, origem: 'Controle do app' });
     }
   }
@@ -2391,7 +2797,7 @@ function emailEnxuto(D) {
   const sub = t => t ? `<br><span style="${F}font-size:11px;color:${MU}">${esc(t)}</span>` : '';
   const h2 = (t, c = '#141414') => `<p style="${F}font-size:17px;font-weight:700;color:#141414;margin:22px 0 8px;border-left:5px solid ${c};padding-left:8px">${t}</p>`;
   const h3 = (t, n) => `<p style="${F}font-size:14px;font-weight:700;color:#141414;margin:16px 0 6px;border-left:5px solid #141414;padding-left:8px">${t} <span style="font-weight:400;color:${MU}">· ${n}</span></p>`;
-  const faixa = (t, s, c = '#141414') => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:26px 0 4px;background:${c}"><tr><td style="${F}padding:10px 14px;color:#fff;font-size:17px;font-weight:700">${t} <span style="font-weight:400;font-size:13px;color:#d8d8d2">· ${esc(s)}</span></td></tr></table>`;
+  const faixa = (t, s, c = '#0f2a4a') => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:26px 0 4px;background:${c}"><tr><td style="${F}padding:10px 14px;color:#fff;font-size:17px;font-weight:700">${t} <span style="font-weight:400;font-size:13px;color:#d8d8d2">· ${esc(s)}</span></td></tr></table>`;
   const stCor = st => st === 'ok' ? OKc : st === 'parc' ? PA : st === 'nao' ? NAc : MU;
   const Pp = D.semana ? D.semana.pw : D.p, AT = atenDoPeriodo(Pp), pres = new Set();
   const junta = X => { if (!X) return; for (const x of [...X.prog.cron, ...X.prog.nd]) if (x.tagApp) pres.add(compacto(x.tagApp)); for (const g of X.grupos || []) for (const i of g.itens) pres.add(compacto(i.tag)); };
@@ -2407,7 +2813,7 @@ function emailEnxuto(D) {
       if (!sem) h += ader(pr.ader, rot, ctx);
       if (pr.cron.length) h += h3(`Programadas ${esc(rot)} · itens do cronograma`, pr.cron.length) + tabProg(pr.cron, sem);
       if (pr.nd.length) h += h3(`Programadas ${esc(rot)} · não detalhadas no cronograma`, pr.nd.length) + tabProg(pr.nd, sem);
-      if (X.fora.length) h += h3(`Não programadas na ${esc(rot)}`, X.fora.length) + tabFora(X.fora);
+      if (X.fora.length) h += h3(rot ? `Não programadas na ${esc(rot)}` : 'Não programadas', X.fora.length) + tabFora(X.fora);
     } else if (X.fora.length) {
       h += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#fff8c5;border:1px solid #e9d985"><tr><td style="${P}padding:10px 12px"><b>Sem programação semanal para ${sem ? 'esta semana' : ehPer(D.p) ? 'este período' : 'este dia'}.</b> O avanço abaixo foi registrado sem comparação com o programado.</td></tr></table>` + h3('Avanço sem programação', X.fora.length) + tabFora(X.fora);
     } else h += `<p style="${P}color:${MU}">Nenhum avanço registrado ${sem ? 'na semana' : nd(D.p)}.</p>`;
@@ -2422,7 +2828,7 @@ function emailEnxuto(D) {
       for (const it of g.itens) {
         const conc = it.conc.map(x => x.hoje ? `<b style="background:#fff3a6;padding:0 3px">${esc(x.l)}</b>` : esc(x.l)).join(', ');
         h += `<tr><td style="${P}border-left:4px solid ${g.cor};padding:8px 10px;border-bottom:1px solid ${LIN};line-height:1.45"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="${P}"><b>${esc(it.tag)}</b> <span style="font-size:11px;color:${MU}">${it.desc ? '· ' + esc(it.desc) : ''}</span>${it.prog ? ` <span style="font-size:11px;font-weight:700;color:#2557d6;border:1px solid #2557d6;border-radius:9px;padding:0 6px">Programado ${esc(D.semRot)}</span>` : ''}</td><td style="${F}text-align:right;white-space:nowrap;font-size:12px;${it.ok ? `color:${OKc};font-weight:700` : `color:${MU}`}">${esc(it.st)}</td></tr></table>
-        <div style="${P}margin-top:3px"><b style="color:${OKc}">Concluído:</b> ${conc || '—'}</div>${it.pend.length ? `<div style="${P}margin-top:2px"><b style="color:${PA}">Pendente:</b> ${esc(it.pend.join(', '))}</div>` : ''}${it.cabo ? `<div style="${F}font-size:12px;color:#57574f;margin-top:2px"><b>Cabo:</b> ${esc(it.cabo)}</div>` : ''}${AD.naTag(it.tag, Pp, F)}</td></tr>`;
+        <div style="${P}margin-top:3px"><b style="color:${OKc}">Concluído:</b> ${conc || '—'}</div>${(it.andam || []).length ? `<div style="${P}margin-top:2px"><b style="color:#9a6a00">Em andamento:</b> ${it.andam.map(x => x.hoje ? `<b style="background:#fff3a6;padding:0 3px">${esc(x.l)}</b>` : esc(x.l)).join(', ')}</div>` : ''}${it.pend.length ? `<div style="${P}margin-top:2px"><b style="color:${PA}">Pendente:</b> ${esc(it.pend.join(', '))}</div>` : ''}${it.cabo ? `<div style="${F}font-size:12px;color:#57574f;margin-top:2px"><b>Cabo:</b> ${esc(it.cabo)}</div>` : ''}${AD.naTag(it.tag, Pp, F)}</td></tr>`;
       }
       h += '</table>';
     }
@@ -2430,7 +2836,7 @@ function emailEnxuto(D) {
   };
   const lg = logoRDO();
   let html = `<div style="${P}max-width:720px">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-bottom:4px solid #141414"><tr>${lg ? `<td style="width:1%;padding:6px 14px 10px 0;vertical-align:middle"><img src="${lg.src}" alt="" height="46" style="height:46px;width:auto;display:block"></td>` : ''}<td style="${F}padding:6px 0 10px;vertical-align:middle"><div style="font-size:18px;font-weight:700">${D.semana ? 'RDO semanal' : 'RDO'} · Elétrica e Instrumentação · ${esc(D.obra)}</div><div style="font-size:13px;color:${MU}">${esc(D.semana ? `Semana ${D.semana.rot} · ${brData(D.semana.dias[0]).slice(0, 5)} a ${brData(D.semana.dias[D.semana.dias.length - 1])}` : ehPer(D.p) ? D.rot : new Date(D.p + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }))}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-bottom:4px solid #1e5aa8"><tr>${lg ? `<td style="width:1%;padding:6px 14px 10px 0;vertical-align:middle"><img src="${lg.src}" alt="" height="46" style="height:46px;width:auto;display:block"></td>` : ''}<td style="${F}padding:6px 0 10px;vertical-align:middle"><div style="font-size:18px;font-weight:700">${D.semana ? 'RDO semanal' : 'RDO'} · Elétrica e Instrumentação · ${esc(D.obra)}</div><div style="font-size:13px;color:${MU}">${esc(D.semana ? `Semana ${D.semana.rot} · ${brData(D.semana.dias[0]).slice(0, 5)} a ${brData(D.semana.dias[D.semana.dias.length - 1])}` : ehPer(D.p) ? D.rot : new Date(D.p + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }))}</div>
   ${D.cliente || D.contratada || D.semRot ? `<div style="font-size:12.5px;color:#57574f;margin-top:2px">${[D.cliente ? `Cliente: <b>${esc(D.cliente)}</b>` : '', D.contratada ? `Execução: <b>${esc(D.contratada)}</b>` : '', D.semRot ? `Programação semanal ${esc(D.semRot)}` : ''].filter(Boolean).join(' · ')}</div>` : ''}</td></tr></table>`;
   if (D.semana) {
     if (D.o.diaDet) { const Dd = D.o.diaDet; html += faixa('Parte 1 · Atividades do dia', new Date(Dd.p + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })) + blocoAtiv(Dd, 'no dia', false) + av(Dd); }
@@ -2441,6 +2847,7 @@ function emailEnxuto(D) {
     if (W.grupos.length) html += h2('Avanço por atividade na semana') + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade')}${th('Itens com avanço', 1)}${th('Concluídos', 1)}${th('Produção da semana')}</tr>${W.grupos.map(g => `<tr>${td(`<b style="color:${g.cor}">${g.nome}</b>`, `border-left:4px solid ${g.cor}`)}${td(g.itens.length, 'text-align:right')}${td(g.conc, 'text-align:right')}${td([g.prodM ? `${fm(g.prodM)} m ${g.k === 'cabos' ? 'lançados' : 'montados'}` : '', g.prodU ? `${fm(g.prodU)} un` : '', g.itens.reduce((s, i) => s + i.conc.filter(c => c.hoje).length, 0) + ' etapa(s) concluída(s)'].filter(Boolean).join(' · '), 'font-size:12px')}</tr>`).join('')}</table><p style="${F}font-size:11px;color:${MU};margin:6px 0 0">${D.o.diaDet ? 'O detalhe Concluído / Pendente de cada TAG está na Parte 1 e no app.' : 'O detalhe de cada TAG está no app.'}</p>`;
   } else html += h2('Atividades executadas') + blocoAtiv(D, nd(D.p), false) + av(D);
   html += atenBoxGeral(AD.geral, Pp, F, D.semana ? 'na semana' : ehPer(D.p) ? 'no período' : 'hoje', AD.st.inline.size);
+  html += (n => n ? `<p style="margin:10px 0;font:13px Arial;color:#0f2a4a">📷 ${fotosLinha(n)}</p>` : '')((F2 => F2.ger.length + F2.at.length)(fotosRDO(Pp, atenDoPeriodo(Pp))))
   if (D.curva && D.curva.tot) {
     const C = D.curva, ult = [...C.pts].reverse().find(x => x.pR != null), pr = ult ? ult.pR : 0;
     html += h2('Curva S · programado × executado') + `<p style="${P}margin:0 0 6px">${C.porSem.map(x => x.rot).join(', ')}: executado <b style="color:#2557d6">${Math.round(pr)}%</b> do programado (${C.tot} atividades-dia programadas)</p><img src="${curvaPNG(C)}" alt="Curva S" width="680" style="width:100%;max-width:680px;height:auto;display:block;border:1px solid ${LIN}"><p style="${F}font-size:11px;color:${MU};margin:4px 0 8px"><span style="color:#2557d6">━</span> Executado acumulado &nbsp; <span style="color:#9a9a93">╍</span> Programado acumulado (soma do programado por dia)${C.pts.some(x => [0, 6].includes(new Date(x.d + 'T12:00:00').getDay())) ? ' &nbsp; faixa amarela = fim de semana' : ''}</p>
@@ -2449,7 +2856,7 @@ function emailEnxuto(D) {
   html += D.semana ? faixa(`${D.o.diaDet ? 'Parte 3 · ' : ''}Panorama geral da obra`, 'acumulado até ' + brData(hoje()), '#57574f') : h2('Panorama geral da obra');
   html += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${D.pan.map((g, i) => { const ult = i === D.pan.length - 1 && D.pan.length % 2; return `${i && i % 2 === 0 ? '</tr><tr>' : ''}<td width="${ult ? 100 : 50}%"${ult ? ' colspan="2"' : ''} style="vertical-align:top;padding:5px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid ${LIN};border-top:4px solid ${g.cor}"><tr><td style="${F}padding:10px 12px 4px;font-size:14px;font-weight:700;color:${g.cor}" colspan="2">${g.nome}</td></tr><tr><td style="padding:0 0 0 12px;width:92px"><img src="${roscaPNG(g.sit)}" width="88" height="88" alt="${Math.round(pct(g.sit.ok, g.tot))}% concluído" style="display:block"></td><td style="${F}font-size:12px;line-height:1.7;padding:0 10px"><span style="color:${OKc}">■</span> <b>${g.sit.ok}</b> concluídos<br><span style="color:${PA}">■</span> <b>${g.sit.and}</b> em andamento<br><span style="color:#c9c9c3">■</span> <b>${g.sit.nini}</b> não iniciados${g.sit.fail ? `<br><span style="color:${NAc}">■</span> <b>${g.sit.fail}</b> teste reprovado` : ''}<br><span style="color:${MU}">${g.tot} no total</span></td></tr><tr><td colspan="2" style="${F}font-size:12px;padding:6px 12px 10px;border-top:1px solid ${LIN}">${esc(g.ex)}</td></tr></table></td>`; }).join('')}</tr></table>`;
   html += `<p style="${P}margin:14px 0 0"><b style="color:${NAc}">Pendências:</b> ${D.pend.abertas} aberta(s) · ${D.pend.novas} nova(s) e ${D.pend.concl} concluída(s) ${D.semana ? 'na semana' : nd(D.p)}</p>
-  <p style="${F}font-size:11px;color:${MU};margin:18px 0 0;border-top:1px solid ${LIN};padding-top:8px">Gerado pelo app Controle E&amp;I · ${esc(D.obra)} · ${esc(S.cfg.user || '')}</p></div>`;
+  <p style="${F}font-size:11px;color:${MU};margin:18px 0 0;border-top:1px solid ${LIN};padding-top:8px">Gerado pelo app Controle de Obra · ${esc(D.obra)} · ${esc(S.cfg.user || '')}</p></div>`;
   return html;
 }
 /* ---------- Texto simples (WhatsApp) ---------- */
@@ -2466,7 +2873,7 @@ function textoEnxuto(D) {
       if (X.fora.length) { L.push('', `NÃO PROGRAMADAS NA ${D.semRot}`); for (const x of X.fora) L.push(`- ${x.l}: ${x.q} ${x.un} (${x.sub})`); }
     } else if (X.fora.length) { L.push('', 'AVANÇO SEM PROGRAMAÇÃO SEMANAL'); for (const x of X.fora) L.push(`- ${x.l}: ${x.q} ${x.un} (${x.sub})`); }
   };
-  const av = X => { for (const g of X.grupos) { L.push('', g.nome.toUpperCase()); for (const it of g.itens) { L.push(`* ${it.tag} (${it.st})`, `  Concluído: ${it.conc.map(c => c.l + (c.hoje ? ' [hoje]' : '')).join(', ')}`); if (it.pend.length) L.push(`  Pendente: ${it.pend.join(', ')}`); if (it.cabo) L.push(`  Cabo: ${it.cabo}`); } } };
+  const av = X => { for (const g of X.grupos) { L.push('', g.nome.toUpperCase()); for (const it of g.itens) { L.push(`* ${it.tag} (${it.st})`, `  Concluído: ${it.conc.map(c => c.l + (c.hoje ? ' [hoje]' : '')).join(', ') || '—'}`); if ((it.andam || []).length) L.push(`  Em andamento: ${it.andam.map(c => c.l + (c.hoje ? ' [hoje]' : '')).join(', ')}`); if (it.pend.length) L.push(`  Pendente: ${it.pend.join(', ')}`); if (it.cabo) L.push(`  Cabo: ${it.cabo}`); } } };
   if (D.semana) {
     if (D.o.diaDet) { L.push('', '=== ATIVIDADES DO DIA ' + brData(D.o.diaDet.p) + ' ==='); ativ(D.o.diaDet, 'no dia', false); av(D.o.diaDet); }
     const W = D.semana; L.push('', `=== AVANÇO DA SEMANA ${W.rot} ===`, `Aderência da semana: ${W.prog.ader.n ? Math.round(W.prog.ader.pAtiv) + '%' : '—'}`);
@@ -2476,6 +2883,7 @@ function textoEnxuto(D) {
   } else { ativ(D, nd2, false); av(D); }
   if (D.curva && D.curva.tot) { const u = [...D.curva.pts].reverse().find(x => x.pR != null); L.push('', `CURVA S (${D.curva.porSem.map(x => x.rot).join(', ')}): executado ${Math.round(u ? u.pR : 0)}% do programado`); }
   L.push(...atenTexto(atenDoPeriodo(D.semana ? D.semana.pw : D.p), D.semana ? D.semana.pw : D.p));
+  { const P2 = D.semana ? D.semana.pw : D.p, F2 = fotosRDO(P2, atenDoPeriodo(P2)), n = F2.ger.length + F2.at.length; if (n) L.push('', fotosLinha(n)); }
   L.push('', 'PANORAMA GERAL'); for (const g of D.pan) L.push(`- ${g.nome}: ${Math.round(pct(g.sit.ok, g.tot))}% concluído (${g.sit.ok} de ${g.tot}) · ${g.ex}`);
   L.push('', `Pendências: ${D.pend.abertas} abertas`);
   return L.join('\n');
@@ -2484,14 +2892,16 @@ function textoEnxuto(D) {
 async function pdfEnxuto(D, share) {
   await load('jspdf'); await load('autotable');
   const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), W = 210, M = 12;
+  await fundoPDF(doc);
   const lg = logoRDO(); let y = 12;
+  if (lg) { doc.setFillColor(255, 255, 255); doc.rect(M - 2, y - 4, 14 * lg.w / lg.h + 4, 18, 'F'); }
   if (lg) { try { const h = 14, w = h * lg.w / lg.h; doc.addImage(lg.src, lg.src.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG', M, y - 2, w, h); } catch (e) {} }
   const x0 = lg ? M + 30 : M;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(pdfTxt(`${D.semana ? 'RDO semanal' : 'RDO'} · Elétrica e Instrumentação · ${D.obra}`), x0, y + 3);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90); doc.text(pdfTxt(D.semana ? `Semana ${D.semana.rot}` : D.rot), x0, y + 8);
   if (D.cliente || D.contratada) doc.text(pdfTxt([D.cliente ? 'Cliente: ' + D.cliente : '', D.contratada ? 'Execução: ' + D.contratada : '', D.semRot ? 'Programação ' + D.semRot : ''].filter(Boolean).join(' · ')), x0, y + 12.5);
-  doc.setTextColor(0); doc.setDrawColor(20); doc.setLineWidth(0.8); doc.line(M, y + 16, W - M, y + 16); y += 22;
-  const AT = { margin: { left: M, right: M }, styles: { fontSize: 8, cellPadding: 1.6 }, headStyles: { fillColor: [20, 20, 20], textColor: 255 }, theme: 'grid' };
+  doc.setTextColor(0); doc.setDrawColor(30, 90, 168); doc.setLineWidth(1.2); doc.line(M, y + 16, W - M, y + 16); y += 22;
+  const AT = { margin: { left: M, right: M }, styles: { fontSize: 8, cellPadding: 1.6, fillColor: [255, 255, 255] }, headStyles: { fillColor: [15, 42, 74], textColor: 255 }, theme: 'grid' };
   const tit = (t, cor = [20, 20, 20]) => { if (y > 270) { doc.addPage(); y = 14; } doc.setFillColor(...cor); doc.rect(M, y - 4, 1.6, 5.5, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(pdfTxt(t), M + 3, y); doc.setFont('helvetica', 'normal'); y += 3; };
   const tab = (head, body, extra = {}) => { doc.autoTable({ ...AT, ...extra, startY: y, head: T([head]), body: T(body) }); y = doc.lastAutoTable.finalY + 6; };
   const ativ = (X, ctx) => {
@@ -2500,10 +2910,10 @@ async function pdfEnxuto(D, share) {
       if (pr.ader.n) { tit(`Aderência à programação ${D.semRot} ${ctx}: ${Math.round(pr.ader.pAtiv)}%  (${pr.ader.ok} atendidas · ${pr.ader.parc} parciais · ${pr.ader.nao} não atendidas)`); y += 3; }
       if (pr.cron.length) { tit(`Programadas ${D.semRot} · itens do cronograma`); tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.cron.map(x => [x.l + (x.sub ? '\n' + x.sub : ''), fm(x.prev), fm(x.real), x.un, x.txt])); }
       if (pr.nd.length) { tit(`Programadas ${D.semRot} · não detalhadas no cronograma`); tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.nd.map(x => [x.l + (x.sub ? '\n' + x.sub : ''), fm(x.prev), fm(x.real), x.un, x.txt])); }
-      if (X.fora.length) { tit(`Não programadas na ${D.semRot}`); tab(['Atividade', 'Real', 'Un', 'Origem'], X.fora.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); }
+      if (X.fora.length) { tit(D.semRot ? `Não programadas na ${D.semRot}` : 'Não programadas'); tab(['Atividade', 'Real', 'Un', 'Origem'], X.fora.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); }
     } else if (X.fora.length) { tit('Avanço sem programação semanal'); tab(['Atividade', 'Real', 'Un', 'Origem'], X.fora.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); }
   };
-  const av = X => { if (!X.grupos.length) return; tit('Avanço por atividade (* = feito no período)'); y += 1; for (const g of X.grupos) { const c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); tit(g.nome, c); tab(['TAG', 'Concluído', 'Pendente', 'Situação'], g.itens.map(it => [it.tag + (it.desc ? '\n' + it.desc : ''), it.conc.map(x => (x.hoje ? '*' : '') + x.l).join(', '), it.pend.join(', ') + (it.cabo ? (it.pend.length ? '\n' : '') + 'Cabo: ' + it.cabo : ''), it.st]), { headStyles: { fillColor: c, textColor: 255 }, columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 24 } } }); } };
+  const av = X => { if (!X.grupos.length) return; tit('Avanço por atividade (* = feito no período)'); y += 1; for (const g of X.grupos) { const c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); tit(g.nome, c); tab(['TAG', 'Concluído', 'Pendente', 'Situação'], g.itens.map(it => [it.tag + (it.desc ? '\n' + it.desc : ''), it.conc.map(x => (x.hoje ? '*' : '') + x.l).join(', '), ((it.andam || []).length ? 'Em andamento: ' + it.andam.map(x => (x.hoje ? '*' : '') + x.l).join(', ') + (it.pend.length ? '\n' : '') : '') + it.pend.join(', ') + (it.cabo ? (it.pend.length ? '\n' : '') + 'Cabo: ' + it.cabo : ''), it.st]), { headStyles: { fillColor: c, textColor: 255 }, columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 24 } } }); } };
   if (D.semana) {
     if (D.o.diaDet) { tit('Parte 1 · Atividades do dia ' + brData(D.o.diaDet.p)); y += 2; ativ(D.o.diaDet, 'no dia'); av(D.o.diaDet); }
     const Wk = D.semana; tit(`${D.o.diaDet ? 'Parte 2 · ' : ''}Avanço da semana ${Wk.rot}: aderência ${Wk.prog.ader.n ? Math.round(Wk.prog.ader.pAtiv) + '%' : '—'}`, [37, 87, 214]); y += 2;
@@ -2517,6 +2927,8 @@ async function pdfEnxuto(D, share) {
   const cw = (W - 2 * M) / 2;
   D.pan.forEach((g, i) => { const cx = M + (i % 2) * cw, c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); if (i % 2 === 0 && i) y += 34; if (y > 262) { doc.addPage(); y = 14; } doc.setDrawColor(...c); doc.setLineWidth(1); doc.line(cx + 1, y, cx + cw - 2, y); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...c); doc.text(pdfTxt(g.nome), cx + 2, y + 5); doc.setTextColor(0); try { doc.addImage(roscaPNG(g.sit), 'PNG', cx + 2, y + 7, 20, 20); } catch (e) {} doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text([`${g.sit.ok} concluídos`, `${g.sit.and} em andamento`, `${g.sit.nini} não iniciados`, `${g.tot} no total`], cx + 25, y + 11); doc.setTextColor(90); doc.text(doc.splitTextToSize(pdfTxt(g.ex), cw - 6).slice(0, 2), cx + 2, y + 30); doc.setTextColor(0); });
   y += 40; if (y > 280) { doc.addPage(); y = 14; } doc.setFontSize(9); doc.text(pdfTxt(`Pendências: ${D.pend.abertas} abertas · ${D.pend.novas} novas e ${D.pend.concl} concluídas ${D.semana ? 'na semana' : nd(D.p)}`), M, y);
+  { const PF = D.semana ? D.semana.pw : D.p; pdfFotos(doc, fotosRDO(PF, atenDoPeriodo(PF)), () => doc.addPage()); }
+  rodapePDF(doc);
   await entregar(doc.output('blob'), `RDO_EI_${OBRA.replace(/\W+/g, '')}_${D.semana ? D.semana.rot : arqP(D.p)}.pdf`, share);
 }
 /* ================= INÍCIO, ITENS, LANÇAR E MINHAS OBRAS ================= */
@@ -2615,6 +3027,7 @@ function vDadosObra() {
 
 /* ================= NAVEGAÇÃO E INÍCIO ================= */
 function render() {
+  { const sp = document.getElementById('abre'); if (sp && !sp.dataset.f) { sp.dataset.f = 1; setTimeout(() => { sp.style.opacity = 0; setTimeout(() => sp.remove(), 320); }, 800); } }
   navPerfil();
   const h = (location.hash || '#inicio').slice(1);
   for (const a of document.querySelectorAll('#nav a')) a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + h || (h === '' && a.getAttribute('href') === '#inicio'));

@@ -1,4 +1,4 @@
-# Controle E&I · Cluster 8 — versão 10.1
+# Controle de Obra · Cluster 8 — versão 10.5
 
 App web instalável (PWA) para controle de campo de:
 
@@ -128,3 +128,38 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - **Histórico de cada ponto:** ↻ **Adicionar tratativa** (pode haver várias) e ✅ **Marcar como resolvido**, informando o que resolveu. Dá para reabrir.
 - **No RDO:** ligado a uma TAG que aparece nas atividades do RDO, o ponto entra junto dela (completo na primeira vez, depois só a referência). Os demais vão para o quadro **Pontos de atenção gerais**, depois do avanço e antes dos gráficos. Se a TAG sair da programação e não tiver avanço, o ponto em aberto volta para o quadro geral. O ponto resolvido aparece no RDO do dia da resolução (e no RDO da semana) e depois sai.
 - O aviso também aparece na ficha do item e na tela inicial (quantidade em aberto).
+
+## Novidades da versão 10.2: N/A fora da conta do avanço
+
+- **Avanço sem N/A:** a etapa marcada N/A não conta mais como feita. Um item com 7 etapas e 1 N/A tem 6 aplicáveis; com 3 feitas, mostra 3 de 6. Sem nenhuma etapa feita, o item aparece como Não iniciado.
+- **N/A automáticos:** em Ajustes → Etapas N/A automáticas, o administrador desmarca, de uma vez, os N/A que o app marcou sozinho (pela lista ou pelo tipo do item). Os N/A marcados à mão não mudam.
+- **Dica de N/A:** a etapa fica pendente e mostra "💡 Sugestão de N/A". Quem confirmar na obra toca em N/A.
+- **Importações:** não marcam mais N/A sozinhas; só guardam a dica.
+
+## Novidades da versão 10.3
+
+- **Novo visual:** tema azul, ícone da planta de processo, nome **Controle de Obra** e tela de abertura. A planta aparece como marca d'água no app e no PDF do RDO. Para o iPhone mostrar o ícone e o nome novos, remova o app da tela de início e adicione de novo pelo Safari (os dados não se perdem).
+- **Excel do RDO formatado:** abas Resumo, Avanço, Pontos de atenção e uma por atividade, com uma coluna por etapa (✓ data em verde, ✗ reprovado, Aguarda, N/A), filtros, cabeçalho fixo e impressão em A4.
+- **PDF do RDO:** fundo azul-claro com marca d'água e seção **Registro fotográfico** no final.
+- **Registro fotográfico:** fotos no ponto de atenção e fotos gerais do dia na tela do RDO (câmera ou galeria). Ficam só no aparelho; em Ajustes dá para apagar as com mais de 60 dias.
+- **Malha de aterramento:** abertura de vala, cabo de cobre nu, reaterro e compactação, teste da malha (com resistência em Ω). O teste mostra o que falta e fica bloqueado enquanto houver ponto de atenção aberto ligado à malha, às hastes ou aos poços.
+- **Hastes:** cravação e conexão à malha com conector.
+- **Postes da concessionária:** perfuração, posicionamento e nivelamento, concretagem, isoladores, transformador, chave seccionadora, cabo de média e aterramento.
+- **Compressor, placas fotovoltaicas, biruta, câmera do CFTV e fibras F01/F02:** etapas próprias; as etapas de cabos mostram a situação dos cabos da lista; fibras com metros lançados por dia. Cadastre pelo botão **Sugestões de equipamentos**.
+
+## Novidades da versão 10.4
+
+- **Etapas com quatro situações** em todas as atividades: Não iniciada · Em andamento · Feito · N/A. Concluir uma etapa não altera as seguintes.
+- **Metros do dia por etapa** no lançamento de cabos, no banco de dutos (todas as etapas) e na malha de aterramento (vala, cabo e reaterro). O app soma os lançamentos: o primeiro deixa a etapa Em andamento; ao atingir o previsto, ela vira Feito sozinha. Cada lançamento pode ser apagado no ✕.
+- **Bancos de dutos** com prefixo por documento (BD-EA, BD-IG, BD-CFTV) e as etapas abertura de vala, montagem de eletrodutos, montagem de forma, concretagem, fita de sinalização e reaterro. Os metros de eletrodutos montados entram no Início e no RDO.
+- **Malha de aterramento**: abertura de vala, lançamento do cabo de aterramento, reaterro e compactação, e teste.
+- **RDO** com a linha "Em andamento" separada de Concluído e Pendente (e-mail, texto, PDF e Excel); o resumo do dia mostra só os metros feitos no dia.
+- Os dados dos bancos de dutos e da malha entram pelo arquivo `Atualizacao_Cluster8_bancos_e_malha.json` (Ajustes → Restaurar cópia), não pelo código.
+
+## Novidades da versão 10.5
+
+- **Caixas de passagem** com as etapas Instalação · Dimensões (campo para as medidas conferidas) · Reaterro · Aterramento · Acabamento · Tampa · Identificação. O Aterramento não recebe N/A automático: marque N/A nas caixas que não têm.
+- **Bancos de dutos de fibra** com o prefixo BD-FO, como os demais.
+- Infraestrutura passa a contar "itens" (trechos e caixas); no RDO, as caixas aparecem como "caixa/caixas".
+- Os dados das 11 caixas e dos 4 bancos de fibra entram pelo arquivo `Atualizacao_Cluster8_caixas_e_fibra.json` (Ajustes → Restaurar cópia). Coordenadas e cotas ficam na observação da etapa Instalação.
+- Alterações de campo ainda sem revisão do projeto: registre como ponto de atenção ligado à TAG e resolva quando a revisão sair.

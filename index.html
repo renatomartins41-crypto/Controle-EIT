@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Controle E&amp;I · Cluster 8</title>
-<meta name="claude:search" content="Aplicativo web off-line para acompanhar atividades diárias de elétrica e instrumentação: checklist de etapas do lançamento de cabos e da montagem de instrumentos, com busca por TAG, cadastro, status concluído ou pendente e relatório do dia para o RDO em PDF, Excel ou texto. Visual de caderno de obra com etiquetas amarelas de TAG.">
-<meta name="theme-color" content="#141414">
+<title>Controle de Obra · Cluster 8</title>
+<meta name="claude:search" content="Aplicativo web off-line para acompanhar atividades diárias de elétrica e instrumentação: checklist de etapas do lançamento de cabos e da montagem de instrumentos, com busca por TAG, cadastro, status concluído ou pendente e relatório do dia para o RDO em PDF, Excel ou texto. Tema azul com a planta de processo como marca d'água.">
+<meta name="theme-color" content="#0F2A4A">
+<meta name="apple-mobile-web-app-title" content="Controle de Obra">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -28,9 +29,16 @@ button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--y);outline-offset:2px}
 .scroll{overflow-x:auto}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.sugna{margin:4px 0 8px;padding:6px 10px;border:1.5px dashed var(--con);border-radius:8px;font-size:14px;color:var(--mut)}
+.nal{list-style:none;padding:0;margin:0 0 12px}.nal li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--con)}.nal li span{color:var(--mut)}.nal label{display:flex;gap:8px;align-items:center}.nal input{width:22px;height:22px}
+.avt{margin:4px 0 8px;padding:6px 10px;border-radius:8px;font-size:14px;background:var(--andb,#fff4cf);color:#7a5200}.avt.bad{background:#fbe5e3;color:#8a1d14}.avl{color:inherit;font-weight:700;text-decoration:underline}.avt ul{margin:4px 0 4px 18px;padding:0}.avt.cab{background:#eef3ff;color:#1d3f8f}.avt.ok{background:#e3f3e7;color:#1f7a3a}
+.ftg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}.ftc{margin:0;border:1.5px solid var(--con);border-radius:10px;overflow:hidden;background:var(--bg)}.ftc img{display:block;width:100%;height:auto}.ftc figcaption{padding:6px}.ftc .inp{font-size:14px;min-height:36px;padding:4px 8px;width:100%;resize:vertical}
+.mdia{display:grid;grid-template-columns:1.1fr 1fr auto;gap:6px;margin-top:8px}.mdia input{min-height:40px;border:1.5px solid var(--con);border-radius:8px;padding:4px 8px;font-size:15px}.mdh{margin:6px 0 0}.lnk{background:none;border:0;color:var(--bad,#c0261b);font-weight:700;cursor:pointer;padding:2px 4px}
+.seg button{font-size:15px;line-height:1.15;padding-left:4px;padding-right:4px}.seg button[data-st=""][aria-pressed=true]{background:#dfe6ef!important;color:#0f2a4a!important}.seg button[data-st=prog][aria-pressed=true]{background:#c98a00!important;color:#fff!important}
 </style>
 </head>
 <body>
+<div id="abre" aria-hidden="true"><div class="ai"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#0F2A4A"/><rect x="88" y="214" width="92" height="196" rx="46" fill="#9CC3F5"/><rect x="200" y="270" width="80" height="140" rx="16" fill="#9CC3F5"/><rect x="380" y="132" width="22" height="278" fill="#9CC3F5"/><path d="M391 52 C420 86 414 108 391 124 C368 108 362 86 391 52 Z" fill="#ff7a1a"/><path d="M180 300 H200 M280 330 H380 M134 214 V176 H330 V330" fill="none" stroke="#9CC3F5" stroke-width="16" stroke-linejoin="round"/><circle cx="330" cy="246" r="20" fill="#0F2A4A" stroke="#9CC3F5" stroke-width="10"/><rect x="60" y="410" width="392" height="20" rx="6" fill="#9CC3F5"/></svg></div><b>Controle de Obra</b><span>Acompanhamento de campo</span><small>Carregando…</small></div>
 <style>
 .top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));background:#141414;color:#fff}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;flex:1;white-space:nowrap;overflow:hidden}
@@ -202,12 +210,12 @@ details.et .in{padding:0 14px 14px}
 .prog{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;margin:8px 0 4px}
 .stps{display:flex;flex-direction:column;gap:10px;margin-top:12px}
 .stp{border:1.5px solid var(--con);border-left:6px solid var(--con);border-radius:8px;padding:12px}
-.stp.ok,.stp.na{border-left-color:var(--ok)}.stp.fail{border-left-color:var(--bad)}.stp.and{border-left-color:var(--and)}
+.stp.ok,.stp.na{border-left-color:var(--ok)}.stp.emand{border-left-color:var(--and)}.stp.emand .sn{background:var(--and);color:#fff}.stp.fail{border-left-color:var(--bad)}.stp.and{border-left-color:var(--and)}
 .sh{display:flex;gap:10px;align-items:flex-start}
 .sn{flex:none;width:26px;height:26px;border-radius:50%;background:var(--con);display:grid;place-items:center;font-size:13px;font-weight:700}
 .stp.ok .sn,.stp.na .sn{background:var(--ok);color:#fff}.stp.fail .sn{background:var(--bad);color:#fff}
 .sl{font-weight:700;line-height:1.3}.sl small{display:block;font-weight:400;color:var(--mut);font-size:13px;margin-top:2px}
-.seg{display:grid;grid-template-columns:1fr 1fr 1fr;margin-top:10px;border:1.5px solid var(--ink);border-radius:6px;overflow:hidden}
+.seg{display:grid;grid-template-columns:1fr 1.25fr 1fr .8fr;margin-top:10px;border:1.5px solid var(--ink);border-radius:6px;overflow:hidden}
 .seg button{min-height:44px;border:0;background:var(--bg);font-weight:600;cursor:pointer}
 .seg button+button{border-left:1.5px solid var(--ink)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -254,6 +262,22 @@ button.mod{width:100%;text-align:left;font:inherit;cursor:pointer;background:var
 .mem{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--con)}
 .mem.off{opacity:.6}.mem .d{display:block;color:var(--mut);font-size:14px}.mem select.inp{width:auto;min-width:150px}
 .seg button:disabled{cursor:default;opacity:.55}
+/* TEMA AZUL (10.3): fundo azul-claro com a planta de processo como marca d'água */
+:root{--y:#1E5AA8;--navy:#0F2A4A;--bg:light-dark(#EEF4FB,#0f1722);--pan:light-dark(#FFFFFF,#18222f)}
+body::before{content:"";position:fixed;inset:0;z-index:5;pointer-events:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%3Crect%20x%3D%2288%22%20y%3D%22214%22%20width%3D%2292%22%20height%3D%22196%22%20rx%3D%2246%22%20fill%3D%22%231E5AA8%22/%3E%3Crect%20x%3D%22200%22%20y%3D%22270%22%20width%3D%2280%22%20height%3D%22140%22%20rx%3D%2216%22%20fill%3D%22%231E5AA8%22/%3E%3Crect%20x%3D%22380%22%20y%3D%22132%22%20width%3D%2222%22%20height%3D%22278%22%20fill%3D%22%231E5AA8%22/%3E%3Cpath%20d%3D%22M391%2052%20%231E5AA8420%2086%20414%20108%20391%20124%20%231E5AA8368%20108%20362%2086%20391%2052%20Z%22%20fill%3D%22%231E5AA8%22/%3E%3Cpath%20d%3D%22M180%20300%20H200%20M280%20330%20H380%20M134%20214%20V176%20H330%20V330%22%20fill%3D%22none%22%20stroke%3D%22%231E5AA8%22%20stroke-width%3D%2216%22%20stroke-linejoin%3D%22round%22/%3E%3Ccircle%20cx%3D%22330%22%20cy%3D%22246%22%20r%3D%2220%22%20fill%3D%22none%22%20stroke%3D%22%231E5AA8%22%20stroke-width%3D%2210%22/%3E%3Crect%20x%3D%2260%22%20y%3D%22410%22%20width%3D%22392%22%20height%3D%2220%22%20rx%3D%226%22%20fill%3D%22%231E5AA8%22/%3E%3C/svg%3E") no-repeat center 58%/min(78vw,420px);opacity:.10}
+@media (prefers-color-scheme:dark){body::before{opacity:.14}}
+.top{background:var(--navy)!important}
+.brand b{color:#fff!important}
+.btn.pri{color:#fff!important;border-color:var(--navy)!important}
+.tag{background:light-dark(#D6E6FA,#24456f)!important;color:light-dark(#0F2A4A,#e6f0ff)!important}
+.hoje{background:var(--navy)!important}.hg strong{color:#9CC3F5!important}.hb i{background:#9CC3F5!important}
+nav.nav a.lanc svg{background:var(--y)!important;color:#fff!important}
+.seg button[data-st=ok][aria-pressed=true]{color:#fff!important}
+.obc .go{color:#fff!important;border-color:var(--navy)!important}
+.inp,input:not([type=checkbox]):not([type=radio]),select,textarea{background:light-dark(#fff,#111a25)}
+#abre{position:fixed;inset:0;z-index:100;background:var(--navy);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;transition:opacity .3s;font-family:"Hanken Grotesk",system-ui,-apple-system,sans-serif}
+#abre .ai{width:132px;height:132px;border-radius:30px;overflow:hidden;box-shadow:0 0 0 2px #ffffff22}#abre .ai svg{width:100%;height:100%;display:block}
+#abre b{font-size:28px;margin-top:10px}#abre span{color:#bcd3ee;font-size:15px}#abre small{position:absolute;bottom:56px;color:#8fa8c7}
 </style>
 <div class="sheet" id="sheet"><div class="pane" id="pane"></div></div>
 <div class="modal" id="modal"><div class="mbox" id="mbox"></div></div>
