@@ -235,7 +235,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.7';
+const VERSAO_APP = '10.8';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -416,7 +416,8 @@ function stats(m, dia) {
       const md = m === 'infra' || m === 'equip' ? metrosItem(r, dia) : null;
       const det = ets(r).filter(e => e.dia).map(e => ({ e, d: somaEt(r, e.k, dia), t: somaEt(r, e.k) })).filter(x => x.d);
       if (md) md.det = det;
-      if (feitasDia.length || det.length || (md && (md.d || md.ud))) movDia.push({ r, ets: feitasDia.filter(e => !det.some(x => x.e.k === e.k)), st, md });
+      const iniDia = iniNo(r, dia).filter(e => !det.some(x => x.e.k === e.k));
+      if (feitasDia.length || det.length || iniDia.length || (md && (md.d || md.ud))) movDia.push({ r, ets: feitasDia.filter(e => !det.some(x => x.e.k === e.k)), ini: iniDia, st, md });
       if (st.k === 'ok') { const datas = ets(r).map(e => r.et[e.k] && r.et[e.k].st === 'ok' ? r.et[e.k].data || '' : '').filter(Boolean).sort(); if (datas.length && noDia(datas[datas.length - 1], dia)) concDia++; }
     }
   }
@@ -779,7 +780,7 @@ function etapaHTML(r, et, i, aberta) {
   const extras = (et.x || []).map(f => campo(f, e[f.k])).join('');
   const pv = prevM(r), tEt = et.dia ? somaEt(r, et.k) : 0;
   const mEt = et.dia && tEt ? `${fm(tEt)}${pv ? ' de ' + fm(pv) : ''} m` : '';
-  const resumo = [e.st === 'ok' && e.data ? brData(e.data) : '', mEt, e.cert ? 'Nº ' + e.cert : '', e.obs ? 'obs.: ' + e.obs : ''].filter(Boolean).join(' · ');
+  const resumo = [e.st === 'ok' && e.data ? brData(e.data) : e.st === 'prog' && e.ini && !mEt ? 'desde ' + brData(e.ini) : '', mEt, e.cert ? 'Nº ' + e.cert : '', e.obs ? 'obs.: ' + e.obs : ''].filter(Boolean).join(' · ');
   const sTx = !s && e.sug ? e.sug.replace(/^N\/A[:\s]*/i, '').replace(/\(?\s*altere se [^)]*\)?/i, '').replace(/^[(:\s]+|[)\s.]+$/g, '').trim() : '';
   const sug = !s && e.sug ? `<p class="sugna">💡 Sugestão de N/A${sTx ? ': ' + esc(sTx) : ''}. Se confirmar na obra, toque em <b>N/A</b>.</p>` : '';
   let avT = '';
@@ -807,8 +808,8 @@ function etapaHTML(r, et, i, aberta) {
   <div class="seg" role="group" aria-label="${esc(rotE(et, r))}">${[['', 'Não iniciada'], ['prog', 'Em andamento'], ['ok', 'Feito'], ['na', 'N/A']].map(([v, l]) => `<button type="button" data-st="${v}" aria-pressed="${sel === v}"${pode('editar') ? '' : ' disabled'}>${l}</button>`).join('')}</div>
   ${et.dia && s !== 'na' ? `${s !== 'ok' ? '' : '<!--'}<form class="mdia" data-mdia="${et.k}"><input type="date" name="data" value="${hoje()}" aria-label="Data"><input name="qtd" inputmode="decimal" placeholder="Metros do dia" aria-label="Metros feitos no dia" required><button class="btn sm pri" type="submit">+ Lançar</button></form>${s !== 'ok' ? '' : '-->'}
   ${medsEt(r, et.k).length ? `<p class="note mdh">${medsEt(r, et.k).map(x => `${brData(x.data).slice(0, 5)}: ${fm(nn(x.qtd))} m${pode('editar') ? ` <button type="button" class="lnk" data-delmed="${x.k}" aria-label="Apagar">✕</button>` : ''}`).join(' · ')}</p>` : ''}` : ''}
-  <details ${aberta ? 'open' : ''}><summary>${e.st === 'ok' ? 'Data, ' + (extras ? (et.x || []).map(f => f.l.toLowerCase()).join(', ') + ' e ' : '') + 'observação' : extras ? (et.x || []).map(f => f.l).join(', ') + ' e observação' : e.obs ? 'Ver observação' : 'Adicionar observação'}</summary>
-  <div class="fields">${e.st === 'ok' ? campo({ k: 'data', l: 'Data de execução', t: 'date' }, e.data) : ''}${extras}${campo({ k: 'obs', l: 'Observação', t: 'txt' }, e.obs)}</div>
+  <details ${aberta ? 'open' : ''}><summary>${e.st === 'prog' ? 'Data de início e observação' : e.st === 'ok' ? 'Data, ' + (extras ? (et.x || []).map(f => f.l.toLowerCase()).join(', ') + ' e ' : '') + 'observação' : extras ? (et.x || []).map(f => f.l).join(', ') + ' e observação' : e.obs ? 'Ver observação' : 'Adicionar observação'}</summary>
+  <div class="fields">${e.st === 'ok' ? campo({ k: 'data', l: 'Data de execução', t: 'date' }, e.data) : e.st === 'prog' ? campo({ k: 'ini', l: 'Data de início', t: 'date' }, e.ini) : ''}${extras}${campo({ k: 'obs', l: 'Observação', t: 'txt' }, e.obs)}</div>
   ${e.at ? `<p class="stamp">Atualizado por ${esc(e.by || '—')} em ${esc(quando(e.at))}</p>` : ''}</details></div>`;
 }
 function abrir(id, manter) {
@@ -836,6 +837,7 @@ function abrir(id, manter) {
     for (const b of box.querySelectorAll('[data-st]')) b.onclick = () => {
       const cur = S.recs.get(id).et[k] || {}, p = { st: b.dataset.st };
       if (p.st === 'ok' && !cur.data) p.data = hoje();
+      if (p.st === 'prog' && !cur.ini) p.ini = hoje();
       if (p.st === 'ok' && k === 'lanc' && !cur.comp && r.ref.comp) p.comp = r.ref.comp;
       setEtapa(id, k, p);
       if (p.st === 'ok' && et.teste && !cur.res) { abrir(id, true); const d = pane.querySelector(`.stp[data-k="${k}"] details`); d.open = true; const c = d.querySelector('[name=cert]'); if (c) c.focus(); toast('Informe o nº e o resultado do teste'); }
@@ -847,7 +849,7 @@ function abrir(id, manter) {
   for (const f of pane.querySelectorAll('[data-mdia]')) f.onsubmit = ev => { ev.preventDefault(); if (!pode('editar')) return; const k = f.dataset.mdia, fd = Object.fromEntries(new FormData(f)), q = num(fd.qtd); if (typeof q !== 'number' || q <= 0) return toast('Informe os metros do dia');
     setEtapa(id, 'm_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), { st: 'med', e: k, data: fd.data || hoje(), qtd: String(q), un: 'm' });
     const rr = S.recs.get(id), pv = prevM(rr), t = somaEt(rr, k), cur = rr.et[k] || {};
-    if (pv && t >= pv - 0.05 && estado({}, cur) !== 'ok') { setEtapa(id, k, Object.assign({ st: 'ok', data: fd.data || hoje() }, rr.mod === 'cabos' && k === 'lanc' ? { comp: String(Math.round(t * 10) / 10) } : {})); toast(`${fm(t)} m: etapa concluída`); } else { if (!cur.st) setEtapa(id, k, { st: 'prog' }); toast(`${fm(q)} m lançados · total ${fm(t)}${pv ? ' de ' + fm(pv) : ''} m`); }
+    if (pv && t >= pv - 0.05 && estado({}, cur) !== 'ok') { setEtapa(id, k, Object.assign({ st: 'ok', data: fd.data || hoje() }, rr.mod === 'cabos' && k === 'lanc' ? { comp: String(Math.round(t * 10) / 10) } : {})); toast(`${fm(t)} m: etapa concluída`); } else { if (!cur.st) setEtapa(id, k, { st: 'prog', ini: fd.data || hoje() }); toast(`${fm(q)} m lançados · total ${fm(t)}${pv ? ' de ' + fm(pv) : ''} m`); }
     abrir(id, true); };
   const fm2 = $('#fMed'); if (fm2) fm2.onsubmit = ev => { ev.preventDefault(); if (!pode('editar')) return; const fd = Object.fromEntries(new FormData(fm2)); const q = num(fd.qtd); if (typeof q !== 'number' || q <= 0) return toast('Informe a quantidade');
     setEtapa(id, 'm_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), { st: 'med', data: fd.data || hoje(), qtd: String(q), un: fd.un, obs: String(fd.obs || '').trim() }); abrir(id, true); };
@@ -1146,7 +1148,7 @@ async function entregar(blob, nome, compartilhar) {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 const listaTags = (arr0, n = 20) => { const c = new Map(); for (const t of arr0) c.set(t, (c.get(t) || 0) + 1); const arr = [...c].map(([t, q]) => q > 1 ? `${t} (${q} cabos)` : t); return arr.length > n ? arr.slice(0, n).join(', ') + ` e mais ${arr.length - n}` : arr.join(', '); };
-const descMov = (v, longo) => [...v.ets.map(e => longo ? e.l : e.c), ...((v.md && v.md.det) || []).map(x => `${longo ? x.e.l : x.e.c} +${fm(x.d)} m (${fm(x.t)}${prevM(v.r) ? ' de ' + fm(prevM(v.r)) : ''} m)`), v.md && v.md.d ? `+${fm(v.md.d)} m` : '', v.md && v.md.ud ? `+${fm(v.md.ud)} un` : ''].filter(Boolean).join(', ');
+const descMov = (v, longo) => [...v.ets.map(e => longo ? e.l : e.c), ...(v.ini || []).map(e => `${longo ? e.l : e.c} iniciada`), ...((v.md && v.md.det) || []).map(x => `${longo ? x.e.l : x.e.c} +${fm(x.d)} m (${fm(x.t)}${prevM(v.r) ? ' de ' + fm(prevM(v.r)) : ''} m)`), v.md && v.md.d ? `+${fm(v.md.d)} m` : '', v.md && v.md.ud ? `+${fm(v.md.ud)} un` : ''].filter(Boolean).join(', ');
 const opcional = m => m === 'infra' || m === 'equip';
 const modsAtivos = () => Object.keys(MODS).filter(m => !opcional(m) || doMod(m).length);
 function textoRDO(dia) {
@@ -2650,11 +2652,13 @@ function infoTag(f, d) {
   return { r, mt, real: mt.ok && mt.ult === d ? 1 : 0, mexeu: hojeN > 0 };
 }
 /* Itens com avanço no período (etapas com data no período ou produção lançada) */
+const iniNo = (r, p) => ets(r).filter(e => estado(e, r.et[e.k]) === 'prog' && noDia((r.et[e.k] || {}).ini, p));
 function movItem(r, p) {
   const feitas = ets(r).filter(e => estado(e, r.et[e.k]) === 'ok' && noDia(r.et[e.k].data, p));
   const md = r.mod === 'infra' || r.mod === 'equip' ? metrosItem(r, p) : null;
   const todos = meds(r).filter(x => noDia(x.data, p)), ms = todos.filter(x => !x.e), mse = todos.filter(x => x.e);
-  return feitas.length || todos.length ? { feitas, ms, mse, md } : null;
+  const inic = iniNo(r, p);
+  return feitas.length || todos.length || inic.length ? { feitas, ms, mse, md, inic } : null;
 }
 /* Um item conta como "programado" se alguma atividade programada no período o cobre (pela fonte do realizado) */
 function cobertoPor(r, mv, fontes) {
@@ -2714,7 +2718,7 @@ function dadosRDO(p, o = {}) {
       const pend = [];
       for (const e of E.filter(e => !feita(estado(e, r.et[e.k])))) { const s2 = estado(e, r.et[e.k]), t = e.dia ? somaEt(r, e.k) : 0;
         if (dEt.has(e.k)) continue;
-        if (s2 === 'prog' || t) { andam.push({ l: curtoE(e, r) + (t ? ` (${fm(t)}${pv ? ' de ' + fm(pv) : ''} m)` : '') }); continue; }
+        if (s2 === 'prog' || t) { const hj = s2 === 'prog' && noDia((r.et[e.k] || {}).ini, p); andam.push({ l: curtoE(e, r) + (t ? ` (${fm(t)}${pv ? ' de ' + fm(pv) : ''} m)` : hj ? ' (iniciada)' : ''), hoje: hj }); continue; }
         pend.push(curtoE(e, r) + (s2 === 'fail' ? ' (reprovado)' : '')); }
       let stTxt = st.k === 'ok' ? 'Concluído' : `${st.n} de ${st.tot} etapas`;
       if (mv.ms.length) {

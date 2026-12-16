@@ -1,4 +1,4 @@
-# Controle de Obra · Cluster 8 — versão 10.7
+# Controle de Obra · Cluster 8 — versão 10.8
 
 App web instalável (PWA) para controle de campo de:
 
@@ -173,3 +173,8 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 
 - **Motivo das atividades programadas não atendidas ou parciais**, em Programação × executado: botão "Informar motivo do dia" (aplica a todas de uma vez) ou "+ Informar motivo" em cada atividade, com atalhos dos motivos já usados.
 - No RDO (e-mail, texto e PDF), o motivo aparece logo abaixo da aderência quando é o mesmo para todas; quando são diferentes, aparece na linha de cada atividade. No RDO da semana ou do período, os motivos dos dias se juntam por atividade.
+
+## Novidades da versão 10.8
+
+- **Data de início na etapa Em andamento:** ao marcar Em andamento, a etapa abre o campo "Data de início" (vem com hoje e pode ser trocada). O topo da etapa mostra "Em andamento · desde dd/mm/aaaa". Nas etapas com metros do dia, a data de início é a do primeiro lançamento.
+- No RDO, a etapa iniciada entra no dia da data de início, destacada como "(iniciada)". Assim, todo avanço tem data e pode ser lançado depois com o dia certo.
