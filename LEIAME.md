@@ -1,4 +1,4 @@
-# Controle de Obra · Cluster 8 — versão 10.8
+# Controle de Obra · Cluster 8 — versão 10.9
 
 App web instalável (PWA) para controle de campo de:
 
@@ -178,3 +178,14 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 
 - **Data de início na etapa Em andamento:** ao marcar Em andamento, a etapa abre o campo "Data de início" (vem com hoje e pode ser trocada). O topo da etapa mostra "Em andamento · desde dd/mm/aaaa". Nas etapas com metros do dia, a data de início é a do primeiro lançamento.
 - No RDO, a etapa iniciada entra no dia da data de início, destacada como "(iniciada)". Assim, todo avanço tem data e pode ser lançado depois com o dia certo.
+
+## Novidades da versão 10.9
+
+- **Banco de dutos com 8 etapas:** abertura de vala, montagem de eletrodutos, montagem de forma, concretagem, fita de sinalização, reaterro, **aterramento dos eletrodutos** (pode ser N/A) e **limpeza e teste com gabarito** (nº do relatório, resultado e dutos testados).
+- **Cabos:** nova etapa **Cabo ligado**, depois do teste (também na planilha de controle e no Lançar por mensagem: "TAG ligado dia dd/mm").
+- **Iluminação:** postes de projetores (base, montagem do poste, instalação dos projetores, aterramento, cabos ligados, identificação, teste/acendimento) e o tipo **Luminárias** (infraestrutura, luminárias instaladas, cabo lançado, cabo ligado, teste/acendimento).
+- **Itens separados:** Equipamentos mostra só equipamentos; Iluminação, Aterramento, SPDA, **Fibra óptica** e **CFTV** têm tela própria. Fibra e CFTV mostram, para consulta, os bancos de dutos e caixas deles.
+- **Medidor de energia da concessionária:** caixa/padrão de medição, aterramento, cabos ligados, vistoria e energização.
+- **RDO com projeto de referência** (nomenclatura completa e sem revisão): abaixo do título da atividade quando todos os itens têm o mesmo documento; em cada item quando são diferentes.
+- Ajustes: sugestões da lista de cabos não sugerem mais postes de iluminação; quadro "Produção" só onde faz sentido; o nome do grupo aparece corretamente nas listas e na busca.
+- Dados (importar em Ajustes → Restaurar cópia, nesta ordem): `Atualizacao_Cluster8_10-12-2026.json`, `Atualizacao_Cluster8_bancos_e_malha.json`, `Atualizacao_Cluster8_caixas_e_fibra.json` e `Atualizacao_Cluster8_iluminacao_medidor_e_documentos.json`.

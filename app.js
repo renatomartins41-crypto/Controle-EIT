@@ -8,11 +8,11 @@
 const RES = { k: 'res', l: 'Resultado', t: 'sel', o: ['Aprovado', 'Reprovado'] };
 const NA = v => /^(n\s*\/?\s*a|-+|na)$/i.test(String(v ?? '').trim());
 const METROS_TIPO = ['Fibra óptica', 'Malha de aterramento'];
-const SO_LISTA = ['Compressor', 'Placas fotovoltaicas', 'Biruta', 'Câmera CFTV', 'Fibra óptica'];
+const SO_LISTA = ['Compressor', 'Placas fotovoltaicas', 'Biruta', 'Câmera CFTV', 'Fibra óptica', 'Luminárias', 'Medidor de energia'];
 const MAL = ['Malha de aterramento'], HST = ['Hastes de aterramento'], PCO = ['Poste da concessionária'], MH = [...MAL, ...HST], MHP = [...MH, ...PCO];
-const TIPOS_EQ = ['Transformador', 'Placas fotovoltaicas', 'Poste de iluminação', 'Poste da concessionária', 'Medidor de energia', 'Poste de SPDA', 'Malha de aterramento', 'Hastes de aterramento', 'Caixa / poço de inspeção', 'Captores e descidas (SPDA)', 'Eletrocentro', 'Biruta', 'Compressor', 'Câmera CFTV', 'Fibra óptica', 'Painel / eletrocentro', 'Outro'];
+const TIPOS_EQ = ['Transformador', 'Placas fotovoltaicas', 'Poste de iluminação', 'Luminárias', 'Poste da concessionária', 'Medidor de energia', 'Poste de SPDA', 'Malha de aterramento', 'Hastes de aterramento', 'Caixa / poço de inspeção', 'Captores e descidas (SPDA)', 'Eletrocentro', 'Biruta', 'Compressor', 'Câmera CFTV', 'Fibra óptica', 'Painel / eletrocentro', 'Outro'];
 /* Grupos do panorama e do RDO: os equipamentos se dividem em Equipamentos, Aterramento, SPDA e Iluminação pelo tipo */
-const GRUPO_EQ = { 'Malha de aterramento': 'aterr', 'Hastes de aterramento': 'aterr', 'Caixa / poço de inspeção': 'aterr', 'Poste de SPDA': 'spda', 'Captores e descidas (SPDA)': 'spda', 'Poste de iluminação': 'ilum', 'Câmera CFTV': 'tele', 'Fibra óptica': 'tele' };
+const GRUPO_EQ = { 'Malha de aterramento': 'aterr', 'Hastes de aterramento': 'aterr', 'Caixa / poço de inspeção': 'aterr', 'Poste de SPDA': 'spda', 'Captores e descidas (SPDA)': 'spda', 'Poste de iluminação': 'ilum', 'Luminárias': 'ilum', 'Câmera CFTV': 'cftv', 'Fibra óptica': 'fo' };
 const grupoDe = r => r.mod === 'equip' ? GRUPO_EQ[r.ref.tipo] || 'equip' : r.mod;
 const MODS = {
   cabos: {
@@ -47,7 +47,8 @@ const MODS = {
       { k: 'term2', l: 'Terminação 2ª ponta', c: 'Term. 2ª' },
       { k: 'ident1', l: 'Identificação 1ª ponta', c: 'Ident. 1ª' },
       { k: 'ident2', l: 'Identificação 2ª ponta', c: 'Ident. 2ª' },
-      { k: 'teste', l: 'Cabo testado', c: 'Testado', teste: 1, x: [{ k: 'cert', l: 'Nº do relatório' }, RES] }
+      { k: 'teste', l: 'Cabo testado', c: 'Testado', teste: 1, x: [{ k: 'cert', l: 'Nº do relatório' }, RES] },
+      { k: 'lig', l: 'Cabo ligado', c: 'Ligado' }
     ],
     /* Planilha de controle no formato da obra: [cabeçalho, valor] */
     modelo: [
@@ -55,7 +56,7 @@ const MODS = {
       ['De', r => r.ref.origem, 16], ['Para', r => r.ref.destino, 16], ['Comprimento', r => num(r.ref.comp), 10],
       ['Lançamento', 'lanc', 10], ['Amarração', 'amar', 9], ['Terminação 1ª Ponta', 'term1', 10], ['Terminação 2ª Ponta', 'term2', 10],
       ['Identificação 1ª Ponta', 'ident1', 10], ['Identificação 2ª Ponta', 'ident2', 10], ['Cabo Testado', 'teste', 10],
-      ['N° do Relatório', r => (r.et.teste || {}).cert, 12]
+      ['N° do Relatório', r => (r.et.teste || {}).cert, 12], ['Cabo Ligado', 'lig', 10]
     ]
   },
   instr: {
@@ -147,6 +148,8 @@ const MODS = {
       { k: 'concr', l: 'Concretagem', c: 'Concretagem', soTipos: ['Banco de dutos'], dia: 1 },
       { k: 'fita', l: 'Fita de sinalização', c: 'Fita', soTipos: ['Banco de dutos'], dia: 1 },
       { k: 'reat', l: 'Reaterro', c: 'Reaterro', soTipos: ['Banco de dutos'], dia: 1 },
+      { k: 'eaterr', l: 'Aterramento dos eletrodutos', c: 'Aterr. eletrodutos', soTipos: ['Banco de dutos'] },
+      { k: 'gab', l: 'Limpeza e teste com gabarito', c: 'Gabarito', soTipos: ['Banco de dutos'], teste: 1, x: [{ k: 'cert', l: 'Nº do relatório (montagem, limpeza e teste)' }, RES, { k: 'dutos', l: 'Dutos testados' }] },
       { k: 'cinst', l: 'Instalação', c: 'Instalação', soTipos: ['Caixa de passagem'] },
       { k: 'cdim', l: 'Dimensões', c: 'Dimensões', soTipos: ['Caixa de passagem'], x: [{ k: 'med', l: 'Dimensões medidas' }] },
       { k: 'creat', l: 'Reaterro', c: 'Reaterro', soTipos: ['Caixa de passagem'] },
@@ -198,13 +201,20 @@ const MODS = {
       { k: 'cabmt', l: 'Lançamento e fixação do cabo de média tensão', c: 'Cabo de média', soTipos: PCO, x: [{ k: 'comp', l: 'Metros lançados (m)', t: 'num' }] },
       { k: 'infra', l: 'Infraestrutura montada', c: 'Infra', soTipos: SO_LISTA },
       { k: 'lcab', l: 'Cabos lançados', c: 'Cabos lançados', soTipos: SO_LISTA, x: [{ k: 'cabo', l: 'Cabo (identificação)' }, { k: 'comp', l: 'Metros lançados (m)', t: 'num' }] },
+      { k: 'cxmed', l: 'Caixa / padrão de medição instalado', c: 'Padrão de medição', soTipos: SO_LISTA },
+      { k: 'vist', l: 'Vistoria da concessionária', c: 'Vistoria', soTipos: SO_LISTA },
+      { k: 'energ', l: 'Medidor instalado e energizado pela concessionária', c: 'Energizado', soTipos: SO_LISTA },
+      { k: 'lum', l: 'Luminárias instaladas', c: 'Luminárias', soTipos: SO_LISTA, x: [{ k: 'un', l: 'Luminárias instaladas (un)', t: 'num' }] },
       { k: 'fus1', l: 'Fusão / terminação no Cluster 8', c: 'Fusão Cluster 8', soTipos: SO_LISTA },
       { k: 'fus2', l: 'Fusão / terminação no eletrocentro da UTG', c: 'Fusão UTG', soTipos: SO_LISTA },
       { k: 'conect', l: 'Conexão das hastes à malha (conector)', c: 'Conexão à malha', soTipos: HST, x: [{ k: 'un', l: 'Hastes conectadas (un)', t: 'num' }] },
       { k: 'tmal', l: 'Teste da malha de aterramento', c: 'Teste da malha', teste: 1, soTipos: MAL, x: [{ k: 'cert', l: 'Nº do relatório' }, { k: 'ohm', l: 'Resistência medida (Ω)', t: 'num' }, RES] }
     ],
     /* Nome da etapa conforme o tipo de equipamento */
-    rotTipo: { 'Eletrocentro': { mont: 'Posicionamento', fix: 'Fixação na base' }, 'Hastes de aterramento': { mont: 'Cravação das hastes' }, 'Poste da concessionária': { mont: 'Posicionamento e nivelamento', aterr: 'Aterramento' },
+    rotTipo: { 'Poste de iluminação': { base: 'Base / fundação', mont: 'Montagem do poste', fix: 'Instalação dos projetores', conex: 'Cabos ligados', teste: 'Teste / acendimento' },
+      'Medidor de energia': { conex: 'Cabos ligados' },
+      'Luminárias': { lcab: 'Cabo lançado', conex: 'Cabo ligado', teste: 'Teste / acendimento' },
+      'Eletrocentro': { mont: 'Posicionamento', fix: 'Fixação na base' }, 'Hastes de aterramento': { mont: 'Cravação das hastes' }, 'Poste da concessionária': { mont: 'Posicionamento e nivelamento', aterr: 'Aterramento' },
       'Compressor': { mont: 'Posicionamento', fix: 'Fixação', aterr: 'Aterramento', conex: 'Cabos ligados' },
       'Placas fotovoltaicas': { mont: 'Instalação das placas', aterr: 'Aterramento', conex: 'Cabos ligados' },
       'Biruta': { base: 'Base / fundação', mont: 'Montagem do mastro e da biruta', aterr: 'Aterramento', conex: 'Cabos ligados' },
@@ -213,7 +223,6 @@ const MODS = {
     naTipo: {
       'Eletrocentro': { base: 'N/A (altere se precisar)', conex: 'N/A (altere se precisar)', ident: 'N/A (altere se precisar)', teste: 'N/A (altere se precisar)' },
       'Captores e descidas (SPDA)': { base: 'N/A', fix: 'N/A (altere se precisar)', conex: 'N/A', ident: 'N/A (altere se precisar)', teste: 'N/A (altere se tiver medição)' },
-      'Poste de iluminação': { teste: 'N/A (altere se precisar)' },
       'Medidor de energia': { base: 'N/A (altere se precisar)' },
       'Poste de SPDA': { fix: 'N/A (altere se precisar)', conex: 'N/A (altere se precisar)', ident: 'N/A (altere se precisar)', teste: 'N/A (altere se precisar)' },
       'Caixa / poço de inspeção': { fix: 'N/A', aterr: 'N/A', conex: 'N/A', teste: 'N/A' }
@@ -235,7 +244,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.8';
+const VERSAO_APP = '10.9';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -387,7 +396,7 @@ const feita = s => s === 'ok' || s === 'na';
 const valeE = (e, r) => r.mod === 'infra' && ['Banco de dutos', 'Caixa de passagem'].includes(r.ref.tipo) ? !!(e.soTipos && e.soTipos.includes(r.ref.tipo)) : r.mod === 'equip' && SO_LISTA.includes(r.ref.tipo) ? ORD_TIPO[r.ref.tipo].includes(e.k) : (!e.soTipos || e.soTipos.includes(r.ref.tipo)) && !(e.naoTipos || []).includes(r.ref.tipo);
 const ORD_TIPO = { 'Poste da concessionária': ['perf', 'mont', 'conc', 'isol', 'trafo', 'chave', 'cabmt', 'aterr'],
   'Compressor': ['mont', 'fix', 'aterr', 'infra', 'lcab', 'conex'], 'Placas fotovoltaicas': ['mont', 'aterr', 'lcab', 'conex'],
-  'Biruta': ['base', 'mont', 'aterr', 'infra', 'lcab', 'conex'], 'Câmera CFTV': ['mont', 'aterr', 'infra', 'lcab', 'conex', 'teste'], 'Fibra óptica': ['mont', 'fus1', 'fus2', 'teste'] };
+  'Biruta': ['base', 'mont', 'aterr', 'infra', 'lcab', 'conex'], 'Câmera CFTV': ['mont', 'aterr', 'infra', 'lcab', 'conex', 'teste'], 'Fibra óptica': ['mont', 'fus1', 'fus2', 'teste'], 'Luminárias': ['infra', 'lum', 'lcab', 'conex', 'teste'], 'Medidor de energia': ['cxmed', 'aterr', 'conex', 'vist', 'energ'] };
 const cE = (e, r) => { const t = ((MODS[r.mod].rotTipo || {})[r.ref.tipo] || {})[e.k]; return t || e.c || e.l; };
 const ets = r => { const L = MODS[r.mod].etapas.filter(e => valeE(e, r)), o = r.mod === 'equip' && ORD_TIPO[r.ref.tipo]; return o ? L.sort((a, b) => o.indexOf(a.k) - o.indexOf(b.k)) : L; };
 const rotE = (e, r) => ((MODS[r.mod].rotTipo || {})[r.ref.tipo] || {})[e.k] || e.l;
@@ -683,6 +692,7 @@ function metroBox(m, mt) {
 
 function vLista(m) {
   const M = MODS[m], q = S.q[m], s = stats(m, hoje());
+  if (m === 'equip' && !q.g) q.g = 'equip';
   const t = norm(q.t);
   let rs = doMod(m).filter(r => {
     if (t && !casa(r.ref.tag, q.t) && !casa(Object.values(r.ref).join(' '), q.t)) return false;
@@ -700,16 +710,17 @@ function vLista(m) {
   if (t) { const c = compacto(q.t), pos = r => { const x = compacto(r.ref.tag); return x === c ? 0 : x.endsWith(c) ? 1 : x.includes(c) ? 2 : 3; }; rs.sort((a, b) => pos(a) - pos(b) || porTag(a, b)); } else rs.sort(porTag);
   const tot = rs.length; rs = rs.slice(0, S.lim);
   const GQ = m === 'equip' && q.g ? grupo(q.g) : null;
-  V.innerHTML = `${m === 'equip' ? `<div class="chips" style="justify-content:flex-start;margin-bottom:10px">${GRUPOS.filter(g => g.mod === 'equip').map(g => `<button type="button" class="chip" data-gq="${g.k}" aria-pressed="${(q.g || '') === g.k}" style="font:inherit;font-size:14px;padding:6px 12px;min-height:38px;cursor:pointer;${(q.g || '') === g.k ? 'background:#ffe600;color:#141414;border-color:#141414;font-weight:700' : 'background:none'}">${g.curto}</button>`).join('')}<button type="button" class="chip" data-gq="" style="font:inherit;font-size:14px;padding:6px 12px;min-height:38px;cursor:pointer;${!q.g ? 'background:#ffe600;color:#141414;border-color:#141414;font-weight:700' : 'background:none'}">Todos</button></div>` : ''}<div class="h"><div><h1>${GQ ? GQ.nome : M.nome}</h1><p class="sub">${s.total} ${M.ums} · ${s.conc} concluídos · ${s.pend} pendentes${m === 'cabos' ? ` · <b>${fm(s.mt.feito)}</b> de ${fm(s.mt.prev)} m lançados` : m === 'infra' ? ` · <b>${fm(s.mt.feito)} m</b> montados${s.mt.un ? ` · ${fm(s.mt.un)} un` : ''}` : m === 'equip' ? ` · <b>${fm(s.mt.un)}</b> de ${fm(s.mt.prev)} un montadas` : ''}</p></div>${pode('editar') ? `<button class="btn pri" id="novo" type="button">+ Cadastrar ${M.um}</button>` : ''}</div>
-  ${m === 'equip' && pode('editar') ? `<div class="row" style="margin:-6px 0 14px"><button class="btn sm" id="sugE" type="button">Sugestões da lista de cabos</button></div>` : ''}
+  V.innerHTML = `<div class="h"><div><h1>${GQ ? GQ.nome : M.nome}</h1><p class="sub">${s.total} ${M.ums} · ${s.conc} concluídos · ${s.pend} pendentes${m === 'cabos' ? ` · <b>${fm(s.mt.feito)}</b> de ${fm(s.mt.prev)} m lançados` : m === 'infra' ? ` · <b>${fm(s.mt.feito)} m</b> montados${s.mt.un ? ` · ${fm(s.mt.un)} un` : ''}` : m === 'equip' ? ` · <b>${fm(s.mt.un)}</b> de ${fm(s.mt.prev)} un montadas` : ''}</p></div>${pode('editar') ? `<button class="btn pri" id="novo" type="button">+ Cadastrar ${GQ && GQ.k !== 'equip' ? 'item' : M.um}</button>` : ''}</div>
+  ${m === 'equip' && ['equip', 'fo', 'cftv'].includes(q.g) && pode('editar') ? `<div class="row" style="margin:-6px 0 14px"><button class="btn sm" id="sugE" type="button">Sugestões da lista de cabos</button></div>` : ''}
   ${m === 'infra' && pode('editar') ? `<div class="row" style="margin:-6px 0 14px"><button class="btn sm" id="gerT" type="button">Gerar trechos das rotas dos cabos</button>${pode('admin') ? '<button class="btn sm" id="lote" type="button">Concluir trechos em lote</button>' : ''}</div>` : ''}
   <details class="card resumo" style="--mc:${COR[m]}"><summary>Avanço por etapa · ${fmt(s.fis)}%</summary>${legendaSit(situacao(m))}${barras(s, m)}</details>
   <div class="tools"><input class="inp q" id="busca" type="search" placeholder="Buscar TAG${m === 'cabos' ? ', DE, PARA' : ', tipo, área'}…" value="${esc(q.t)}" aria-label="Buscar">
    <select class="inp" id="filtro" aria-label="Filtro"><option value="">Todos</option><option value="pend">Pendentes</option><option value="conc">Concluídos</option><option value="nini">Não iniciados</option><option value="rep">Teste reprovado</option>${m === 'cabos' ? '<option value="lib">A lançar com rota liberada</option><option value="blq">A lançar com rota pendente</option>' : ''}${M.etapas.map(e => `<option value="et:${e.k}">Falta: ${esc(e.l)}</option>`).join('')}</select>
    ${M.filtro ? `<select class="inp" id="disc" aria-label="${esc(M.filtro.l)}"><option value="">${esc(M.filtro.l)}</option>${M.filtro.o.map(o => `<option>${esc(o)}</option>`).join('')}</select>` : '<span></span>'}</div>
-  ${tot ? `<p class="note" style="margin:0 0 6px">${tot} encontrado(s)</p><div class="list">${rs.map(linha).join('')}</div>${tot > S.lim ? `<p style="text-align:center"><button class="btn" id="mais" type="button">Mostrar mais (${tot - S.lim})</button></p>` : ''}`
+  ${tot ? `<p class="note" style="margin:0 0 6px">${tot} encontrado(s)</p><div class="list">${rs.map(r => linha(r)).join('')}</div>${tot > S.lim ? `<p style="text-align:center"><button class="btn" id="mais" type="button">Mostrar mais (${tot - S.lim})</button></p>` : ''}`
     : q.t ? `<div class="nf"><p><b>${esc(normTag(q.t))}</b> não encontrado${q.f ? ' com este filtro' : ''}.</p><div class="row">${q.f ? '<button class="btn" type="button" id="semF">Buscar em todos</button>' : ''}${pode('editar') ? `<button class="btn pri" type="button" id="cadQ">Cadastrar ${esc(normTag(q.t))}</button>` : ''}</div></div>`
     : `<div class="empty"><h3>${doMod(m).length ? 'Nada com este filtro' : 'Lista vazia'}</h3><p>${doMod(m).length ? 'Troque o filtro para ver os demais.' : m === 'infra' ? 'Gere os trechos identificados (banco de dutos S-, eletrocalhas EC-, eletrodutos ELE-) a partir das rotas da lista de cabos e cadastre os trechos expostos no campo.' : 'Importe a lista da obra ou cadastre manualmente.'}</p>${doMod(m).length || !pode('admin') ? '' : '<a class="btn pri" href="#importar">Importar lista</a>'}</div>`}`;
+  if (GQ && (GQ.k === 'fo' || GQ.k === 'cftv')) { const rx = GQ.k === 'fo' ? /fibra/i : /cftv/i, ri = doMod('infra').filter(r => rx.test(r.ref.doc || '')).sort(porTag); if (ri.length) V.insertAdjacentHTML('beforeend', `<details class="card" style="margin-top:16px"><summary style="font-weight:700;cursor:pointer;min-height:32px">Infraestrutura ${GQ.k === 'fo' ? 'da fibra óptica' : 'do CFTV'} · ${ri.length} (bancos de dutos e caixas)</summary><p class="note">Para consulta: o avanço é lançado em Infraestrutura.</p><div class="list">${ri.map(r => linha(r)).join('')}</div></details>`); }
   $('#filtro').value = q.f; if ($('#disc')) $('#disc').value = q.d;
   $('#busca').oninput = e => { q.t = e.target.value; S.lim = 150; const pos = e.target.selectionStart; vLista(m); const b = $('#busca'); b.focus(); try { b.setSelectionRange(pos, pos); } catch (x) {} };
   $('#filtro').onchange = e => { q.f = e.target.value; S.lim = 150; vLista(m); };
@@ -731,7 +742,7 @@ function sugerirEquip() {
   const vist = new Map();
   for (const c of doMod('cabos')) for (const [t, a] of [[c.ref.destino, c.ref.areaPara], [c.ref.origem, c.ref.areaDe]]) {
     const n = normTag(t); if (!n || vist.has(n)) continue;
-    if (/POSTE|BIRUTA|FOTOC|TRANSF|TRAFO|FOTOVOLT|SOLAR/.test(n) || /-K-\d+[A-Z]?$/.test(n)) vist.set(n, { tag: n, tipo: tipoDe(n), local: a || '', descricao: '', origem: 'lista de cabos' });
+    if (/BIRUTA|TRANSF|TRAFO|FOTOVOLT|SOLAR/.test(n) || /-K-\d+[A-Z]?$/.test(n)) vist.set(n, { tag: n, tipo: tipoDe(n), local: a || '', descricao: '', origem: 'lista de cabos' });
   }
   for (const x of [{ tag: 'TRAFO-CONCESSIONARIA', tipo: 'Transformador', descricao: 'Transformador monofásico da concessionária (alimentação do eletrocentro)' }, { tag: 'PLACAS-FV', tipo: 'Placas fotovoltaicas', descricao: 'Conjunto de placas fotovoltaicas', qtd: '' }, { tag: 'CFTV-CAM-01', tipo: 'Câmera CFTV', descricao: 'Câmera do CFTV (TAG a definir)' }, { tag: 'FO-F01', tipo: 'Fibra óptica', descricao: 'Fibra óptica F01: Cluster 8 → eletrocentro da UTG', local: 'Cluster 8 → UTG' }, { tag: 'FO-F02', tipo: 'Fibra óptica', descricao: 'Fibra óptica F02: Cluster 8 → eletrocentro da UTG', local: 'Cluster 8 → UTG' }]) vist.set(x.tag, { ...x, origem: 'item comum' });
   const lista = [...vist.values()].filter(x => !vivo(S.recs.get('equip:' + x.tag)));
@@ -762,7 +773,7 @@ function loteInfra(lista) {
 }
 function linha(r, mostraMod) {
   const M = MODS[r.mod], st = status(r);
-  return `<button class="it" type="button" data-open="${esc(r.id)}"><span><span class="tag">${esc(r.ref.tag)}</span>${r.dirty ? ' <span class="note">· não sincronizado</span>' : ''}<span class="d">${mostraMod ? `<b>${esc(M.curto)}</b> · ` : ''}${esc(M.sub(r.ref))}${r.mod === 'infra' && metrosItem(r).m ? ` · ${fm(metrosItem(r).m)} m montados` : ''}</span></span>
+  return `<button class="it" type="button" data-open="${esc(r.id)}"><span><span class="tag">${esc(r.ref.tag)}</span>${r.dirty ? ' <span class="note">· não sincronizado</span>' : ''}<span class="d">${mostraMod ? `<b>${esc((grupo(grupoDe(r)) || M).curto)}</b> · ` : ''}${esc(M.sub(r.ref))}${r.mod === 'infra' && metrosItem(r).m ? ` · ${fm(metrosItem(r).m)} m montados` : ''}</span></span>
   <span class="ir"><span class="mini" aria-hidden="true"><i style="width:${pct(st.n, st.tot)}%"></i></span><span class="num note">${st.n}/${st.tot}</span><span class="chip ${st.k === 'ok' ? 'ok' : st.k === 'fail' ? 'fail' : st.ini ? 'and' : ''}">${st.k === 'ok' ? 'Concluído' : st.k === 'fail' ? 'Reprovado' : st.ini ? 'Em andamento' : 'Não iniciado'}</span></span></button>`;
 }
 
@@ -869,14 +880,15 @@ function blocoInfra(r) {
   const ms = meds(r), x = metrosItem(r), cab = /^(S-|EC-|ELE-|BD-)/.test(r.ref.tag) ? cabosDoTrecho(r.ref.tag) : [];
   const eq = r.mod === 'equip';
   const fo = METROS_TIPO.includes(r.ref.tipo);
-  if (r.ref.tipo === 'Malha de aterramento') return '';
-  if (r.mod === 'infra' && (r.ref.tipo === 'Banco de dutos' || r.ref.tipo === 'Caixa de passagem')) return cab.length ? `<details class="card" style="margin-top:14px"><summary style="font-weight:700;cursor:pointer;min-height:32px">${cab.length} cabo(s) passam por ${r.ref.tipo === 'Caixa de passagem' ? 'esta caixa' : 'este trecho'}</summary><div class="list" style="margin-top:8px">${cab.map(linha).join('')}</div></details>` : '';
+  if (['Malha de aterramento', 'Luminárias', 'Poste de iluminação'].includes(r.ref.tipo)) return '';
+  if (r.mod === 'equip' && nn(r.ref.qtd) <= 1 && !meds(r).length) return '';
+  if (r.mod === 'infra' && (r.ref.tipo === 'Banco de dutos' || r.ref.tipo === 'Caixa de passagem')) return cab.length ? `<details class="card" style="margin-top:14px"><summary style="font-weight:700;cursor:pointer;min-height:32px">${cab.length} cabo(s) passam por ${r.ref.tipo === 'Caixa de passagem' ? 'esta caixa' : 'este trecho'}</summary><div class="list" style="margin-top:8px">${cab.map(r => linha(r)).join('')}</div></details>` : '';
   if (eq && !fo && !nn(r.ref.qtd) && !ms.length) return `<p class="note" style="margin-top:12px">Para conjuntos (ex.: placas fotovoltaicas), informe a quantidade prevista no cadastro e lance aqui a produção diária em unidades.</p>`;
   return `<section class="card" style="margin-top:14px"><h3 style="font-size:18px">Produção</h3><p class="sub">${fo ? (r.ref.tipo === 'Fibra óptica' ? 'Lance os metros de fibra lançados por dia. ' : 'Lance os metros de cabo de aterramento concluídos por dia. ') : 'Lance as quantidades montadas por dia. '}Total: ${eq && !fo ? `<b>${fm(x.u)} un</b>${nn(r.ref.qtd) ? ` de ${fm(nn(r.ref.qtd))} previstas (${fmt(pct(x.u, nn(r.ref.qtd)), 0)}%)` : ''}` : `<b>${fm(x.m)} m</b>${eq && fo && nn(r.ref.qtd) ? ` de ${fm(nn(r.ref.qtd))} m previstos (${fmt(100 * x.m / nn(r.ref.qtd), 0)}%)` : ''}${x.u ? ` · <b>${fm(x.u)} un</b>` : ''}${nn(r.ref.comp) ? ` de ${fm(nn(r.ref.comp))} m previstos (${fmt(pct(x.m, nn(r.ref.comp)), 0)}%)` : ''}`}</p>
   ${ms.length ? `<div class="scroll" style="margin-top:8px"><table class="tbl"><thead><tr><th>Data</th><th class="num">Qtd.</th><th>Obs.</th><th>Por</th><th></th></tr></thead><tbody>${ms.map(m => `<tr><td>${esc(brData(m.data))}</td><td class="num">${esc(fm(nn(m.qtd)))} ${esc(m.un || 'm')}</td><td>${esc(m.obs || '')}</td><td class="note">${esc(m.by || '')}</td><td>${pode('editar') ? `<button class="btn sm del" type="button" data-delmed="${esc(m.k)}" aria-label="Apagar medição">×</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
   <form id="fMed" class="fields" style="margin-top:10px"><label class="fld"><span>Data</span><input type="date" name="data" value="${hoje()}"></label><label class="fld"><span>Quantidade</span><input name="qtd" inputmode="decimal" required></label>
   <label class="fld"><span>Unidade</span><select name="un">${eq && !fo ? '<option value="un">unidades</option><option value="m">metros</option>' : '<option value="m">metros</option><option value="un">unidades</option>'}</select></label><label class="fld"><span>Observação</span><input name="obs"></label><div class="fld"><span>&nbsp;</span><button class="btn dk" type="submit">Lançar produção</button></div></form></section>
-  ${cab.length ? `<details class="card" style="margin-top:14px"><summary style="font-weight:700;cursor:pointer;min-height:32px">${cab.length} cabo(s) passam por este trecho</summary><div class="list" style="margin-top:8px">${cab.map(linha).join('')}</div></details>` : ''}`;
+  ${cab.length ? `<details class="card" style="margin-top:14px"><summary style="font-weight:700;cursor:pointer;min-height:32px">${cab.length} cabo(s) passam por este trecho</summary><div class="list" style="margin-top:8px">${cab.map(r => linha(r)).join('')}</div></details>` : ''}`;
 }
 function fechar() { $('#sheet').classList.remove('open'); document.body.style.overflow = ''; render(); }
 function tocar(r) { r.upd = Date.now(); r.dirty = 1; S.recs.set(r.id, r); persist(r); agendaSync(); }
@@ -903,7 +915,7 @@ function salvarRef(id, f) {
 }
 function cadastro(m, tag) {
   const M = MODS[m];
-  modal(`<h3>Cadastrar ${M.um}</h3><p class="note">${m === 'infra' ? 'Trecho exposto sem identificação? Deixe a identificação vazia que o app cria uma (EXP-001, EXP-002…).' : 'Preencha o que tiver; dá para completar depois.'}</p><form id="fn">${campo(M.ref[0], normTag(tag))}<div class="aviso" id="fnAviso" hidden></div><div class="fields" style="margin-top:12px">${M.ref.slice(1).map(f => campo(f, '')).join('')}</div><div class="row"><button class="btn" type="button" data-x>Cancelar</button><button class="btn pri" type="submit">Cadastrar</button></div></form>`);
+  modal(`<h3>Cadastrar ${M.um}</h3><p class="note">${m === 'infra' ? 'Trecho exposto sem identificação? Deixe a identificação vazia que o app cria uma (EXP-001, EXP-002…).' : 'Preencha o que tiver; dá para completar depois.'}</p><form id="fn">${campo(M.ref[0], normTag(tag))}<div class="aviso" id="fnAviso" hidden></div><div class="fields" style="margin-top:12px">${M.ref.slice(1).map(f => campo(m === 'equip' && f.k === 'tipo' ? { ...f, o: TIPOS_EQ.filter(t => (GRUPO_EQ[t] || 'equip') === (S.q.equip.g || 'equip')) } : f, '')).join('')}</div><div class="row"><button class="btn" type="button" data-x>Cancelar</button><button class="btn pri" type="submit">Cadastrar</button></div></form>`);
   const avisoVivo = () => { const t = normTag($('#fn [name=tag]').value), box = $('#fnAviso'); delete $('#fn').dataset.confirmado; if (!t) { box.hidden = true; return; } const ps = doMod(m).filter(r => compacto(r.ref.tag) === compacto(t)); if (!ps.length) { box.hidden = true; return; } box.hidden = false; box.innerHTML = `Já cadastrado: ${ps.map(r => `<button type="button" class="chip" data-abrir="${esc(r.id)}">${esc(r.ref.tag)}${m === 'cabos' ? ' → ' + esc(r.ref.destino || '?') : ''}</button>`).join(' ')}`; for (const b of box.querySelectorAll('[data-abrir]')) b.onclick = () => { fechaModal(); abrir(b.dataset.abrir); }; };
   $('#fn [name=tag]').addEventListener('input', avisoVivo); avisoVivo();
   for (const el of $('#fn').querySelectorAll('input,select')) if (el.name !== 'tag') el.addEventListener('input', () => { delete $('#fn').dataset.confirmado; });
@@ -1013,6 +1025,9 @@ function adivinhar(cols, M) {
 const tagValida = t => t.length >= 3 && t.length <= 45 && /^[A-Z0-9][A-Z0-9\-_/.#()]*$/.test(t) && /[A-Z]/.test(t) && /\d/.test(t);
 const letrasTag = t => { const m = /-([A-Z]+)-\d+[A-Z]?$/.exec(t); return m ? m[1] : ''; };
 const regraForn = (M, ref) => M.fornecedor && M.fornecedor.regras.find(x => x.re.test(letrasTag(ref.tag)) && (!x.desc || x.desc.test(ref.tipo || '')));
+/* Projeto de referência no RDO: nomenclatura sem a revisão (ex.: XX-XX-XX-LCA-EA-0000-001-4 → …-001; "Rev. 3"/"R3" removidos) */
+const semRev = d => d.replace(/((?:\d{2}-){3}[A-Z]{2,4}-[A-Z]{2}-\d{4}-\d{3})-\d{1,2}(?![\w-])/g, '$1').replace(/\s*(?:\bRev\.?\s*|\bR)\d{1,2}\b/gi, '').replace(/\s{2,}/g, ' ').trim();
+const refProj = r => { const d = String(r.ref.doc || r.ref.lista || '').trim(); if (!d || /^(Rotas da lista de cabos|EXEMPLO)$/.test(d)) return ''; const i = d.lastIndexOf(' · '); return semRev(i >= 0 ? d.slice(i + 3) : d); };
 const nomeLista = nome => { const b = nome.replace(/\.[^.]+$/, ''); const m = /^([0-9][\w-]*?)(?:[_ ]+-[_ ]+|$)/.exec(b); return (m ? m[1] : b).slice(0, 60); };
 function analisar(I, aba, mapa) {
   const M = MODS[I.mod], L = I.abas[aba] || [];
@@ -1741,7 +1756,7 @@ async function pdfPend(lista, share) {
   await entregar(doc.output('blob'), `Pendencias_${OBRA.replace(/\s+/g, '')}_${hoje()}.pdf`, share);
 }
 function vMais() {
-  const L = [...(pode('editar') ? [['#msg', 'Lançar por mensagem', 'Cole o avanço mandado no WhatsApp e lance vários itens de uma vez']] : []), ['#aten', 'Pontos de atenção', 'Avisos ao gestor com tratativas e resolução; saem no RDO'], ['#pend', 'Pendências', 'Pendências automáticas e cadastradas, com exportação'], ['#prog', 'Programação × executado', 'Programação semanal da contratada, aderência e atividades fora da programação'], ['#itens', 'Itens por atividade', 'Cabos, instrumentos, infraestrutura, equipamentos, aterramento, SPDA e iluminação'], ['#obras', 'Minhas obras', 'Situação de cada obra, trocar de obra ou criar uma nova'], ['#obra', 'Dados da obra', 'Cliente e contratada (aparecem no RDO)'], ...(pode('admin') ? [['#importar', 'Importar listas', 'Listas de cabos e de instrumentos da obra']] : []), ['#ajustes', 'Ajustes', 'Equipe, integrantes, logo e cópia de segurança']];
+  const L = [...(pode('editar') ? [['#msg', 'Lançar por mensagem', 'Cole o avanço mandado no WhatsApp e lance vários itens de uma vez']] : []), ['#aten', 'Pontos de atenção', 'Avisos ao gestor com tratativas e resolução; saem no RDO'], ['#pend', 'Pendências', 'Pendências automáticas e cadastradas, com exportação'], ['#prog', 'Programação × executado', 'Programação semanal da contratada, aderência e atividades fora da programação'], ['#itens', 'Itens por atividade', 'Cabos, instrumentos, infraestrutura, equipamentos, aterramento, SPDA, iluminação, fibra óptica e CFTV'], ['#obras', 'Minhas obras', 'Situação de cada obra, trocar de obra ou criar uma nova'], ['#obra', 'Dados da obra', 'Cliente e contratada (aparecem no RDO)'], ...(pode('admin') ? [['#importar', 'Importar listas', 'Listas de cabos e de instrumentos da obra']] : []), ['#ajustes', 'Ajustes', 'Equipe, integrantes, logo e cópia de segurança']];
   V.innerHTML = `<div class="h"><div><h1>Mais</h1><p class="sub">${esc(OBRA)}</p></div></div><div class="list">${L.map(([h, t, d]) => `<a class="it" href="${h}" style="text-decoration:none;color:inherit"><span><b>${t}</b><span class="d">${d}</span></span><span class="seta">›</span></a>`).join('')}</div>`;
 }
 
@@ -2285,7 +2300,7 @@ const MSG_ET = {
     ['lanc', /\blanc|\bpuxad|\bpassad/], ['amar', /amarr/],
     ['term1', /termin\w*\s*(da\s*)?(1|1a|primeira|ponta\s*1|origem|\bde\b)/], ['term2', /termin\w*\s*(da\s*)?(2|2a|segunda|ponta\s*2|destino|\bpara\b)/], ['term*', /termin|conectoriz/],
     ['ident1', /identif\w*\s*(da\s*)?(1|1a|primeira|ponta\s*1|origem)/], ['ident2', /identif\w*\s*(da\s*)?(2|2a|segunda|ponta\s*2|destino)/], ['ident*', /identif|anilhad/],
-    ['teste', /test|megger|isolac|continuid|otdr|certific/]
+    ['teste', /test|megger|isolac|continuid|otdr|certific/], ['lig', /\bligad|\bligac|\bconectad/]
   ],
   instr: [
     ['calib', /calib/], ['plaq', /plaq/], ['proc', /processo|impuls/], ['anilha', /anilh|estrangul/],
@@ -2382,7 +2397,7 @@ function vMsg() {
   <button class="btn" id="mColar" type="button">Colar</button><button class="btn pri" id="mLer" type="button">Ler mensagem</button></div>
   <details style="margin-top:10px"><summary class="lnk" style="cursor:pointer">Como escrever</summary><div class="note" style="margin-top:6px;line-height:1.5">
   TAG + o que foi feito. A TAG pode vir sem traço ou só o final (<b>PT001</b> acha 08-0000-PT-001).<br>
-  <b>Cabos:</b> lançado (+ metros), amarração, terminação 1ª/2ª (sem número = as duas pontas), identificação, testado.<br>
+  <b>Cabos:</b> lançado (+ metros), amarração, terminação 1ª/2ª (sem número = as duas pontas), identificação, testado, ligado.<br>
   <b>Instrumentos:</b> calibração, plaqueta, instalado no local, infra, aterramento, conexão, processo, anilhas, teste do tubing, teste de malha.<br>
   <b>Infra e equipamentos:</b> quantidade em m ou un vira produção do dia (ex.: <b>EXP-004 12 m</b>, <b>postes SPDA +1</b>); "concluído" fecha o item.<br>
   <b>Extras:</b> cert/rel + número, aprovado/reprovado, N/A, pendente (desfaz), ontem ou dia 10/12.<br>
@@ -2595,16 +2610,17 @@ const GRUPOS = [
   { k: 'aterr', nome: 'Aterramento', curto: 'Aterramento', cor: '#2f6b3a', mod: 'equip', ums: 'itens' },
   { k: 'spda', nome: 'SPDA', curto: 'SPDA', cor: '#7a5c00', mod: 'equip', ums: 'itens' },
   { k: 'ilum', nome: 'Iluminação', curto: 'Iluminação', cor: '#b8860b', mod: 'equip', ums: 'itens' },
-  { k: 'tele', nome: 'Fibra óptica e CFTV', curto: 'Fibra e CFTV', cor: '#0e7490', mod: 'equip', ums: 'itens' }
+  { k: 'fo', nome: 'Fibra óptica', curto: 'Fibra óptica', cor: '#0e7490', mod: 'equip', ums: 'itens' },
+  { k: 'cftv', nome: 'CFTV', curto: 'CFTV', cor: '#5b5f97', mod: 'equip', ums: 'itens' }
 ];
-const ORDEM_AV = ['instr', 'cabos', 'infra', 'equip', 'aterr', 'spda', 'ilum', 'tele'];
+const ORDEM_AV = ['instr', 'cabos', 'infra', 'equip', 'aterr', 'spda', 'ilum', 'fo', 'cftv'];
 const grupo = k => GRUPOS.find(g => g.k === k);
 const doGrupo = g => doMod(g.mod).filter(r => grupoDe(r) === g.k);
 function sitLista(rs) { const o = { ok: 0, and: 0, nini: 0, fail: 0 }; for (const r of rs) { const st = status(r); if (st.k === 'ok') o.ok++; else if (st.k === 'fail') o.fail++; else if (st.ini) o.and++; else o.nini++; } return o; }
 /* Nomes curtos das etapas para o RDO */
 const CURTO = {
   instr: { calib: 'calibração', plaq: 'plaqueta de TAG', local: 'instalação no local', infra: 'infra', aterr: 'aterramento', conex: 'conexão elétrica', proc: 'processo', anilha: 'anilhas', ttub: 'teste do tubing', tmalha: 'teste de malha' },
-  cabos: { lanc: 'lançamento', amar: 'amarração', term1: 'terminação 1ª', term2: 'terminação 2ª', ident1: 'identificação 1ª', ident2: 'identificação 2ª', teste: 'teste do cabo' },
+  cabos: { lanc: 'lançamento', amar: 'amarração', term1: 'terminação 1ª', term2: 'terminação 2ª', ident1: 'identificação 1ª', ident2: 'identificação 2ª', teste: 'teste do cabo', lig: 'cabo ligado' },
   infra: { mont: 'montagem', sup: 'suportação', aterr: 'aterramento' },
   equip: { base: 'base / fundação', mont: 'montagem', fix: 'fixação', aterr: 'aterramento', conex: 'conexão elétrica', ident: 'identificação', teste: 'teste / energização', spda: 'instalação do SPDA' }
 };
@@ -2740,7 +2756,7 @@ function dadosRDO(p, o = {}) {
       }
       const desc = r.mod === 'cabos' ? [`${r.ref.origem || '?'} → ${r.ref.destino || '?'}`, nn(r.ref.comp) ? fm(nn(r.ref.comp)) + ' m' : ''].filter(Boolean).join(' · ') : r.mod === 'instr' ? (r.ref.tipo || '').toLowerCase() : r.mod === 'infra' ? [r.ref.tipo, r.ref.dimensao].filter(Boolean).join(' ').toLowerCase() : (r.ref.descricao || r.ref.tipo || '');
       const programado = progTags.has(r.id) || cobertoPor(r, mv, fontes);
-      itens.push({ tag: r.ref.tag, desc, conc: concl, andam, pend: st.k === 'ok' ? [] : pendJ, cabo, st: stTxt, ok: st.k === 'ok', prog: progTags.has(r.id), id: r.id });
+      itens.push({ tag: r.ref.tag, desc, pref: refProj(r), conc: concl, andam, pend: st.k === 'ok' ? [] : pendJ, cabo, st: stTxt, ok: st.k === 'ok', prog: progTags.has(r.id), id: r.id });
       if (!programado) {
         const cx = r.mod === 'infra' && r.ref.tipo === 'Caixa de passagem', chave = r.mod === 'equip' ? r.ref.tipo || g.nome : cx ? 'Caixas de passagem' : g.nome, f = foraG.get(chave) || { cx, l: r.mod === 'equip' ? (r.ref.tipo || g.nome) : cx ? 'Caixas de passagem' : g.nome, tags: [], m: 0, u: 0, n: 0, conc: 0 };
         f.tags.push(r.ref.tag); f.n++; if (st.k === 'ok') f.conc++;
@@ -2750,7 +2766,9 @@ function dadosRDO(p, o = {}) {
         foraG.set(chave, f);
       }
     }
-    if (itens.length) D.grupos.push({ ...g, itens, conc, prodM, prodU });
+    const rf = [...new Set(itens.map(i => i.pref).filter(Boolean))], gref = rf.length === 1 && itens.every(i => i.pref === rf[0]) ? rf[0] : '';
+    if (!gref) for (const i of itens) i.refI = i.pref;
+    if (itens.length) D.grupos.push({ ...g, itens, conc, prodM, prodU, ref: gref });
     for (const f of foraG.values()) {
       const lista = f.tags.length > 3 ? f.tags.slice(0, 3).join(', ') + ` e mais ${f.tags.length - 3}` : f.tags.join(', ');
       const q = f.m ? fm(f.m) : f.u ? fm(f.u) : String(f.n), un = f.m ? 'm' : f.u ? 'un' : (f.cx ? (f.n > 1 ? 'caixas' : 'caixa') : k === 'infra' ? (f.n > 1 ? 'trechos' : 'trecho') : f.n > 1 ? 'itens' : 'item');
@@ -2765,6 +2783,8 @@ function dadosRDO(p, o = {}) {
     const sit = sitLista(rs); let ex = '';
     if (g.k === 'cabos') { const mt = metros('cabos'); ex = `${fm(mt.feito)} de ${fm(mt.prev)} m lançados (${Math.round(pct(mt.feito, mt.prev))}%)`; }
     else if (g.k === 'instr') { const e = MODS.instr.etapas[0]; let ok = 0, ap = 0; for (const r of rs) { const s = estado(e, r.et.calib); if (s !== 'na') ap++; if (s === 'ok') ok++; } ex = `Calibrados: ${ok} de ${ap}`; }
+    else if (g.k === 'ilum') { const ps = rs.filter(r => r.ref.tipo === 'Poste de iluminação'), ls = rs.filter(r => r.ref.tipo === 'Luminárias'); let lu = 0, lp = 0; for (const r of ls) { const q = nn(r.ref.qtd), x = r.et.lum || {}; lp += q; lu += estado({}, x) === 'ok' ? q : Math.min(q, nn(x.un)); }
+      ex = [ps.length ? `Postes de iluminação: ${ps.filter(r => status(r).k === 'ok').length} de ${ps.length} concluídos` : '', ls.length ? `Luminárias instaladas (abrigos e urbana): ${fm(lu)} de ${fm(lp)}` : ''].filter(Boolean).join(' · '); }
     else if (g.k === 'infra') { const mt = metros('infra'); ex = `${fm(mt.feito)} m montados${mt.prev ? ` de ${fm(mt.prev)} m previstos` : ''}`; }
     else ex = rs.slice(0, 5).map(r => { const q = nn(r.ref.qtd), st = status(r), t = r.ref.tipo && r.ref.tipo !== 'Outro' ? r.ref.tipo.replace(/ de aterramento| de inspeção/, '').replace('Caixa / poço', 'Poços de inspeção') : r.ref.tag; if (q > 1) { const u = metrosItem(r).u || 0; return `${t}: ${fm(u)} de ${fm(q)}`; } return `${t}: ${st.k === 'ok' ? 'concluído' : st.ini ? 'em andamento' : 'pendente'}`; }).join(' · ') + (rs.length > 5 ? ` · e mais ${rs.length - 5}` : '');
     return { ...g, sit, tot: rs.length, ex };
@@ -2852,10 +2872,10 @@ function emailEnxuto(D) {
     let h = h2('Avanço por atividade') + `<p style="${F}font-size:12px;color:${MU};margin:0 0 4px"><b style="background:#fff3a6;padding:0 3px;color:#141414">Destacado</b> = feito ${nd(D.p)}${X.grupos.some(g => g.itens.some(i => i.prog)) ? ` · <span style="font-size:11px;font-weight:700;color:#2557d6;border:1px solid #2557d6;border-radius:9px;padding:0 6px">Programado ${esc(D.semRot)}</span> = item que estava na programação` : ''}</p>`;
     for (const g of X.grupos) {
       const res = [`${g.itens.length} ${g.itens.length === 1 ? (g.ums === 'itens' ? 'item' : g.ums.replace(/s$/, '')) : g.ums} com avanço`, g.conc ? `${g.conc} concluído(s)` : '', g.prodM ? `${fm(g.prodM)} m ${g.k === 'cabos' ? 'lançados' : 'montados'}` : '', g.prodU ? `${fm(g.prodU)} un` : ''].filter(Boolean).join(' · ');
-      h += `<p style="${F}font-size:15px;font-weight:700;color:${g.cor};margin:16px 0 4px">${g.nome} <span style="font-size:12px;font-weight:400;color:${MU}">· ${res}</span></p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-top:2px solid ${g.cor}">`;
+      h += `<p style="${F}font-size:15px;font-weight:700;color:${g.cor};margin:16px 0 4px">${g.nome} <span style="font-size:12px;font-weight:400;color:${MU}">· ${res}</span></p>${g.ref ? `<p style="${F}font-size:12px;color:${MU};margin:0 0 4px">Projeto de referência: <b>${esc(g.ref)}</b></p>` : ''}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-top:2px solid ${g.cor}">`;
       for (const it of g.itens) {
         const conc = it.conc.map(x => x.hoje ? `<b style="background:#fff3a6;padding:0 3px">${esc(x.l)}</b>` : esc(x.l)).join(', ');
-        h += `<tr><td style="${P}border-left:4px solid ${g.cor};padding:8px 10px;border-bottom:1px solid ${LIN};line-height:1.45"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="${P}"><b>${esc(it.tag)}</b> <span style="font-size:11px;color:${MU}">${it.desc ? '· ' + esc(it.desc) : ''}</span>${it.prog ? ` <span style="font-size:11px;font-weight:700;color:#2557d6;border:1px solid #2557d6;border-radius:9px;padding:0 6px">Programado ${esc(D.semRot)}</span>` : ''}</td><td style="${F}text-align:right;white-space:nowrap;font-size:12px;${it.ok ? `color:${OKc};font-weight:700` : `color:${MU}`}">${esc(it.st)}</td></tr></table>
+        h += `<tr><td style="${P}border-left:4px solid ${g.cor};padding:8px 10px;border-bottom:1px solid ${LIN};line-height:1.45"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="${P}"><b>${esc(it.tag)}</b> <span style="font-size:11px;color:${MU}">${it.desc ? '· ' + esc(it.desc) : ''}${it.refI ? ' · ref. ' + esc(it.refI) : ''}</span>${it.prog ? ` <span style="font-size:11px;font-weight:700;color:#2557d6;border:1px solid #2557d6;border-radius:9px;padding:0 6px">Programado ${esc(D.semRot)}</span>` : ''}</td><td style="${F}text-align:right;white-space:nowrap;font-size:12px;${it.ok ? `color:${OKc};font-weight:700` : `color:${MU}`}">${esc(it.st)}</td></tr></table>
         <div style="${P}margin-top:3px"><b style="color:${OKc}">Concluído:</b> ${conc || '—'}</div>${(it.andam || []).length ? `<div style="${P}margin-top:2px"><b style="color:#9a6a00">Em andamento:</b> ${it.andam.map(x => x.hoje ? `<b style="background:#fff3a6;padding:0 3px">${esc(x.l)}</b>` : esc(x.l)).join(', ')}</div>` : ''}${it.pend.length ? `<div style="${P}margin-top:2px"><b style="color:${PA}">Pendente:</b> ${esc(it.pend.join(', '))}</div>` : ''}${it.cabo ? `<div style="${F}font-size:12px;color:#57574f;margin-top:2px"><b>Cabo:</b> ${esc(it.cabo)}</div>` : ''}${AD.naTag(it.tag, Pp, F)}</td></tr>`;
       }
       h += '</table>';
@@ -2902,7 +2922,7 @@ function textoEnxuto(D) {
       if (X.fora.length) { L.push('', `NÃO PROGRAMADAS NA ${D.semRot}`); for (const x of X.fora) L.push(`- ${x.l}: ${x.q} ${x.un} (${x.sub})`); }
     } else if (X.fora.length) { L.push('', 'AVANÇO SEM PROGRAMAÇÃO SEMANAL'); for (const x of X.fora) L.push(`- ${x.l}: ${x.q} ${x.un} (${x.sub})`); }
   };
-  const av = X => { for (const g of X.grupos) { L.push('', g.nome.toUpperCase()); for (const it of g.itens) { L.push(`* ${it.tag} (${it.st})`, `  Concluído: ${it.conc.map(c => c.l + (c.hoje ? ' [hoje]' : '')).join(', ') || '—'}`); if ((it.andam || []).length) L.push(`  Em andamento: ${it.andam.map(c => c.l + (c.hoje ? ' [hoje]' : '')).join(', ')}`); if (it.pend.length) L.push(`  Pendente: ${it.pend.join(', ')}`); if (it.cabo) L.push(`  Cabo: ${it.cabo}`); } } };
+  const av = X => { for (const g of X.grupos) { L.push('', g.nome.toUpperCase()); if (g.ref) L.push(`Projeto de referência: ${g.ref}`); for (const it of g.itens) { L.push(`* ${it.tag} (${it.st})${it.refI ? ' · ref. ' + it.refI : ''}`, `  Concluído: ${it.conc.map(c => c.l + (c.hoje ? ' [hoje]' : '')).join(', ') || '—'}`); if ((it.andam || []).length) L.push(`  Em andamento: ${it.andam.map(c => c.l + (c.hoje ? ' [hoje]' : '')).join(', ')}`); if (it.pend.length) L.push(`  Pendente: ${it.pend.join(', ')}`); if (it.cabo) L.push(`  Cabo: ${it.cabo}`); } } };
   if (D.semana) {
     if (D.o.diaDet) { L.push('', '=== ATIVIDADES DO DIA ' + brData(D.o.diaDet.p) + ' ==='); ativ(D.o.diaDet, 'no dia', false); av(D.o.diaDet); }
     const W = D.semana; L.push('', `=== AVANÇO DA SEMANA ${W.rot} ===`, `Aderência da semana: ${W.prog.ader.n ? Math.round(W.prog.ader.pAtiv) + '%' : '—'}`);
@@ -2943,7 +2963,7 @@ async function pdfEnxuto(D, share) {
       if (X.fora.length) { tit(D.semRot ? `Não programadas na ${D.semRot}` : 'Não programadas'); tab(['Atividade', 'Real', 'Un', 'Origem'], X.fora.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); }
     } else if (X.fora.length) { tit('Avanço sem programação semanal'); tab(['Atividade', 'Real', 'Un', 'Origem'], X.fora.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); }
   };
-  const av = X => { if (!X.grupos.length) return; tit('Avanço por atividade (* = feito no período)'); y += 1; for (const g of X.grupos) { const c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); tit(g.nome, c); tab(['TAG', 'Concluído', 'Pendente', 'Situação'], g.itens.map(it => [it.tag + (it.desc ? '\n' + it.desc : ''), it.conc.map(x => (x.hoje ? '*' : '') + x.l).join(', '), ((it.andam || []).length ? 'Em andamento: ' + it.andam.map(x => (x.hoje ? '*' : '') + x.l).join(', ') + (it.pend.length ? '\n' : '') : '') + it.pend.join(', ') + (it.cabo ? (it.pend.length ? '\n' : '') + 'Cabo: ' + it.cabo : ''), it.st]), { headStyles: { fillColor: c, textColor: 255 }, columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 24 } } }); } };
+  const av = X => { if (!X.grupos.length) return; tit('Avanço por atividade (* = feito no período)'); y += 1; for (const g of X.grupos) { const c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); tit(g.nome + (g.ref ? '  ·  ref. ' + g.ref : ''), c); tab(['TAG', 'Concluído', 'Pendente', 'Situação'], g.itens.map(it => [it.tag + (it.desc ? '\n' + it.desc : '') + (it.refI ? '\nref. ' + it.refI : ''), it.conc.map(x => (x.hoje ? '*' : '') + x.l).join(', '), ((it.andam || []).length ? 'Em andamento: ' + it.andam.map(x => (x.hoje ? '*' : '') + x.l).join(', ') + (it.pend.length ? '\n' : '') : '') + it.pend.join(', ') + (it.cabo ? (it.pend.length ? '\n' : '') + 'Cabo: ' + it.cabo : ''), it.st]), { headStyles: { fillColor: c, textColor: 255 }, columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 24 } } }); } };
   if (D.semana) {
     if (D.o.diaDet) { tit('Parte 1 · Atividades do dia ' + brData(D.o.diaDet.p)); y += 2; ativ(D.o.diaDet, 'no dia'); av(D.o.diaDet); }
     const Wk = D.semana; tit(`${D.o.diaDet ? 'Parte 2 · ' : ''}Avanço da semana ${Wk.rot}: aderência ${Wk.prog.ader.n ? Math.round(Wk.prog.ader.pAtiv) + '%' : '—'}`, [37, 87, 214]); y += 2;
@@ -2990,6 +3010,8 @@ function tiles(GG) {
   return `<div class="tiles">${GG.map(g => { const rs = doGrupo(g); if (!rs.length) return ''; const sit = sitLista(rs); let ex = '';
     if (g.k === 'cabos') { const mt = metros('cabos'); ex = `${fm(mt.feito)} de ${fm(mt.prev)} m`; }
     else if (g.k === 'instr') { let ok = 0; for (const r of rs) if (estado(MODS.instr.etapas[0], r.et.calib) === 'ok') ok++; ex = `${ok} calibrados`; }
+    else if (g.k === 'ilum') { const ps = rs.filter(r => r.ref.tipo === 'Poste de iluminação'), ls = rs.filter(r => r.ref.tipo === 'Luminárias'); let lu = 0, lp = 0; for (const r of ls) { const q = nn(r.ref.qtd), x = r.et.lum || {}; lp += q; lu += estado({}, x) === 'ok' ? q : Math.min(q, nn(x.un)); }
+      ex = [ps.length ? `Postes ${ps.filter(r => status(r).k === 'ok').length} de ${ps.length}` : '', ls.length ? `Luminárias ${fm(lu)} de ${fm(lp)}` : ''].filter(Boolean).join(' · '); }
     else if (g.k === 'infra') { const mt = metros('infra'); ex = `${fm(mt.feito)} m montados`; }
     else ex = sit.ok ? `${sit.ok} concluído(s)` : `${sit.nini} não iniciado(s)`;
     return `<button type="button" class="tile" data-grp="${g.k}" style="--mc:${g.cor}"><b class="tn">${g.curto}</b><span class="tr">${rosca(sit, 58)}<span class="tx"><b>${rs.length}</b> ${rs.length === 1 ? 'item' : 'itens'}<br><span style="color:${COR.and}">${sit.and} em and.</span><br><span class="note">${esc(ex)}</span></span></span></button>`; }).join('')}</div>`;
