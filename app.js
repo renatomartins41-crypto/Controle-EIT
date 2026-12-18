@@ -244,7 +244,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.12';
+const VERSAO_APP = '10.13';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -1835,8 +1835,56 @@ async function pdfPend(lista, share) {
   for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(110); doc.text(`Página ${i} de ${n}`, w - 12, h - 6, { align: 'right' }); }
   await entregar(doc.output('blob'), `Pendencias_${OBRA.replace(/\s+/g, '')}_${hoje()}.pdf`, share);
 }
+
+/* ================= DOCUMENTOS DE REFERÊNCIA =================
+   Plantas e listas usadas no levantamento dos itens: número completo, revisão usada no levantamento
+   e aviso quando chega revisão nova (para conferir o levantamento). Os PDFs não ficam no app. */
+const docId = n => 'doc:' + compacto(n);
+const docRevBruta = r => { const d = String(r.ref.doc || r.ref.lista || ''), i = d.lastIndexOf(' · '), x = i >= 0 ? d.slice(i + 3) : d; const m = /(?:\bRev\.?\s*|\bR)(\d{1,2})\b/i.exec(x) || /(?:\d{2}-){3}[A-Z]{2,4}-[A-Z]{2}-\d{4}-\d{3}-(\d{1,2})(?![\w-])/.exec(x); return m ? m[1] : ''; };
+const rotUso = r => { const t = r.ref.tipo || ''; return t && !['cabos', 'instr'].includes(r.mod) ? t : MODS[r.mod].curto; };
+function docsRef() {
+  const M = new Map();
+  for (const m of Object.keys(MODS)) for (const r of doMod(m)) for (const n of refProj(r).split(/\s*[\/;,]\s*|\s+e\s+/).map(x => x.trim()).filter(x => /^\d{2}-\d{2}-\d{2}-/.test(x))) { const o = M.get(n) || { num: n, itens: [], usos: new Map(), revs: new Set() }; o.itens.push(r); const u = rotUso(r); o.usos.set(u, (o.usos.get(u) || 0) + 1); const rv = docRevBruta(r); if (rv) o.revs.add(rv); M.set(n, o); }
+  for (const R of doMod('doc')) if (!M.has(R.ref.num)) M.set(R.ref.num, { num: R.ref.num, itens: [], usos: new Map(), revs: new Set() });
+  return [...M.values()].map(o => { const R = S.recs.get(docId(o.num)), x = (R && vivo(R) && R.ref) || {}; const revLev = x.revLev != null ? x.revLev : [...o.revs].sort((a, b) => a - b).pop() || ''; return { ...o, id: docId(o.num), tit: x.tit || '', revLev, dataLev: x.dataLev || '', revNova: x.revNova || '', dataNova: x.dataNova || '', obs: x.obs || '', pend: !!(x.revNova && x.revNova !== revLev) }; })
+    .sort((a, b) => b.pend - a.pend || a.num.localeCompare(b.num));
+}
+const docsPend = () => docsRef().filter(d => d.pend);
+function salvaDoc(num, patch) { const id = docId(num), R = S.recs.get(id); tocar({ id, mod: 'doc', ref: { ...((R && R.ref) || {}), num, ...patch }, refAt: Date.now(), et: (R && R.et) || {} }); }
+const rotRev = v => v === '' || v == null ? 'revisão não informada' : /^\d+$/.test(String(v)) ? 'Rev. ' + v : String(v);
+function vDocs() {
+  const L = docsRef(), P = L.filter(d => d.pend), ed = pode('editar');
+  V.innerHTML = `<div class="h"><div><h1>Documentos de referência</h1><p class="sub">Plantas e listas usadas no levantamento dos itens</p></div>${ed ? '<button class="btn" type="button" id="dcNovo">+ Documento</button>' : ''}</div>
+  <div class="kp" style="margin-bottom:12px"><div><strong>${L.length}</strong>documentos</div><div><strong style="color:${P.length ? '#b45309' : '#1f7a3a'}">${P.length}</strong>com revisão nova</div><div><strong>${L.filter(d => d.itens.length).length}</strong>usados nos itens</div></div>
+  <p class="note" style="margin:0 0 10px">Os PDFs ficam na pasta da obra. Quando chegar revisão nova, registre aqui e mande o PDF ao Claude para comparar e atualizar os itens.</p>
+  <div class="list">${L.map(d => `<button class="it" type="button" data-doc="${esc(d.num)}" style="align-items:flex-start${d.pend ? ';border-left:4px solid #d97706' : ''}"><span><b>${esc(d.num)}</b>${d.tit ? `<span class="d">${esc(d.tit)}</span>` : ''}
+   <span class="d">Levantamento: <b>${esc(rotRev(d.revLev))}</b>${d.dataLev ? ' · ' + brData(d.dataLev) : ''}${d.itens.length ? ` · ${d.itens.length} ${d.itens.length === 1 ? 'item' : 'itens'}: ${esc([...d.usos].map(([u, n]) => `${u} (${n})`).join(', '))}` : ' · sem itens no app'}</span>
+   ${d.pend ? `<span class="d" style="color:#b45309;font-weight:700">⚠ ${esc(rotRev(d.revNova))} recebida${d.dataNova ? ' em ' + brData(d.dataNova) : ''} · conferir o levantamento</span>` : ''}</span>
+   <span class="chip" style="${d.pend ? 'background:#fff1dc;border-color:#fff1dc;color:#9a4a00' : 'background:#e3f2e7;border-color:#e3f2e7;color:#1f7a3a'};font-weight:700;white-space:nowrap">${d.pend ? 'REVISÃO NOVA' : 'EM DIA'}</span></button>`).join('') || '<p class="note">Nenhum documento: os números aparecem aqui quando os itens têm projeto de referência.</p>'}</div>`;
+  for (const b of V.querySelectorAll('[data-doc]')) b.onclick = () => docModal(b.dataset.doc);
+  if ($('#dcNovo')) $('#dcNovo').onclick = () => docModal('');
+}
+function docModal(num) {
+  const d = num ? docsRef().find(x => x.num === num) : null, ed = pode('editar');
+  modal(`<h3>${d ? esc(d.num) : 'Novo documento'}</h3>${d && d.itens.length ? `<p class="sub">${d.itens.length} item(ns) usam este documento</p>` : ''}
+  <form id="fDoc" class="fields" style="margin-top:10px">
+   ${d ? '' : '<label class="fld" style="grid-column:1/-1"><span>Número completo (sem revisão)</span><input name="num" required placeholder="Ex.: 26-25-08-PRP-EA-3000-001"></label>'}
+   <label class="fld" style="grid-column:1/-1"><span>Título (opcional)</span><input name="tit" value="${esc(d ? d.tit : '')}" placeholder="Ex.: Planta de iluminação externa"></label>
+   <label class="fld"><span>Revisão usada no levantamento</span><input name="revLev" value="${esc(d ? d.revLev : '')}" placeholder="Ex.: 2"></label><label class="fld"><span>Data do levantamento</span><input type="date" name="dataLev" value="${esc(d ? d.dataLev : '')}"></label>
+   <div class="fld" style="grid-column:1/-1;margin-top:6px"><span style="font-weight:700">Revisão nova recebida</span></div>
+   <label class="fld"><span>Revisão</span><input name="revNova" value="${esc(d ? d.revNova : '')}" placeholder="Ex.: 3"></label><label class="fld"><span>Recebida em</span><input type="date" name="dataNova" value="${esc(d ? d.dataNova : '')}"></label>
+   <label class="fld" style="grid-column:1/-1"><span>Observação</span><input name="obs" value="${esc(d ? d.obs : '')}" placeholder="Ex.: incluiu 2 postes no trecho norte"></label></form>
+  ${d && d.pend && ed ? `<div class="pdc" style="background:#fff1dc;border-color:#d97706">Depois de conferir os itens com a ${esc(rotRev(d.revNova))} (ou importar a atualização feita pelo Claude), toque em <b>Levantamento conferido</b>.</div>` : ''}
+  ${d && d.itens.length ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-weight:700">Itens que usam este documento</summary><div class="note" style="margin-top:6px;line-height:1.6">${[...d.usos.keys()].map(u => `<b>${esc(u)}:</b> ${d.itens.filter(r => rotUso(r) === u).map(r => esc(r.ref.tag)).join(', ')}`).join('<br>')}</div></details>` : ''}
+  <div class="row" style="margin-top:12px"><button class="btn" type="button" data-x>Fechar</button>${ed && d && d.pend ? '<button class="btn" type="button" id="dcConf">Levantamento conferido</button>' : ''}${ed ? '<button class="btn pri" type="button" id="dcOk">Salvar</button>' : ''}</div>`);
+  if (!ed) for (const i of $('#fDoc').querySelectorAll('input')) i.disabled = true;
+  const pega = () => { const f = Object.fromEntries(new FormData($('#fDoc'))); const n = d ? d.num : semRev(String(f.num || '').trim().toUpperCase()); return { n, p: { tit: String(f.tit || '').trim(), revLev: String(f.revLev || '').trim(), dataLev: f.dataLev || '', revNova: String(f.revNova || '').trim(), dataNova: f.dataNova || '', obs: String(f.obs || '').trim() } }; };
+  if ($('#dcOk')) $('#dcOk').onclick = () => { const { n, p } = pega(); if (!n) return toast('Informe o número do documento'); salvaDoc(n, p); fechaModal(); toast('Documento salvo'); vDocs(); };
+  if ($('#dcConf')) $('#dcConf').onclick = () => { const { n, p } = pega(); salvaDoc(n, { ...p, revLev: p.revNova, dataLev: hoje(), revNova: '', dataNova: '' }); fechaModal(); toast('Levantamento atualizado para a ' + rotRev(p.revNova)); vDocs(); };
+}
+
 function vMais() {
-  const L = [...(pode('editar') ? [['#msg', 'Lançar por mensagem', 'Cole o avanço mandado no WhatsApp e lance vários itens de uma vez']] : []), ['#aten', 'Pontos de atenção', 'Avisos ao gestor com tratativas e resolução; saem no RDO'], ['#pend', 'Pendências', 'Pendências automáticas e cadastradas, com exportação'], ['#prog', 'Programação × executado', 'Programação semanal da contratada, aderência e atividades fora da programação'], ['#itens', 'Itens por atividade', 'Cabos, instrumentos, infraestrutura, equipamentos, aterramento, SPDA, iluminação, fibra óptica e CFTV'], ['#obras', 'Minhas obras', 'Situação de cada obra, trocar de obra ou criar uma nova'], ['#obra', 'Dados da obra', 'Cliente e contratada (aparecem no RDO)'], ...(pode('admin') ? [['#importar', 'Importar listas', 'Listas de cabos e de instrumentos da obra']] : []), ['#ajustes', 'Ajustes', 'Equipe, integrantes, logo e cópia de segurança']];
+  const L = [...(pode('editar') ? [['#msg', 'Lançar por mensagem', 'Cole o avanço mandado no WhatsApp e lance vários itens de uma vez']] : []), ['#aten', 'Pontos de atenção', 'Avisos ao gestor com tratativas e resolução; saem no RDO'], ['#pend', 'Pendências', 'Pendências automáticas e cadastradas, com exportação'], ['#prog', 'Programação × executado', 'Programação semanal da contratada, aderência e atividades fora da programação'], ['#docs', 'Documentos de referência', 'Plantas e listas usadas nos itens, revisão do levantamento e aviso de revisão nova'], ['#itens', 'Itens por atividade', 'Cabos, instrumentos, infraestrutura, equipamentos, aterramento, SPDA, iluminação, fibra óptica e CFTV'], ['#obras', 'Minhas obras', 'Situação de cada obra, trocar de obra ou criar uma nova'], ['#obra', 'Dados da obra', 'Cliente e contratada (aparecem no RDO)'], ...(pode('admin') ? [['#importar', 'Importar listas', 'Listas de cabos e de instrumentos da obra']] : []), ['#ajustes', 'Ajustes', 'Equipe, integrantes, logo e cópia de segurança']];
   V.innerHTML = `<div class="h"><div><h1>Mais</h1><p class="sub">${esc(OBRA)}</p></div></div><div class="list">${L.map(([h, t, d]) => `<a class="it" href="${h}" style="text-decoration:none;color:inherit"><span><b>${t}</b><span class="d">${d}</span></span><span class="seta">›</span></a>`).join('')}</div>`;
 }
 
@@ -3388,6 +3436,7 @@ function vInicio() {
    ${A.n || AS.n ? `<div class="hb"><i style="width:${Math.round(A.n ? A.pAtiv : 0)}%"></i></div><div class="hs">${A.n ? `Aderência do dia ${Math.round(A.pAtiv)}%` : 'Sem programação hoje'}${AS.n ? ` · semana ${Math.round(AS.pAtiv)}%` : ''}</div>` : `<div class="hs">${temSem ? 'Sem programação para hoje' : 'Importe a programação semanal para comparar com o executado'}</div>`}</a>
   <div class="sec"><b>Panorama da obra</b><a href="#itens">ver tudo ›</a></div>
   ${tiles(GRUPOS)}
+  ${(n => n ? `<a class="pendl" href="#docs" style="border-color:#d97706;background:#fff6ea"><strong style="color:#b45309">⚠ ${n}</strong><span>documento(s) com revisão nova · conferir o levantamento</span><i>›</i></a>` : '')(docsPend().length)}
   ${(n => n ? `<a class="pendl" href="#aten" style="border-color:#c98a00;background:#fff8e6"><strong style="color:#c0261b">⚠ ${n}</strong><span>ponto(s) de atenção em aberto</span><i>›</i></a>` : '')(atenAbertos().length)}
   ${RP.ab.length ? `<a class="pendl" href="#pend"><strong>${RP.ab.length}</strong><span>pendência(s) aberta(s)${RP.novas ? ` · ${RP.novas} nova(s) hoje` : ''}</span><i>›</i></a>` : ''}
 `}`;
@@ -3448,6 +3497,7 @@ function render() {
   else if (h === 'lancar') vLancar();
   else if (h === 'obra') vDadosObra();
   else if (h === 'aten') vAten();
+  else if (h === 'docs') vDocs();
   else if (h === 'msg') vMsg();
   else if (Object.hasOwn(MODS, h)) vLista(h);
   else if (h === 'importar') vImportar();

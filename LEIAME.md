@@ -1,4 +1,4 @@
-# Controle de Obra · Cluster 8 — versão 10.11
+# Controle de Obra · Cluster 8 — versão 10.13
 
 App web instalável (PWA) para controle de campo de:
 
@@ -109,6 +109,10 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - As etapas e colunas são provisórias: serão ajustadas pelas planilhas de controle da obra.
 - O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
 - Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
+
+## Novidades da versão 10.13
+
+- **Documentos de referência** (Mais → Documentos de referência): lista automática das plantas e listas citadas nos itens, com quantos itens usam cada uma, a revisão usada no levantamento e o registro de revisão nova recebida. Documento com revisão nova fica em destaque e gera aviso no Início até você tocar em "Levantamento conferido". Dá para cadastrar documentos que ainda não têm itens. Os PDFs não ficam no app.
 
 ## Novidades da versão 10.0
 
