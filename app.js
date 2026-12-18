@@ -191,6 +191,7 @@ const MODS = {
       { k: 'teste', l: 'Teste / energização', c: 'Teste', teste: 1, x: [{ k: 'cert', l: 'Nº do relatório' }, RES], naoTipos: MHP },
       { k: 'spda', l: 'Instalação do SPDA', c: 'SPDA', soTipos: ['Eletrocentro'] },
       { k: 'acesso', l: 'Instalação da estrutura de acesso (escada / plataforma)', c: 'Estrutura de acesso', soTipos: ['Eletrocentro'] },
+      { k: 'alim', l: 'Alimentação elétrica do eletrocentro', c: 'Alimentação elétrica', soTipos: ['Eletrocentro'] },
       { k: 'vala', l: 'Abertura de vala', c: 'Vala', soTipos: MAL, dia: 1 },
       { k: 'cabo', l: 'Lançamento do cabo de aterramento', c: 'Cabo de aterramento', soTipos: MAL, dia: 1 },
       { k: 'reat', l: 'Reaterro e compactação', c: 'Reaterro', soTipos: MAL, dia: 1 },
@@ -244,7 +245,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.13';
+const VERSAO_APP = '10.15';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -402,7 +403,7 @@ function estado(et, e) {
 const feita = s => s === 'ok' || s === 'na';
 /* Etapas que valem para o item (algumas só existem para um tipo, ex.: SPDA do eletrocentro) e o nome conforme o tipo */
 const valeE = (e, r) => r.mod === 'infra' && ['Banco de dutos', 'Caixa de passagem'].includes(r.ref.tipo) ? !!(e.soTipos && e.soTipos.includes(r.ref.tipo)) : r.mod === 'equip' && (SO_LISTA.includes(r.ref.tipo) || r.ref.tipo === 'Eletrocentro') ? ORD_TIPO[r.ref.tipo].includes(e.k) : (!e.soTipos || e.soTipos.includes(r.ref.tipo)) && !(e.naoTipos || []).includes(r.ref.tipo);
-const ORD_TIPO = { 'Eletrocentro': ['mont', 'aterr', 'spda', 'acesso'], 'Poste da concessionária': ['perf', 'mont', 'conc', 'isol', 'trafo', 'chave', 'cabmt', 'aterr'],
+const ORD_TIPO = { 'Eletrocentro': ['mont', 'aterr', 'spda', 'acesso', 'alim'], 'Poste da concessionária': ['perf', 'mont', 'conc', 'isol', 'trafo', 'chave', 'cabmt', 'aterr'],
   'Compressor': ['mont', 'fix', 'aterr', 'infra', 'lcab', 'conex'], 'Placas fotovoltaicas': ['mont', 'aterr', 'lcab', 'conex'],
   'Biruta': ['base', 'mont', 'aterr', 'infra', 'lcab', 'conex'], 'Câmera CFTV': ['mont', 'aterr', 'infra', 'lcab', 'conex', 'teste'], 'Fibra óptica': ['mont', 'fus1', 'fus2', 'teste'], 'Luminárias': ['infra', 'lum', 'lcab', 'conex', 'teste'], 'Medidor de energia': ['cxmed', 'aterr', 'conex', 'vist', 'energ'] };
 const cE = (e, r) => { const t = ((MODS[r.mod].rotTipo || {})[r.ref.tipo] || {})[e.k]; return t || e.c || e.l; };
@@ -581,7 +582,7 @@ function emailRDO(dia) {
   const tdn = (t, x = '') => td(t, 'text-align:right;white-space:nowrap;' + x);
   const h2 = (t, cor) => `<h2 style="${F}font-size:17px;margin:26px 0 8px;color:${cor || COR.ink};border-left:5px solid ${cor || COR.ink};padding-left:8px">${t}</h2>`;
   let out = `<div style="${P}max-width:720px">
-  ${(() => { const L = logoRDO(), dt = ehPer(dia) ? esc(rotP(dia)) : esc(new Date(dia + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }));
+  ${(() => { const L = logoRDO(), dt = ehPer(dia) ? esc(rotP(dia)) : `<b style="font-size:14px">${esc(rotDiaRDO(dia))}</b>${emitidoRDO(dia) ? '<br>' + esc(emitidoRDO(dia)) : ''}`;
     return L ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-bottom:4px solid ${COR.ink}"><tr><td style="padding:8px 14px 10px 0;width:1%;white-space:nowrap"><img src="${L.src}" alt="Logo" width="${Math.round(L.w * 46 / L.h)}" height="46" style="display:block;height:46px;width:auto"></td><td style="padding:8px 0 10px"><span style="${F}font-size:18px;font-weight:700;color:${COR.ink}">RDO · Elétrica e Instrumentação · ${esc(OBRA)}</span><br><span style="${F}color:${COR.mut};font-size:13px">${dt}</span></td></tr></table>`
     : `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:${COR.ink}"><tr><td style="padding:14px 16px"><span style="${F}display:inline-block;background:#ffe600;color:${COR.ink};font-weight:700;font-size:13px;padding:2px 8px;border-radius:3px">E&amp;I</span>
   <span style="${F}color:#fff;font-size:18px;font-weight:700;padding-left:8px">RDO · Elétrica e Instrumentação · ${esc(OBRA)}</span><br><span style="${F}color:#cfcfc8;font-size:13px">${dt}</span></td></tr></table>`; })()}`;
@@ -623,7 +624,7 @@ function emailRDO(dia) {
   }
   /* Panorama geral e testes: rosca, como no Início (o que entra é escolhido na tela do RDO) */
   { const PG = panF(panGrupos()), PT = panF(panTestes(dia));
-    if (PG.length) out += h2('Panorama geral da obra') + cardsRoscaEmail(PG);
+    if (PG.length) out += h2(`Panorama geral da obra · acumulado até ${brData(dia).slice(0, 5)}`) + cardsRoscaEmail(PG);
     if (PT.length) out += h2('Testes e calibrações') + cardsRoscaEmail(PT.map(g => ({ ...g, nome: 'Resultado geral' }))) + tabTestesEmail(PT[0]); }
   /* Pendências */
   const RP = resumoP(dia);
@@ -644,6 +645,9 @@ function emailRDO(dia) {
   return out;
 }
 const hojeDe = ts => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+/* Cabeçalho: o RDO é do dia das atividades (muitas vezes emitido no dia seguinte) */
+const rotDiaRDO = d => `Status das atividades do dia ${brData(d)} (${new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' })})`;
+const emitidoRDO = d => fimP(d) !== hoje() ? `Emitido em ${brData(hoje())}` : '';
 const assuntoRDO = dia => `RDO E&I - ${OBRA} - ${rotP(dia)}`;
 const assuntoRel = (dia, D) => D && D.semana ? `RDO semanal E&I - ${OBRA} - ${D.semana.rot} (${brData(D.semana.dias[0]).slice(0, 5)} a ${brData(D.semana.dias[D.semana.dias.length - 1])})` : assuntoRDO(dia);
 async function copiarRico(html, txt, el) {
@@ -686,7 +690,7 @@ function panGrupos() {
     else if (g.k === 'ilum') { const ps = rs.filter(r => r.ref.tipo === 'Poste de iluminação'), ls = rs.filter(r => r.ref.tipo === 'Luminárias'); let lu = 0, lp = 0; for (const r of ls) { const q = nn(r.ref.qtd), x = r.et.lum || {}; lp += q; lu += estado({}, x) === 'ok' ? q : Math.min(q, nn(x.un)); }
       ex = [ps.length ? `Postes de iluminação: ${ps.filter(r => status(r).k === 'ok').length} de ${ps.length} concluídos` : '', ls.length ? `Luminárias instaladas (abrigos e urbana): ${fm(lu)} de ${fm(lp)}` : ''].filter(Boolean).join(' · '); }
     else if (g.k === 'infra') { const mt = metros('infra'); ex = `${fm(mt.feito)} m montados${mt.prev ? ` de ${fm(mt.prev)} m previstos` : ''}`; }
-    else if (g.k === 'eletroc') ex = rs.map(r => ets(r).map(e => { const z = estado(e, r.et[e.k]); return (z === 'ok' ? '✓ ' : z === 'na' ? 'N/A ' : '○ ') + cE(e, r).replace(/ \(.*\)$/, ''); }).join(' · ')).join(' | ');
+    else if (g.k === 'eletroc') ex = rs.map(r => ets(r).map(e => { const x = r.et[e.k] || {}, z = estado(e, x), n = cE(e, r).replace(/ \(.*\)$/, ''), dt = v => v ? brData(v).slice(0, 5) : ''; return z === 'ok' ? `✓ ${n} (concluída em ${dt(x.data) || '—'})` : z === 'na' ? `N/A ${n}` : z === 'fail' ? `✗ ${n} (reprovada)` : z ? `» ${n} (em andamento${x.ini ? ' desde ' + dt(x.ini) : ''})` : `○ ${n} (não iniciada)`; }).join(' · ')).join(' | ');
     else ex = rs.slice(0, 5).map(r => { const q = nn(r.ref.qtd), st = status(r), t = r.ref.tipo && r.ref.tipo !== 'Outro' ? r.ref.tipo.replace(/ de aterramento| de inspeção/, '').replace('Caixa / poço', 'Poços de inspeção') : r.ref.tag; if (q > 1) { const u = metrosItem(r).u || 0; return `${t}: ${fm(u)} de ${fm(q)}`; } return `${t}: ${st.k === 'ok' ? 'concluído' : st.ini ? 'em andamento' : 'pendente'}`; }).join(' · ') + (rs.length > 5 ? ` · e mais ${rs.length - 5}` : '');
     return { ...g, sit, tot: porEtapa(g) ? sit.ok + sit.and + sit.nini + sit.fail : rs.length, etp: porEtapa(g), ex };
   }).filter(Boolean);
@@ -870,7 +874,7 @@ function etapaHTML(r, et, i, aberta) {
   return `<div class="stp ${s === 'prog' ? 'emand' : s}" data-k="${et.k}"><div class="sh"><span class="sn">${i + 1}</span><span class="sl">${esc(rotE(et, r))}<small>${esc(SLAB[s])}${resumo ? ' · ' + esc(resumo) : ''}</small></span></div>${sug}${avT}
   <div class="seg" role="group" aria-label="${esc(rotE(et, r))}">${[['', 'Não iniciada'], ['prog', 'Em andamento'], ['ok', 'Feito'], ['na', 'N/A']].map(([v, l]) => `<button type="button" data-st="${v}" aria-pressed="${sel === v}"${pode('editar') ? '' : ' disabled'}>${l}</button>`).join('')}</div>
   ${s !== 'ok' && s !== 'na' ? (e.pend ? `<div class="pdc">⚠ <b>Pendência:</b> ${esc(e.pend)} <span class="note">desde ${esc(brData(e.pendD || hojeDe(e.at || Date.now())))}</span>${pode('editar') ? ` · <button type="button" class="lnk" data-pnd="1">editar</button>` : ''}</div>` : pode('editar') ? `<button type="button" class="lnk pdl" data-pnd="1">⚠ Marcar pendência</button>` : '') : ''}
-  ${et.dia && s !== 'na' ? `${s !== 'ok' ? '' : '<!--'}<form class="mdia" data-mdia="${et.k}"><input type="date" name="data" value="${hoje()}" aria-label="Data"><input name="qtd" inputmode="decimal" placeholder="Metros do dia" aria-label="Metros feitos no dia" required><button class="btn sm pri" type="submit">+ Lançar</button></form>${s !== 'ok' ? '' : '-->'}
+  ${et.dia && s !== 'na' ? `${s !== 'ok' ? '' : '<!--'}<form class="mdia" data-mdia="${et.k}"><input type="date" name="data" value="${dLanc()}" aria-label="Data"><input name="qtd" inputmode="decimal" placeholder="Metros do dia" aria-label="Metros feitos no dia" required><button class="btn sm pri" type="submit">+ Lançar</button></form>${s !== 'ok' ? '' : '-->'}
   ${medsEt(r, et.k).length ? `<p class="note mdh">${medsEt(r, et.k).map(x => `${brData(x.data).slice(0, 5)}: ${fm(nn(x.qtd))} m${pode('editar') ? ` <button type="button" class="lnk" data-delmed="${x.k}" aria-label="Apagar">✕</button>` : ''}`).join(' · ')}</p>` : ''}` : ''}
   <details ${aberta ? 'open' : ''}><summary>${e.st === 'prog' ? 'Data de início e observação' : e.st === 'ok' ? 'Data, ' + (extras ? (et.x || []).map(f => f.l.toLowerCase()).join(', ') + ' e ' : '') + 'observação' : extras ? (et.x || []).map(f => f.l).join(', ') + ' e observação' : e.obs ? 'Ver observação' : 'Adicionar observação'}</summary>
   <div class="fields">${e.st === 'ok' ? campo({ k: 'data', l: 'Data de execução', t: 'date' }, e.data) : e.st === 'prog' ? campo({ k: 'ini', l: 'Data de início', t: 'date' }, e.ini) : ''}${extras}${campo({ k: 'obs', l: 'Observação', t: 'txt' }, e.obs)}</div>
@@ -888,6 +892,8 @@ function pendModal(id, k, et) {
   if ($('#pndDel')) $('#pndDel').onclick = () => { setEtapa(id, k, { pend: '' }); syncPendAuto(); fechaModal(); toast('Pendência removida'); abrir(id, true); };
   $('#fPnd [name=tx]').focus();
 }
+/* Data dos lançamentos na ficha: hoje por padrão; com data passada, Feito / Em andamento / metros usam essa data (lançamento retroativo) */
+const dLanc = () => S.dLanc && S.dLanc < hoje() ? S.dLanc : hoje();
 function abrir(id, manter) {
   const r = S.recs.get(id); if (!vivo(r)) return;
   const M = MODS[r.mod], st = status(r), pane = $('#pane');
@@ -899,6 +905,7 @@ function abrir(id, manter) {
   <p class="sub" style="margin:6px 0 10px">${esc(M.sub2(r.ref))}</p>${atenNaFicha(r)}
   <div class="prog"><div class="trk"><i class="a" style="width:${pct(st.n, st.tot)}%"></i></div><span class="num">${st.n} de ${st.tot} etapas${st.na ? ` <span class="note">(${st.na} N/A não contam)</span>` : ''}</span></div>
   ${st.k !== 'ok' ? `<p class="note">Falta: ${esc(pendentes(r).map(e => cE(e, r)).join(', '))}</p>` : ''}
+  ${pode('editar') ? `<div class="dlanc${dLanc() !== hoje() ? ' ret' : ''}"><label><span>Data dos lançamentos</span><input type="date" id="dLanc" value="${dLanc()}" max="${hoje()}"></label>${dLanc() !== hoje() ? `<p><b>Retroativo:</b> Feito, Em andamento e metros entram com a data de <b>${brData(dLanc())}</b> e não aparecem no RDO de hoje. <button type="button" class="lnk" id="dlHoje">Voltar para hoje</button></p>` : '<p class="note">Para lançar o que já foi feito antes, escolha a data real aqui antes de marcar as etapas.</p>'}</div>` : ''}
   ${r.mod === 'cabos' ? blocoRota(r) : ''}
   <div class="stps">${ets(r).map((et, i) => etapaHTML(r, et, i, abertas.has(et.k))).join('')}</div>
   ${r.mod === 'infra' || r.mod === 'equip' ? blocoInfra(r) : ''}
@@ -907,13 +914,15 @@ function abrir(id, manter) {
   ${r.ref.criadoPor ? `<p class="stamp">Cadastrado por ${esc(r.ref.criadoPor)}</p>` : ''}</div>`;
   $('#sheet').classList.add('open'); document.body.style.overflow = 'hidden'; pane.scrollTop = topo;
   $('#fechar').onclick = fechar;
+  if ($('#dLanc')) $('#dLanc').onchange = e => { const v = e.target.value; S.dLanc = v && v < hoje() ? v : ''; if (v > hoje()) toast('Não dá para lançar com data futura'); abrir(id, true); };
+  if ($('#dlHoje')) $('#dlHoje').onclick = () => { S.dLanc = ''; abrir(id, true); };
   for (const a of pane.querySelectorAll('[data-atf]')) a.onclick = ev => { ev.preventDefault(); S.atenAbrir = a.dataset.atf; fechar(); if (location.hash === '#aten') { S.atenId = S.atenAbrir; S.atenAbrir = ''; render(); } else location.hash = 'aten'; };
   for (const box of pane.querySelectorAll('.stp')) {
     const k = box.dataset.k, et = M.etapas.find(x => x.k === k);
     for (const b of box.querySelectorAll('[data-st]')) b.onclick = () => {
       const cur = S.recs.get(id).et[k] || {}, p = { st: b.dataset.st };
-      if (p.st === 'ok' && !cur.data) p.data = hoje();
-      if (p.st === 'prog' && !cur.ini) p.ini = hoje();
+      if (p.st === 'ok' && (!cur.data || dLanc() !== hoje())) p.data = dLanc();
+      if (p.st === 'prog' && (!cur.ini || dLanc() !== hoje())) p.ini = dLanc();
       if ((p.st === 'ok' || p.st === 'na') && cur.pend) { p.pend = ''; toast('Pendência encerrada com a etapa'); }
       if (p.st === 'ok' && k === 'lanc' && !cur.comp && r.ref.comp) p.comp = r.ref.comp;
       setEtapa(id, k, p);
@@ -953,7 +962,7 @@ function blocoInfra(r) {
   if (eq && !fo && !nn(r.ref.qtd) && !ms.length) return `<p class="note" style="margin-top:12px">Para conjuntos (ex.: placas fotovoltaicas), informe a quantidade prevista no cadastro e lance aqui a produção diária em unidades.</p>`;
   return `<section class="card" style="margin-top:14px"><h3 style="font-size:18px">Produção</h3><p class="sub">${fo ? (r.ref.tipo === 'Fibra óptica' ? 'Lance os metros de fibra lançados por dia. ' : 'Lance os metros de cabo de aterramento concluídos por dia. ') : 'Lance as quantidades montadas por dia. '}Total: ${eq && !fo ? `<b>${fm(x.u)} un</b>${nn(r.ref.qtd) ? ` de ${fm(nn(r.ref.qtd))} previstas (${fmt(pct(x.u, nn(r.ref.qtd)), 0)}%)` : ''}` : `<b>${fm(x.m)} m</b>${eq && fo && nn(r.ref.qtd) ? ` de ${fm(nn(r.ref.qtd))} m previstos (${fmt(100 * x.m / nn(r.ref.qtd), 0)}%)` : ''}${x.u ? ` · <b>${fm(x.u)} un</b>` : ''}${nn(r.ref.comp) ? ` de ${fm(nn(r.ref.comp))} m previstos (${fmt(pct(x.m, nn(r.ref.comp)), 0)}%)` : ''}`}</p>
   ${ms.length ? `<div class="scroll" style="margin-top:8px"><table class="tbl"><thead><tr><th>Data</th><th class="num">Qtd.</th><th>Obs.</th><th>Por</th><th></th></tr></thead><tbody>${ms.map(m => `<tr><td>${esc(brData(m.data))}</td><td class="num">${esc(fm(nn(m.qtd)))} ${esc(m.un || 'm')}</td><td>${esc(m.obs || '')}</td><td class="note">${esc(m.by || '')}</td><td>${pode('editar') ? `<button class="btn sm del" type="button" data-delmed="${esc(m.k)}" aria-label="Apagar medição">×</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
-  <form id="fMed" class="fields" style="margin-top:10px"><label class="fld"><span>Data</span><input type="date" name="data" value="${hoje()}"></label><label class="fld"><span>Quantidade</span><input name="qtd" inputmode="decimal" required></label>
+  <form id="fMed" class="fields" style="margin-top:10px"><label class="fld"><span>Data</span><input type="date" name="data" value="${dLanc()}"></label><label class="fld"><span>Quantidade</span><input name="qtd" inputmode="decimal" required></label>
   <label class="fld"><span>Unidade</span><select name="un">${eq && !fo ? '<option value="un">unidades</option><option value="m">metros</option>' : '<option value="m">metros</option><option value="un">unidades</option>'}</select></label><label class="fld"><span>Observação</span><input name="obs"></label><div class="fld"><span>&nbsp;</span><button class="btn dk" type="submit">Lançar produção</button></div></form></section>
   ${cab.length ? `<details class="card" style="margin-top:14px"><summary style="font-weight:700;cursor:pointer;min-height:32px">${cab.length} cabo(s) passam por este trecho</summary><div class="list" style="margin-top:8px">${cab.map(r => linha(r)).join('')}</div></details>` : ''}`;
 }
@@ -1235,7 +1244,7 @@ const opcional = m => m === 'infra' || m === 'equip';
 const modsAtivos = () => Object.keys(MODS).filter(m => !opcional(m) || doMod(m).length);
 function textoRDO(dia) {
   const ND = nd(dia), NDc = ND[0].toUpperCase() + ND.slice(1), DD = ehPer(dia) ? 'do período' : 'do dia';
-  const L = [`RDO - Elétrica e Instrumentação - ${OBRA} - ${rotP(dia)}`, ''];
+  const L = [`RDO - Elétrica e Instrumentação - ${OBRA}`, ehPer(dia) ? rotP(dia) : rotDiaRDO(dia), ...(emitidoRDO(dia) ? [emitidoRDO(dia)] : []), ''];
   const LP = progP(dia).filter(x => ehEI(x.r.ref.disc)), FM = foraManualP(dia), FA = foraAutoP(dia);
   if (LP.length || FM.length) { const AP = aderencia(LP); L.push('PROGRAMAÇÃO × EXECUTADO'); if (LP.length) { L.push(`Aderência: ${Math.round(AP.pAtiv)}% das atividades (${AP.ok} atendidas, ${AP.parc} parciais, ${AP.nao} não atendidas) · ${Math.round(AP.pQtd)}% das quantidades`); for (const x of LP) L.push(`- ${x.r.ref.atividade}: prog. ${fm(x.prev)} ${x.r.ref.un} · real ${fm(x.real)} ${x.r.ref.un} (${TXT_A[x.st]})${(x.st === 'nao' || x.st === 'parc') && motP(x.r, dia) ? ' · Motivo: ' + motP(x.r, dia) : ''}`); }
     if (FA.length || FM.length) { L.push('Fora da programação:'); for (const x of FA) L.push(`- ${x.l}: ${fm(x.q)} ${x.un}`); for (const r of FM) L.push(`- ${r.ref.atividade}${r.ref.qtd ? ': ' + fm(nn(r.ref.qtd)) + ' ' + (r.ref.un || '') : ''}`); } L.push(''); }
@@ -1252,7 +1261,7 @@ function textoRDO(dia) {
     if (s.concDia) L.push(`${M.ums[0].toUpperCase() + M.ums.slice(1)} concluídos ${ND}: ${s.concDia}`);
     L.push(`Avanço geral: ${s.conc} de ${s.total} ${M.ums} concluídos (${fmt(pct(s.conc, s.total))}%) · ${s.pend} pendentes · avanço por etapas ${fmt(s.fis)}%`, '');
   }
-  { const PG = panF(panGrupos()); if (PG.length) { L.push('PANORAMA GERAL'); for (const g of PG) L.push(`- ${g.nome}: ${Math.round(pct(g.sit.ok, g.tot))}% concluído (${g.sit.ok} de ${g.tot}${g.etp ? ' etapas' : ''}) · ${g.ex}`); L.push(''); } }
+  { const PG = panF(panGrupos()); if (PG.length) { L.push(`PANORAMA GERAL (acumulado até ${brData(dia).slice(0, 5)})`); for (const g of PG) L.push(`- ${g.nome}: ${Math.round(pct(g.sit.ok, g.tot))}% concluído (${g.sit.ok} de ${g.tot}${g.etp ? ' etapas' : ''}) · ${g.ex}`); L.push(''); } }
   const TT = panOn('testes') ? testes(dia).filter(t => t.tot) : [];
   if (TT.length) { L.push('TESTES E CALIBRAÇÕES'); for (const t of TT) L.push(`- ${t.l}: ${t.aprov} aprovados, ${t.anal} em análise, ${t.reprov} reprovados, ${t.pend} a executar${t.dia ? ` (${t.dia} ${ND})` : ''}`); L.push(''); }
   const RP = resumoP(dia);
@@ -1659,7 +1668,7 @@ function titulo(doc, t, y) { doc.setFont('helvetica', 'bold'); doc.setFontSize(1
 async function gerarPdf(dia, comPend, share) {
   const ND = nd(dia), NDc = ND[0].toUpperCase() + ND.slice(1), DD = ehPer(dia) ? 'do período' : 'do dia';
   await load('jspdf'); await load('autotable');
-  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), cab = `Relatório diário E&I - ${rotP(dia)}`;
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), cab = ehPer(dia) ? `Relatório E&I - ${rotP(dia)}` : `RDO E&I - ${rotDiaRDO(dia)}${emitidoRDO(dia) ? ' · ' + emitidoRDO(dia) : ''}`;
   await fundoPDF(doc); cabecalho(doc, cab); let y = 28;
   for (const m of modsAtivos()) {
     const s = stats(m, dia), M = MODS[m];
@@ -1679,7 +1688,7 @@ async function gerarPdf(dia, comPend, share) {
     doc.autoTable({ ...AT, startY: 24, head: T([['TAG', m === 'cabos' ? 'DE -> PARA' : 'Descrição', 'Etapas', 'Falta', 'Observações']]), body: T(rs.map(r => { const st = status(r); return [r.ref.tag, M.sub(r.ref), `${st.n}/${st.tot}`, pendentes(r).map(e => cE(e, r)).join(', '), M.etapas.map(e => r.et[e.k] && r.et[e.k].obs ? `${e.c}: ${r.et[e.k].obs}` : '').filter(Boolean).join(' | ')]; })), columnStyles: { 2: { halign: 'right' } } });
   }
   { const PG = panF(panGrupos()), PT = panF(panTestes(dia)), np = () => { doc.addPage(); cabecalho(doc, cab); return 28; };
-    if (PG.length) { if (y > 200) y = np(); titulo(doc, 'Panorama geral da obra', y); y = pdfRoscas(doc, PG, y + 4, 12, 210, np); }
+    if (PG.length) { if (y > 200) y = np(); titulo(doc, `Panorama geral da obra · acumulado até ${brData(dia).slice(0, 5)}`, y); y = pdfRoscas(doc, PG, y + 4, 12, 210, np); }
     if (PT.length) { if (y > 200) y = np(); titulo(doc, 'Testes e calibrações', y); y = pdfRoscas(doc, PT, y + 4, 12, 210, np) - 6; y = pdfTabTestes(doc, PT[0], y, 12); } }
   pdfFotos(doc, fotosRDO(dia, atenDoPeriodo(dia)), () => { doc.addPage(); cabecalho(doc, cab); });
   rodapePDF(doc);
@@ -2957,7 +2966,7 @@ const CURTO = {
   instr: { calib: 'calibração', plaq: 'plaqueta de TAG', local: 'instalação no local', infra: 'infra', aterr: 'aterramento', conex: 'conexão elétrica', proc: 'processo', anilha: 'anilhas', ttub: 'teste do tubing', tmalha: 'teste de malha' },
   cabos: { lanc: 'lançamento', amar: 'amarração', term1: 'terminação 1ª', term2: 'terminação 2ª', ident1: 'identificação 1ª', ident2: 'identificação 2ª', teste: 'teste do cabo', lig: 'cabo ligado' },
   infra: { mont: 'montagem', sup: 'suportação', aterr: 'aterramento' },
-  equip: { base: 'base / fundação', mont: 'montagem', fix: 'fixação', aterr: 'aterramento', conex: 'conexão elétrica', ident: 'identificação', teste: 'teste / energização', spda: 'instalação do SPDA', acesso: 'estrutura de acesso' }
+  equip: { base: 'base / fundação', mont: 'montagem', fix: 'fixação', aterr: 'aterramento', conex: 'conexão elétrica', ident: 'identificação', teste: 'teste / energização', spda: 'instalação do SPDA', acesso: 'estrutura de acesso', alim: 'alimentação elétrica' }
 };
 const curtoE = (e, r) => { const t = ((MODS[r.mod].rotTipo || {})[r.ref.tipo] || {})[e.k]; return t ? t.toLowerCase() : (CURTO[r.mod] || {})[e.k] || e.l.toLowerCase(); };
 /* junta "terminação 1ª" + "terminação 2ª" em "terminação 1ª/2ª" (quando têm a mesma marcação) */
@@ -3095,7 +3104,7 @@ function dadosRDO(p, o = {}) {
     for (const r of doGrupo(g).sort(porTag)) {
       const mv = movItem(r, p); if (!mv) continue;
       const st = status(r), E = ets(r);
-      let concl = E.filter(e => estado(e, r.et[e.k]) === 'ok').map(e => { const x = r.et[e.k]; let l = curtoE(e, r); if (e.k === 'lanc' && nn(x.comp || r.ref.comp)) l += ` (${fm(nn(x.comp || r.ref.comp))} m)`; if (e.teste && x.cert) l += ` (${r.mod === 'instr' && e.k === 'calib' ? 'cert.' : 'rel.'} ${x.cert})`; return { l, hoje: noDia(x.data, p), k0: e.k }; });
+      let concl = E.filter(e => estado(e, r.et[e.k]) === 'ok').map(e => { const x = r.et[e.k]; let l = curtoE(e, r); if (e.k === 'lanc' && nn(x.comp || r.ref.comp)) l += ` (${fm(nn(x.comp || r.ref.comp))} m)`; if (e.teste && x.cert) l += ` (${r.mod === 'instr' && e.k === 'calib' ? 'cert.' : 'rel.'} ${x.cert})`; if (x.data && !noDia(x.data, p)) l += ` (${brData(x.data).slice(0, 5)})`; return { l, hoje: noDia(x.data, p), k0: e.k, obs: noDia(x.data, p) ? String(x.obs || '').trim() : '' }; });
       const pv = prevM(r), dEt = new Set((mv.mse || []).map(x => x.e));
       concl = concl.filter(e => !dEt.has(e.k0));
       const andam = [];
@@ -3103,7 +3112,7 @@ function dadosRDO(p, o = {}) {
       const pend = [];
       for (const e of E.filter(e => !feita(estado(e, r.et[e.k])))) { const s2 = estado(e, r.et[e.k]), t = e.dia ? somaEt(r, e.k) : 0;
         if (dEt.has(e.k)) continue;
-        if (s2 === 'prog' || t) { const hj = s2 === 'prog' && noDia((r.et[e.k] || {}).ini, p); andam.push({ l: curtoE(e, r) + (t ? ` (${fm(t)}${pv ? ' de ' + fm(pv) : ''} m)` : hj ? ' (iniciada)' : ''), hoje: hj }); continue; }
+        if (s2 === 'prog' || t) { const hj = s2 === 'prog' && noDia((r.et[e.k] || {}).ini, p); const xe = r.et[e.k] || {}; andam.push({ l: curtoE(e, r) + (t ? ` (${fm(t)}${pv ? ' de ' + fm(pv) : ''} m)` : hj ? ' (iniciada)' : ''), hoje: hj, obs: String(xe.obs || '').trim(), ini: s2 === 'prog' && !hj ? xe.ini || '' : '' }); continue; }
         const xp = r.et[e.k] || {}; if (s2 === 'fail') pend.push(curtoE(e, r) + ' (reprovado)'); else if (xp.pend) pend.push(curtoE(e, r) + ': ' + xp.pend); }
       let stTxt = st.k === 'ok' ? 'Concluído' : `${st.n} de ${st.tot} etapas`;
       if (mv.ms.length) {
@@ -3218,7 +3227,7 @@ function emailEnxuto(D) {
   const cardIt = (it, cor, ref, rest) => {
         const conc = it.conc.map(x => x.hoje ? `<b style="background:#fff3a6;padding:0 3px">${esc(x.l)}</b>` : esc(x.l)).join(', ');
         return `<tr><td style="${P}border-left:4px solid ${cor};padding:8px 10px;border-bottom:1px solid ${LIN};line-height:1.45"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="${P}"><b>${esc(it.tag)}</b> <span style="font-size:11px;color:${MU}">${it.desc ? '· ' + esc(it.desc) : ''}${(ref ? it.pref : it.refI) ? ' · ref. ' + esc(ref ? it.pref : it.refI) : ''}</span></td><td style="${F}text-align:right;white-space:nowrap;font-size:12px;${it.ok ? `color:${OKc};font-weight:700` : `color:${MU}`}">${esc(it.st)}</td></tr></table>
-        ${conc || !(it.andam || []).length ? `<div style="${P}margin-top:3px"><b style="color:${OKc}">Concluído:</b> ${conc || '—'}</div>` : ''}${(it.andam || []).length ? `<div style="${P}margin-top:2px"><b style="color:#9a6a00">Em andamento:</b> ${it.andam.map(x => x.hoje ? `<b style="background:#fff3a6;padding:0 3px">${esc(x.l)}</b>` : esc(x.l)).join(', ')}</div>` : ''}${it.pend.length ? `<div style="${P}margin-top:2px"><b style="color:${NAc}">⚠ Pendência:</b> ${esc(it.pend.join('; '))}</div>` : ''}${it.cabo ? `<div style="${F}font-size:12px;color:#57574f;margin-top:2px"><b>Cabo:</b> ${esc(it.cabo)}</div>` : ''}${rest && it.rest.length ? `<div style="${F}font-size:12px;color:${MU};margin-top:2px"><b>Pendente (a definir com a contratada):</b> ${esc(it.rest.join(', '))}</div>` : ''}${AD.naTag(it.tag, Pp, F)}</td></tr>`;
+        ${conc || !(it.andam || []).length ? `<div style="${P}margin-top:3px"><b style="color:${OKc}">Concluído:</b> ${conc || '—'}</div>` : ''}${(it.andam || []).length ? `<div style="${P}margin-top:2px"><b style="color:#9a6a00">Em andamento:</b></div><table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:1px 0 2px 10px">${it.andam.map(x => `<tr><td style="${P}padding:1px 8px 1px 0;vertical-align:top;white-space:nowrap">• ${x.hoje ? `<b style="background:#fff3a6;padding:0 3px">${esc(x.l)}</b>` : esc(x.l)}${x.ini ? ` <span style="color:${MU};font-size:12px">(desde ${brData(x.ini).slice(0, 5)})</span>` : ''}</td><td style="${P}padding:1px 0;vertical-align:top;color:#57574f">${x.obs ? '— ' + esc(x.obs) : ''}</td></tr>`).join('')}</table>` : ''}${it.conc.some(x => x.obs) ? `<div style="${P}margin-top:2px;color:#57574f">${it.conc.filter(x => x.obs).map(x => `<b>Obs. ${esc(x.l)}:</b> ${esc(x.obs)}`).join('<br>')}</div>` : ''}${it.pend.length ? `<div style="${P}margin-top:2px"><b style="color:${NAc}">⚠ Pendência:</b> ${esc(it.pend.join('; '))}</div>` : ''}${it.cabo ? `<div style="${F}font-size:12px;color:#57574f;margin-top:2px"><b>Cabo:</b> ${esc(it.cabo)}</div>` : ''}${rest && it.rest.length ? `<div style="${F}font-size:12px;color:${MU};margin-top:2px"><b>Pendente (a definir com a contratada):</b> ${esc(it.rest.join(', '))}</div>` : ''}${AD.naTag(it.tag, Pp, F)}</td></tr>`;
   };
   const blocoAtiv = (X, ctx, sem) => {
     const pr = X.prog, rot = D.semRot, MX = mesclaAv(X);
@@ -3259,7 +3268,7 @@ function emailEnxuto(D) {
   };
   const lg = logoRDO();
   let html = `<div style="${P}max-width:720px">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-bottom:4px solid #1e5aa8"><tr>${lg ? `<td style="width:1%;padding:6px 14px 10px 0;vertical-align:middle"><img src="${lg.src}" alt="" height="46" style="height:46px;width:auto;display:block"></td>` : ''}<td style="${F}padding:6px 0 10px;vertical-align:middle"><div style="font-size:18px;font-weight:700">${D.semana ? 'RDO semanal' : 'RDO'} · Elétrica e Instrumentação · ${esc(D.obra)}</div><div style="font-size:13px;color:${MU}">${esc(D.semana ? `Semana ${D.semana.rot} · ${brData(D.semana.dias[0]).slice(0, 5)} a ${brData(D.semana.dias[D.semana.dias.length - 1])}` : ehPer(D.p) ? D.rot : new Date(D.p + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }))}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-bottom:4px solid #1e5aa8"><tr>${lg ? `<td style="width:1%;padding:6px 14px 10px 0;vertical-align:middle"><img src="${lg.src}" alt="" height="46" style="height:46px;width:auto;display:block"></td>` : ''}<td style="${F}padding:6px 0 10px;vertical-align:middle"><div style="font-size:18px;font-weight:700">${D.semana ? 'RDO semanal' : 'RDO'} · Elétrica e Instrumentação · ${esc(D.obra)}</div><div style="font-size:13px;color:${MU}">${D.semana ? esc(`Semana ${D.semana.rot} · ${brData(D.semana.dias[0]).slice(0, 5)} a ${brData(D.semana.dias[D.semana.dias.length - 1])}`) : ehPer(D.p) ? esc(D.rot) : `<b style="font-size:14px;color:#141414">${esc(rotDiaRDO(D.p))}</b>${emitidoRDO(D.p) ? '<br>' + esc(emitidoRDO(D.p)) : ''}`}</div>
   ${D.cliente || D.contratada || (D.base || []).length ? `<div style="font-size:12.5px;color:#57574f;margin-top:2px">${[D.cliente ? `Cliente: <b>${esc(D.cliente)}</b>` : '', D.contratada ? `Execução: <b>${esc(D.contratada)}</b>` : '', (D.base || []).length ? `Programação base: ${esc(D.base.join(' + '))}` : ''].filter(Boolean).join(' · ')}</div>` : ''}</td></tr></table>`;
   if (D.semana) {
     if (D.o.diaDet) { const Dd = D.o.diaDet; html += faixa('Parte 1 · Atividades do dia', new Date(Dd.p + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })) + blocoAtiv(Dd, 'no dia', false); }
@@ -3278,7 +3287,7 @@ function emailEnxuto(D) {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Semana')}${th('Programado (ativ.-dia)', 1)}${th('Executado (equiv.)', 1)}${th('Aderência', 1)}</tr>${C.porSem.map(x => `<tr>${td('<b>' + esc(x.rot) + '</b>')}${td(x.p, 'text-align:right')}${td(fmt(x.r, 1), 'text-align:right')}${td('<b>' + (x.p ? Math.round(x.r / x.p * 100) + '%' : '—') + '</b>', 'text-align:right')}</tr>`).join('')}</table><p style="${F}font-size:11px;color:${MU};margin:6px 0 0">Cada atividade programada em um dia vale 1 ponto; o executado vale a fração atendida (ex.: 3 de 4 m = 0,75).</p>`;
   }
   { const PG = panF(D.pan), PT = panF(D.tst);
-    if (PG.length) { html += D.semana ? faixa(`${D.o.diaDet ? 'Parte 3 · ' : ''}Panorama geral da obra`, 'acumulado até ' + brData(hoje()), '#57574f') : h2('Panorama geral da obra'); html += cardsRoscaEmail(PG); }
+    if (PG.length) { html += D.semana ? faixa(`${D.o.diaDet ? 'Parte 3 · ' : ''}Panorama geral da obra`, 'acumulado até ' + brData(hoje()), '#57574f') : h2(`Panorama geral da obra · acumulado até ${brData(fimP(D.p)).slice(0, 5)}`); html += cardsRoscaEmail(PG); }
     if (PT.length) { html += h2('Testes e calibrações'); html += cardsRoscaEmail(PT.map(g => ({ ...g, nome: 'Resultado geral' }))) + tabTestesEmail(PT[0]); } }
   html += `<p style="${F}font-size:11px;color:${MU};margin:18px 0 0;border-top:1px solid ${LIN};padding-top:8px">Gerado pelo app Controle de Obra · ${esc(D.obra)} · ${esc(S.cfg.user || '')}</p></div>`;
   return html;
@@ -3286,10 +3295,10 @@ function emailEnxuto(D) {
 /* ---------- Texto simples (WhatsApp) ---------- */
 function textoEnxuto(D) {
   const L = [], nd2 = nd(D.p);
-  L.push(`${D.semana ? 'RDO SEMANAL' : 'RDO'} - Elétrica e Instrumentação - ${D.obra} - ${D.semana ? D.semana.rot : D.rot}`);
+  L.push(`${D.semana ? 'RDO SEMANAL' : 'RDO'} - Elétrica e Instrumentação - ${D.obra}${D.semana || ehPer(D.p) ? ' - ' + (D.semana ? D.semana.rot : D.rot) : ''}`); if (!D.semana && !ehPer(D.p)) { L.push(rotDiaRDO(D.p)); if (emitidoRDO(D.p)) L.push(emitidoRDO(D.p)); }
   if (D.cliente || D.contratada) L.push([D.cliente ? 'Cliente: ' + D.cliente : '', D.contratada ? 'Execução: ' + D.contratada : ''].filter(Boolean).join(' | '));
   if ((D.base || []).length) L.push('Programação base: ' + D.base.join(' + '));
-  const itL = (it, ind, ref) => { L.push(`${ind}* ${it.tag} (${it.st})${(ref ? it.pref : it.refI) ? ' · ref. ' + (ref ? it.pref : it.refI) : ''}`); if (it.conc.length) L.push(`${ind}  Concluído: ${it.conc.map(c => c.l + (c.hoje ? ' [hoje]' : '')).join(', ')}`); if ((it.andam || []).length) L.push(`${ind}  Em andamento: ${it.andam.map(c => c.l + (c.hoje ? ' [hoje]' : '')).join(', ')}`); if (it.pend.length) L.push(`${ind}  ⚠ Pendência: ${it.pend.join('; ')}`); if (it.cabo) L.push(`${ind}  Cabo: ${it.cabo}`); };
+  const itL = (it, ind, ref) => { L.push(`${ind}* ${it.tag} (${it.st})${(ref ? it.pref : it.refI) ? ' · ref. ' + (ref ? it.pref : it.refI) : ''}`); if (it.conc.length) L.push(`${ind}  Concluído: ${it.conc.map(c => c.l + (c.hoje ? ' [no dia]' : '')).join(', ')}`); for (const c of it.conc.filter(c => c.obs)) L.push(`${ind}    Obs. ${c.l}: ${c.obs}`); if ((it.andam || []).length) { L.push(`${ind}  Em andamento:`); for (const c of it.andam) L.push(`${ind}    - ${c.l}${c.hoje ? ' [no dia]' : ''}${c.ini ? ` (desde ${brData(c.ini).slice(0, 5)})` : ''}${c.obs ? ' — ' + c.obs : ''}`); } if (it.pend.length) L.push(`${ind}  ⚠ Pendência: ${it.pend.join('; ')}`); if (it.cabo) L.push(`${ind}  Cabo: ${it.cabo}`); };
   const ativ = (X, ctx, sem) => {
     const pr = X.prog, MX = mesclaAv(X), semAv = A => A.length && A.every(x => !(nn(x.real) > 0)) ? ' - SEM AVANÇO' : '';
     const lin = x => { if (x.per && x.prio === 'O' && x.st === 'nao') return; L.push(x.per ? `- ${x.l} [${x.prio === 'O' ? 'oportunidade' : 'principal'}]: ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}` : `- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}`); if (MX && MX.by.has(x.i)) for (const o of MX.by.get(x.i)) { itL(o.it, '   ', true); if (x.fonte === 'mont:instr' && o.it.rest.length) L.push(`     Pendente (a definir com a contratada): ${o.it.rest.join(', ')}`); } };
@@ -3309,7 +3318,7 @@ function textoEnxuto(D) {
       foraL(`- nenhum avanço registrado ${sem ? 'na semana' : ctx}`);
     }
   };
-  const av = X => { for (const g of X.grupos) { L.push('', g.nome.toUpperCase()); if (g.ref) L.push(`Projeto de referência: ${g.ref}`); for (const it of g.itens) { L.push(`* ${it.tag} (${it.st})${it.refI ? ' · ref. ' + it.refI : ''}`, `  Concluído: ${it.conc.map(c => c.l + (c.hoje ? ' [hoje]' : '')).join(', ') || '—'}`); if ((it.andam || []).length) L.push(`  Em andamento: ${it.andam.map(c => c.l + (c.hoje ? ' [hoje]' : '')).join(', ')}`); if (it.pend.length) L.push(`  ⚠ Pendência: ${it.pend.join('; ')}`); if (it.cabo) L.push(`  Cabo: ${it.cabo}`); } } };
+  const av = X => { for (const g of X.grupos) { L.push('', g.nome.toUpperCase()); if (g.ref) L.push(`Projeto de referência: ${g.ref}`); for (const it of g.itens) { L.push(`* ${it.tag} (${it.st})${it.refI ? ' · ref. ' + it.refI : ''}`, `  Concluído: ${it.conc.map(c => c.l + (c.hoje ? ' [no dia]' : '')).join(', ') || '—'}`); if ((it.andam || []).length) L.push(`  Em andamento: ${it.andam.map(c => c.l + (c.hoje ? ' [no dia]' : '')).join(', ')}`); if (it.pend.length) L.push(`  ⚠ Pendência: ${it.pend.join('; ')}`); if (it.cabo) L.push(`  Cabo: ${it.cabo}`); } } };
   if (D.semana) {
     if (D.o.diaDet) { L.push('', '=== ATIVIDADES DO DIA ' + brData(D.o.diaDet.p) + ' ==='); ativ(D.o.diaDet, 'no dia', false); }
     const W = D.semana; L.push('', `=== AVANÇO DA SEMANA ${W.rot} ===`, `Aderência da semana: ${W.prog.ader.n ? Math.round(W.prog.ader.pAtiv) + '%' : '—'}`);
@@ -3324,7 +3333,7 @@ function textoEnxuto(D) {
   if (D.curva && D.curva.tot) { const u = [...D.curva.pts].reverse().find(x => x.pR != null); L.push('', `CURVA S (${D.curva.porSem.map(x => x.rot).join(', ')}): executado ${Math.round(u ? u.pR : 0)}% do programado`); }
   L.push(...atenTexto(atenDoPeriodo(D.semana ? D.semana.pw : D.p), D.semana ? D.semana.pw : D.p));
   { const P2 = D.semana ? D.semana.pw : D.p, F2 = fotosRDO(P2, atenDoPeriodo(P2)), n = F2.ger.length + F2.at.length; if (n) L.push('', fotosLinha(n)); }
-  { const PG = panF(D.pan), PT = panF(D.tst); if (PG.length) { L.push('', 'PANORAMA GERAL'); for (const g of PG) L.push(`- ${g.nome}: ${Math.round(pct(g.sit.ok, g.tot))}% concluído (${g.sit.ok} de ${g.tot}${g.etp ? ' etapas' : ''}) · ${g.ex}`); }
+  { const PG = panF(D.pan), PT = panF(D.tst); if (PG.length) { L.push('', `PANORAMA GERAL (acumulado até ${brData(fimP(D.p)).slice(0, 5)})`); for (const g of PG) L.push(`- ${g.nome}: ${Math.round(pct(g.sit.ok, g.tot))}% concluído (${g.sit.ok} de ${g.tot}${g.etp ? ' etapas' : ''}) · ${g.ex}`); }
     if (PT.length) { const g = PT[0]; L.push('', `TESTES E CALIBRAÇÕES: ${Math.round(pct(g.sit.ok, g.tot))}% aprovado (${g.sit.ok} de ${g.tot})`); for (const t of g.T) L.push(`- ${t.l}: ${t.aprov} aprovados, ${t.anal} em análise, ${t.reprov} reprovados, ${t.pend} a executar`); } }
   return L.join('\n');
 }
@@ -3338,18 +3347,18 @@ async function pdfEnxuto(D, share) {
   if (lg) { try { const h = 14, w = h * lg.w / lg.h; doc.addImage(lg.src, lg.src.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG', M, y - 2, w, h); } catch (e) {} }
   const x0 = lg ? M + 30 : M;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(pdfTxt(`${D.semana ? 'RDO semanal' : 'RDO'} · Elétrica e Instrumentação · ${D.obra}`), x0, y + 3);
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90); doc.text(pdfTxt(D.semana ? `Semana ${D.semana.rot}` : D.rot), x0, y + 8);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90); doc.text(pdfTxt(D.semana ? `Semana ${D.semana.rot}` : ehPer(D.p) ? D.rot : rotDiaRDO(D.p) + (emitidoRDO(D.p) ? ' · ' + emitidoRDO(D.p) : '')), x0, y + 8);
   if (D.cliente || D.contratada) doc.text(pdfTxt([D.cliente ? 'Cliente: ' + D.cliente : '', D.contratada ? 'Execução: ' + D.contratada : '', (D.base || []).length ? 'Programação base: ' + D.base.join(' + ') : ''].filter(Boolean).join(' · ')), x0, y + 12.5);
   doc.setTextColor(0); doc.setDrawColor(30, 90, 168); doc.setLineWidth(1.2); doc.line(M, y + 16, W - M, y + 16); y += 22;
   const AT = { margin: { left: M, right: M }, styles: { fontSize: 8, cellPadding: 1.6, fillColor: [255, 255, 255] }, headStyles: { fillColor: [15, 42, 74], textColor: 255 }, theme: 'grid' };
   const tit = (t, cor = [20, 20, 20]) => { if (y > 270) { doc.addPage(); y = 14; } doc.setFillColor(...cor); doc.rect(M, y - 4, 1.6, 5.5, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(pdfTxt(t), M + 3, y); doc.setFont('helvetica', 'normal'); y += 3; };
   const tab = (head, body, extra = {}) => { doc.autoTable({ ...AT, ...extra, startY: y, head: T([head]), body: T(body) }); y = doc.lastAutoTable.finalY + 6; };
   const vazP = t => { if (y > 280) { doc.addPage(); y = 14; } doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(110); doc.text(pdfTxt(t), M + 3, y + 1); doc.setTextColor(0); y += 7; };
-  const itP = it => `${it.tag}: ` + [it.conc.length ? 'concluído ' + it.conc.map(x => (x.hoje ? '*' : '') + x.l).join(', ') : '', (it.andam || []).length ? 'em andamento ' + it.andam.map(x => (x.hoje ? '*' : '') + x.l).join(', ') : '', it.pend.length ? 'PENDÊNCIA: ' + it.pend.join('; ') : ''].filter(Boolean).join(' · ');
+  const itP = it => `${it.tag}: ` + [it.conc.length ? 'concluído ' + it.conc.map(x => (x.hoje ? '*' : '') + x.l).join(', ') : '', (it.andam || []).length ? 'em andamento:' + it.andam.map(x => '\n   - ' + (x.hoje ? '*' : '') + x.l + (x.ini ? ` (desde ${brData(x.ini).slice(0, 5)})` : '') + (x.obs ? ' — ' + x.obs : '')).join('') : '', it.pend.length ? 'PENDÊNCIA: ' + it.pend.join('; ') : ''].filter(Boolean).join(' · ');
   const ativ = (X, ctx) => {
     const pr = X.prog, MX = mesclaAv(X), semAv = A => A.length && A.every(x => !(nn(x.real) > 0)) ? ' · sem avanço' : '';
     const cel = x => x.l + (x.mot ? '\nMotivo: ' + x.mot : '') + (MX && MX.by.has(x.i) ? MX.by.get(x.i).map(o => '\n> ' + itP(o.it) + (x.fonte === 'mont:instr' && o.it.rest.length ? '\n   pendente (a definir com a contratada): ' + o.it.rest.join(', ') : '')).join('') : '');
-    const foraP = vz => { if (!MX) { if (X.fora.length) tab(['Atividade', 'Real', 'Un', 'Origem'], X.fora.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); else vazP(vz); return; } if (!MX.n) return vazP(vz); for (const g of MX.np) { const c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); tab([g.nome + (g.ref ? '  ·  ref. ' + g.ref : ''), 'Concluído (* = no dia)', 'Em andamento / Pendência', 'Situação'], g.itens.map(it => [it.tag + (it.desc ? '\n' + it.desc : '') + (it.refI ? '\nref. ' + it.refI : ''), it.conc.map(x => (x.hoje ? '*' : '') + x.l).join(', '), ((it.andam || []).length ? 'Em andamento: ' + it.andam.map(x => (x.hoje ? '*' : '') + x.l).join(', ') + (it.pend.length ? '\n' : '') : '') + (it.pend.length ? 'Pendência: ' + it.pend.join('; ') : '') + (it.cabo ? '\nCabo: ' + it.cabo : ''), it.st]), { headStyles: { fillColor: c, textColor: 255 }, columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 24 } } }); } if (MX.man.length) tab(['Atividade', 'Real', 'Un', 'Origem'], MX.man.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); };
+    const foraP = vz => { if (!MX) { if (X.fora.length) tab(['Atividade', 'Real', 'Un', 'Origem'], X.fora.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); else vazP(vz); return; } if (!MX.n) return vazP(vz); for (const g of MX.np) { const c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); tab([g.nome + (g.ref ? '  ·  ref. ' + g.ref : ''), 'Concluído (* = no dia)', 'Em andamento / Pendência', 'Situação'], g.itens.map(it => [it.tag + (it.desc ? '\n' + it.desc : '') + (it.refI ? '\nref. ' + it.refI : ''), it.conc.map(x => (x.hoje ? '*' : '') + x.l + (x.obs ? ` (obs.: ${x.obs})` : '')).join(', '), ((it.andam || []).length ? 'Em andamento:' + it.andam.map(x => '\n- ' + (x.hoje ? '*' : '') + x.l + (x.ini ? ` (desde ${brData(x.ini).slice(0, 5)})` : '') + (x.obs ? ' — ' + x.obs : '')).join('') + (it.pend.length ? '\n' : '') : '') + (it.pend.length ? 'Pendência: ' + it.pend.join('; ') : '') + (it.cabo ? '\nCabo: ' + it.cabo : ''), it.st]), { headStyles: { fillColor: c, textColor: 255 }, columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 24 } } }); } if (MX.man.length) tab(['Atividade', 'Real', 'Un', 'Origem'], MX.man.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); };
     tit('Programado × executado', [15, 42, 74]); y += 3;
     for (const a of D.av || []) vazP(`Avanço ${a.g} (programação): dia ${fmt(a.dia, 1)}% · acumulado ${fmt(a.acum, 1)}%`);
     if (pr.cron.length || pr.nd.length) {
@@ -3361,7 +3370,7 @@ async function pdfEnxuto(D, share) {
       tit('E&I executado fora da programação'); foraP('Sem avanço de atividades fora da programação.');
     } else { vazP(`Sem programação semanal importada ${ctx}: avanço registrado sem comparação com o programado.`); tit('Executado (sem programação)'); foraP(`Nenhum avanço registrado ${ctx}.`); }
   };
-  const av = X => { if (!X.grupos.length) return; tit('Avanço por atividade (* = feito no período)'); y += 1; for (const g of X.grupos) { const c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); tit(g.nome + (g.ref ? '  ·  ref. ' + g.ref : ''), c); tab(['TAG', 'Concluído', 'Em andamento / Pendência', 'Situação'], g.itens.map(it => [it.tag + (it.desc ? '\n' + it.desc : '') + (it.refI ? '\nref. ' + it.refI : ''), it.conc.map(x => (x.hoje ? '*' : '') + x.l).join(', '), ((it.andam || []).length ? 'Em andamento: ' + it.andam.map(x => (x.hoje ? '*' : '') + x.l).join(', ') + (it.pend.length ? '\n' : '') : '') + (it.pend.length ? 'Pendência: ' + it.pend.join('; ') : '') + (it.cabo ? (it.pend.length ? '\n' : '') + 'Cabo: ' + it.cabo : ''), it.st]), { headStyles: { fillColor: c, textColor: 255 }, columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 24 } } }); } };
+  const av = X => { if (!X.grupos.length) return; tit('Avanço por atividade (* = feito no período)'); y += 1; for (const g of X.grupos) { const c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); tit(g.nome + (g.ref ? '  ·  ref. ' + g.ref : ''), c); tab(['TAG', 'Concluído', 'Em andamento / Pendência', 'Situação'], g.itens.map(it => [it.tag + (it.desc ? '\n' + it.desc : '') + (it.refI ? '\nref. ' + it.refI : ''), it.conc.map(x => (x.hoje ? '*' : '') + x.l + (x.obs ? ` (obs.: ${x.obs})` : '')).join(', '), ((it.andam || []).length ? 'Em andamento:' + it.andam.map(x => '\n- ' + (x.hoje ? '*' : '') + x.l + (x.ini ? ` (desde ${brData(x.ini).slice(0, 5)})` : '') + (x.obs ? ' — ' + x.obs : '')).join('') + (it.pend.length ? '\n' : '') : '') + (it.pend.length ? 'Pendência: ' + it.pend.join('; ') : '') + (it.cabo ? (it.pend.length ? '\n' : '') + 'Cabo: ' + it.cabo : ''), it.st]), { headStyles: { fillColor: c, textColor: 255 }, columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 24 } } }); } };
   if (D.semana) {
     if (D.o.diaDet) { tit('Parte 1 · Atividades do dia ' + brData(D.o.diaDet.p)); y += 2; ativ(D.o.diaDet, 'no dia'); }
     const Wk = D.semana; tit(`${D.o.diaDet ? 'Parte 2 · ' : ''}Avanço da semana ${Wk.rot}: aderência ${Wk.prog.ader.n ? Math.round(Wk.prog.ader.pAtiv) + '%' : '—'}`, [37, 87, 214]); y += 2;
@@ -3376,7 +3385,7 @@ async function pdfEnxuto(D, share) {
   { const PA2 = D.semana ? D.semana.pw : D.p, LA = atenDoPeriodo(PA2); if (LA.length) { tit('Pontos de atenção', [192, 38, 27]); tab(['Prioridade', 'Ponto de atenção', 'Tratativas e resolução'], LA.map(r => { const c = atenInfo(r), fim = fimP(PA2), rs = c.res && c.res.data <= fim; return [(PRIO[r.ref.prio] || PRIO['Média'])[0] + (rs ? '\nRESOLVIDO' : ''), `${r.ref.titulo} (desde ${brData(c.data)})\n${r.ref.texto || ''}${(r.ref.tags || []).length ? '\nTAGs: ' + r.ref.tags.join(', ') : ''}`, [...c.trats.filter(t => (t.data || '') <= fim).map(t => `Tratativa ${brData(t.data)}: ${t.texto}`), rs ? `Resolvido ${brData(c.res.data)}: ${c.res.texto}` : ''].filter(Boolean).join('\n')]; }), { headStyles: { fillColor: [192, 38, 27], textColor: 255 }, columnStyles: { 0: { cellWidth: 24 } } }); } }
   if (D.curva && D.curva.tot) { if (y > 190) { doc.addPage(); y = 14; } tit('Curva S · programado × executado'); try { doc.addImage(curvaPNG(D.curva), 'PNG', M, y, W - 2 * M, (W - 2 * M) * 0.4); y += (W - 2 * M) * 0.4 + 4; } catch (e) {} tab(['Semana', 'Programado (ativ.-dia)', 'Executado (equiv.)', 'Aderência'], D.curva.porSem.map(x => [x.rot, x.p, fmt(x.r, 1), x.p ? Math.round(x.r / x.p * 100) + '%' : '—'])); }
   { const PG = panF(D.pan), PT = panF(D.tst), np = () => { doc.addPage(); return 14; };
-    if (PG.length) { if (y > 200) { doc.addPage(); y = 14; } tit('Panorama geral da obra'); y += 2; y = pdfRoscas(doc, PG, y, M, W, np); }
+    if (PG.length) { if (y > 200) { doc.addPage(); y = 14; } tit(`Panorama geral da obra · acumulado até ${brData(fimP(D.p)).slice(0, 5)}`); y += 2; y = pdfRoscas(doc, PG, y, M, W, np); }
     if (PT.length) { if (y > 200) { doc.addPage(); y = 14; } tit('Testes e calibrações'); y += 2; y = pdfRoscas(doc, PT, y, M, W, np) - 6; y = pdfTabTestes(doc, PT[0], y, M); } }
   if (y > 280) { doc.addPage(); y = 14; } doc.setFontSize(9);
   { const PF = D.semana ? D.semana.pw : D.p; pdfFotos(doc, fotosRDO(PF, atenDoPeriodo(PF)), () => doc.addPage()); }

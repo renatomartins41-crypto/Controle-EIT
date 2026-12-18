@@ -1,4 +1,4 @@
-# Controle de Obra · Cluster 8 — versão 10.13
+# Controle de Obra · Cluster 8 — versão 10.15
 
 App web instalável (PWA) para controle de campo de:
 
@@ -109,6 +109,18 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - As etapas e colunas são provisórias: serão ajustadas pelas planilhas de controle da obra.
 - O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
 - Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
+
+## Novidades da versão 10.15
+
+- **Eletrocentro:** nova etapa "Alimentação elétrica do eletrocentro", a última das 5 (instalação no local, aterramento, SPDA, estrutura de acesso, alimentação elétrica).
+
+## Novidades da versão 10.14
+
+- **Cabeçalho do RDO:** "Status das atividades do dia dd/mm/aaaa (dia da semana)" logo abaixo do título e, quando o RDO é feito em outro dia, "Emitido em dd/mm/aaaa" (e-mail, texto e PDF, enxuto e detalhado).
+- **Lançamento retroativo:** campo "Data dos lançamentos" no topo da ficha. Com data passada, Feito, Em andamento e metros entram com essa data e não aparecem no RDO de hoje. Vale até tocar em "Voltar para hoje" ou fechar o app.
+- **Etapas em andamento em coluna** no avanço do dia, com a observação de cada etapa e "(desde dd/mm)"; etapas concluídas em outro dia mostram a data; observação de etapa concluída no dia aparece abaixo.
+- **Panorama geral** com "acumulado até dd/mm"; no eletrocentro, cada etapa com a data (concluída em / em andamento desde / não iniciada).
+- No texto do RDO, "[no dia]" no lugar de "[hoje]".
 
 ## Novidades da versão 10.13
 
