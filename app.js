@@ -12,7 +12,7 @@ const SO_LISTA = ['Compressor', 'Placas fotovoltaicas', 'Biruta', 'Câmera CFTV'
 const MAL = ['Malha de aterramento'], HST = ['Hastes de aterramento'], PCO = ['Poste da concessionária'], MH = [...MAL, ...HST], MHP = [...MH, ...PCO];
 const TIPOS_EQ = ['Transformador', 'Placas fotovoltaicas', 'Poste de iluminação', 'Luminárias', 'Poste da concessionária', 'Medidor de energia', 'Poste de SPDA', 'Malha de aterramento', 'Hastes de aterramento', 'Caixa / poço de inspeção', 'Captores e descidas (SPDA)', 'Eletrocentro', 'Biruta', 'Compressor', 'Câmera CFTV', 'Fibra óptica', 'Painel / eletrocentro', 'Outro'];
 /* Grupos do panorama e do RDO: os equipamentos se dividem em Equipamentos, Aterramento, SPDA e Iluminação pelo tipo */
-const GRUPO_EQ = { 'Malha de aterramento': 'aterr', 'Hastes de aterramento': 'aterr', 'Caixa / poço de inspeção': 'aterr', 'Poste de SPDA': 'spda', 'Captores e descidas (SPDA)': 'spda', 'Poste de iluminação': 'ilum', 'Luminárias': 'ilum', 'Câmera CFTV': 'cftv', 'Fibra óptica': 'fo' };
+const GRUPO_EQ = { 'Malha de aterramento': 'aterr', 'Hastes de aterramento': 'aterr', 'Caixa / poço de inspeção': 'aterr', 'Poste de SPDA': 'spda', 'Captores e descidas (SPDA)': 'spda', 'Poste de iluminação': 'ilum', 'Luminárias': 'ilum', 'Câmera CFTV': 'cftv', 'Fibra óptica': 'fo', 'Eletrocentro': 'eletroc' };
 const grupoDe = r => r.mod === 'equip' ? GRUPO_EQ[r.ref.tipo] || 'equip' : r.mod;
 const MODS = {
   cabos: {
@@ -190,6 +190,7 @@ const MODS = {
       { k: 'ident', l: 'Identificação / plaquetas', c: 'Identificação', naoTipos: MHP },
       { k: 'teste', l: 'Teste / energização', c: 'Teste', teste: 1, x: [{ k: 'cert', l: 'Nº do relatório' }, RES], naoTipos: MHP },
       { k: 'spda', l: 'Instalação do SPDA', c: 'SPDA', soTipos: ['Eletrocentro'] },
+      { k: 'acesso', l: 'Instalação da estrutura de acesso (escada / plataforma)', c: 'Estrutura de acesso', soTipos: ['Eletrocentro'] },
       { k: 'vala', l: 'Abertura de vala', c: 'Vala', soTipos: MAL, dia: 1 },
       { k: 'cabo', l: 'Lançamento do cabo de aterramento', c: 'Cabo de aterramento', soTipos: MAL, dia: 1 },
       { k: 'reat', l: 'Reaterro e compactação', c: 'Reaterro', soTipos: MAL, dia: 1 },
@@ -214,14 +215,13 @@ const MODS = {
     rotTipo: { 'Poste de iluminação': { base: 'Base / fundação', mont: 'Montagem do poste', fix: 'Instalação dos projetores', conex: 'Cabos ligados', teste: 'Teste / acendimento' },
       'Medidor de energia': { conex: 'Cabos ligados' },
       'Luminárias': { lcab: 'Cabo lançado', conex: 'Cabo ligado', teste: 'Teste / acendimento' },
-      'Eletrocentro': { mont: 'Posicionamento', fix: 'Fixação na base' }, 'Hastes de aterramento': { mont: 'Cravação das hastes' }, 'Poste da concessionária': { mont: 'Posicionamento e nivelamento', aterr: 'Aterramento' },
+      'Eletrocentro': { mont: 'Instalação no local (posicionamento e fixação)' }, 'Hastes de aterramento': { mont: 'Cravação das hastes' }, 'Poste da concessionária': { mont: 'Posicionamento e nivelamento', aterr: 'Aterramento' },
       'Compressor': { mont: 'Posicionamento', fix: 'Fixação', aterr: 'Aterramento', conex: 'Cabos ligados' },
       'Placas fotovoltaicas': { mont: 'Instalação das placas', aterr: 'Aterramento', conex: 'Cabos ligados' },
       'Biruta': { base: 'Base / fundação', mont: 'Montagem do mastro e da biruta', aterr: 'Aterramento', conex: 'Cabos ligados' },
       'Câmera CFTV': { mont: 'Montagem da câmera e do suporte', aterr: 'Aterramento', conex: 'Cabos ligados', teste: 'Teste de imagem' },
       'Fibra óptica': { mont: 'Lançamento da fibra', teste: 'Certificação (teste OTDR / power meter)' } },
     naTipo: {
-      'Eletrocentro': { base: 'N/A (altere se precisar)', conex: 'N/A (altere se precisar)', ident: 'N/A (altere se precisar)', teste: 'N/A (altere se precisar)' },
       'Captores e descidas (SPDA)': { base: 'N/A', fix: 'N/A (altere se precisar)', conex: 'N/A', ident: 'N/A (altere se precisar)', teste: 'N/A (altere se tiver medição)' },
       'Medidor de energia': { base: 'N/A (altere se precisar)' },
       'Poste de SPDA': { fix: 'N/A (altere se precisar)', conex: 'N/A (altere se precisar)', ident: 'N/A (altere se precisar)', teste: 'N/A (altere se precisar)' },
@@ -244,7 +244,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.11';
+const VERSAO_APP = '10.12';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -329,6 +329,14 @@ async function abrirObra(id) {
   migraMalha();
 }
 function migraMalha() {
+  /* Eletrocentro (v10.12): cria o item e lança a instalação no local (posicionamento e fixação) feita em 11/12/2026 (S50), uma vez por aparelho */
+  if (S.recs.size && OB.atual === 'cluster-8' && !S.cfg.migEletro1) {
+    const now = Date.now(), quem = S.cfg.user || 'atualização do app', mont = { st: 'ok', data: '2026-12-11', obs: 'Posicionamento e fixação (S50)', at: now, by: quem };
+    const L = [...S.recs.values()].filter(r => vivo(r) && r.mod === 'equip' && r.ref.tipo === 'Eletrocentro');
+    if (!L.length) tocar({ id: 'equip:ELETROCENTRO', mod: 'equip', ref: { tag: 'ELETROCENTRO', tipo: 'Eletrocentro', descricao: 'Eletrocentro · ' + OBRA, local: '', qtd: '', doc: '', criadoPor: quem }, refAt: now, et: { mont } });
+    else for (const r of L) if (!r.et.mont || r.et.mont.st !== 'ok') { r.et.mont = { ...mont }; tocar(r); }
+    S.cfg.migEletro1 = 1; saveCfg();
+  }
   for (const r of S.recs.values()) {
     if (!vivo(r) || r.mod !== 'equip' || r.ref.tipo !== 'Malha de aterramento' || r.et.cabo) continue;
     const m = r.et.mont; if (!m || m.st !== 'ok') continue;
@@ -393,8 +401,8 @@ function estado(et, e) {
 }
 const feita = s => s === 'ok' || s === 'na';
 /* Etapas que valem para o item (algumas só existem para um tipo, ex.: SPDA do eletrocentro) e o nome conforme o tipo */
-const valeE = (e, r) => r.mod === 'infra' && ['Banco de dutos', 'Caixa de passagem'].includes(r.ref.tipo) ? !!(e.soTipos && e.soTipos.includes(r.ref.tipo)) : r.mod === 'equip' && SO_LISTA.includes(r.ref.tipo) ? ORD_TIPO[r.ref.tipo].includes(e.k) : (!e.soTipos || e.soTipos.includes(r.ref.tipo)) && !(e.naoTipos || []).includes(r.ref.tipo);
-const ORD_TIPO = { 'Poste da concessionária': ['perf', 'mont', 'conc', 'isol', 'trafo', 'chave', 'cabmt', 'aterr'],
+const valeE = (e, r) => r.mod === 'infra' && ['Banco de dutos', 'Caixa de passagem'].includes(r.ref.tipo) ? !!(e.soTipos && e.soTipos.includes(r.ref.tipo)) : r.mod === 'equip' && (SO_LISTA.includes(r.ref.tipo) || r.ref.tipo === 'Eletrocentro') ? ORD_TIPO[r.ref.tipo].includes(e.k) : (!e.soTipos || e.soTipos.includes(r.ref.tipo)) && !(e.naoTipos || []).includes(r.ref.tipo);
+const ORD_TIPO = { 'Eletrocentro': ['mont', 'aterr', 'spda', 'acesso'], 'Poste da concessionária': ['perf', 'mont', 'conc', 'isol', 'trafo', 'chave', 'cabmt', 'aterr'],
   'Compressor': ['mont', 'fix', 'aterr', 'infra', 'lcab', 'conex'], 'Placas fotovoltaicas': ['mont', 'aterr', 'lcab', 'conex'],
   'Biruta': ['base', 'mont', 'aterr', 'infra', 'lcab', 'conex'], 'Câmera CFTV': ['mont', 'aterr', 'infra', 'lcab', 'conex', 'teste'], 'Fibra óptica': ['mont', 'fus1', 'fus2', 'teste'], 'Luminárias': ['infra', 'lum', 'lcab', 'conex', 'teste'], 'Medidor de energia': ['cxmed', 'aterr', 'conex', 'vist', 'energ'] };
 const cE = (e, r) => { const t = ((MODS[r.mod].rotTipo || {})[r.ref.tipo] || {})[e.k]; return t || e.c || e.l; };
@@ -513,11 +521,11 @@ function serie(m, dia, n = 7) {
   for (const r of doMod(m)) for (const e of M.etapas) { const x = r.et[e.k]; if (estado(e, x) === 'ok' && x.data in cont) cont[x.data]++; }
   return Object.entries(cont);
 }
-function rosca(sit, tam = 112) {
+function rosca(sit, tam = 112, rot = 'concluído') {
   const tot = sit.ok + sit.and + sit.nini + sit.fail, r = 46, c = 2 * Math.PI * r; let ac = 0;
   const seg = [['ok', COR.ok], ['and', COR.and], ['fail', COR.fail]].map(([k, cor]) => { const v = tot ? sit[k] / tot : 0, s = `<circle cx="56" cy="56" r="${r}" fill="none" stroke="${cor}" stroke-width="14" stroke-dasharray="${c * v} ${c}" stroke-dashoffset="${-c * ac}" transform="rotate(-90 56 56)"/>`; ac += v; return v ? s : ''; }).join('');
   const p = pct(sit.ok, tot);
-  return `<svg class="rosca" viewBox="0 0 112 112" width="${tam}" height="${tam}" role="img" aria-label="${fmt(p)}% concluído"><circle cx="56" cy="56" r="${r}" fill="none" stroke="var(--con)" stroke-width="14"/>${seg}<text x="56" y="58" text-anchor="middle" font-size="23" font-weight="700" fill="var(--ink)">${Math.round(p)}%</text><text x="56" y="76" text-anchor="middle" font-size="10" fill="var(--mut)">concluído</text></svg>`;
+  return `<svg class="rosca" viewBox="0 0 112 112" width="${tam}" height="${tam}" role="img" aria-label="${fmt(p)}% concluído"><circle cx="56" cy="56" r="${r}" fill="none" stroke="var(--con)" stroke-width="14"/>${seg}<text x="56" y="58" text-anchor="middle" font-size="23" font-weight="700" fill="var(--ink)">${Math.round(p)}%</text><text x="56" y="76" text-anchor="middle" font-size="10" fill="var(--mut)">${rot}</text></svg>`;
 }
 const legendaSit = sit => `<div class="leg">${[['ok', 'Concluídos'], ['and', 'Em andamento'], ['nini', 'Não iniciados'], ['fail', 'Teste reprovado']].filter(([k]) => k !== 'fail' || sit.fail).map(([k, l]) => `<span><i style="background:${COR[k]}"></i><b>${sit[k]}</b> ${l}</span>`).join('')}</div>`;
 function barras(st, m) {
@@ -613,25 +621,10 @@ function emailRDO(dia) {
       ${s.movDia.length > lim ? `<p style="${F}font-size:12px;color:${COR.mut}">… e mais ${s.movDia.length - lim} ${M.ums}.</p>` : ''}`;
     } else out += `<p style="${F}font-size:13px;color:${COR.mut};margin:10px 0 0">Sem avanço registrado ${ND}.</p>`;
   }
-  /* Panorama geral (percentuais) depois dos avanços do dia */
-  out += h2('Panorama geral da obra');
-  out += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:0 10px;margin-top:6px"><tr>`;
-  MS.forEach((m, i) => { const s = stats(m, dia), sit = situacao(m), M = MODS[m], tot = s.total || 1;
-    out += `${i ? '<td width="8">&nbsp;</td>' : ''}<td width="${larg}" style="vertical-align:top;border:1px solid ${COR.lin};border-top:4px solid ${COR[m]};padding:12px 14px">
-    <div style="${F}font-size:14px;font-weight:700;color:${COR[m]}">${M.nome}</div>
-    <div style="${F}font-size:30px;font-weight:700;line-height:1.2;margin:4px 0">${fmt(pct(s.conc, s.total))}%</div>
-    <div style="${F}font-size:12px;color:${COR.mut};margin-bottom:8px">${s.conc} de ${s.total} ${M.ums} concluídos · etapas ${fmt(s.fis)}%</div>
-    ${barra([[sit.ok / tot * 100, COR.ok], [sit.and / tot * 100, COR.and], [sit.fail / tot * 100, COR.fail]], 12)}
-    <div style="${F}font-size:12px;margin-top:6px;line-height:1.6"><span style="color:${COR.ok}">■</span> ${sit.ok} concluídos &nbsp; <span style="color:${COR.and}">■</span> ${sit.and} em andamento &nbsp; <span style="color:#b5b5ae">■</span> ${sit.nini} não iniciados${sit.fail ? ` &nbsp; <span style="color:${COR.fail}">■</span>${sit.fail === 1 ? " 1 reprovado" : " " + sit.fail + " reprovados"}` : ''}</div>
-    ${s.mt ? `<div style="${F}font-size:12px;margin-top:6px">${linhaM(m, s.mt)}</div>` : ''}
-    <div style="${F}font-size:13px;margin-top:8px;padding-top:8px;border-top:1px solid ${COR.lin}"><b>${NDc}:</b> ${s.etDia} etapa(s) em ${s.movDia.length} ${M.ums}${s.concDia ? ` · <b style="color:${COR.ok}">${s.concDia} concluído(s)</b>` : ''}</div></td>`; });
-  out += `</tr></table>`;
-  /* Testes e calibrações */
-  const TT = testes(dia);
-  if (TT.some(t => t.tot)) {
-    out += h2('Testes e calibrações');
-    out += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Teste')}${thn('Aprov.')}${thn('Em análise')}${thn('Reprov.')}${thn('A executar')}${thn(ehPer(dia) ? 'No período' : 'Hoje')}${th('Situação')}</tr>${TT.map(t => `<tr>${td(esc(t.l))}${tdn(`<span style="color:${COR_T.aprov}">${t.aprov}</span>`)}${tdn(`<span style="color:${COR_T.anal}">${t.anal}</span>`)}${tdn(`<b style="color:${COR_T.reprov}">${t.reprov || ''}</b>${t.reprov ? '' : '–'}`)}${tdn(t.pend)}${tdn(t.dia ? `<b>${t.dia}</b>` : '–')}${td(barra([[pct(t.aprov, t.tot), COR_T.aprov], [pct(t.anal, t.tot), COR_T.anal], [pct(t.reprov, t.tot), COR_T.reprov]]), 'width:26%')}</tr>`).join('')}</table>`;
-  }
+  /* Panorama geral e testes: rosca, como no Início (o que entra é escolhido na tela do RDO) */
+  { const PG = panF(panGrupos()), PT = panF(panTestes(dia));
+    if (PG.length) out += h2('Panorama geral da obra') + cardsRoscaEmail(PG);
+    if (PT.length) out += h2('Testes e calibrações') + cardsRoscaEmail(PT.map(g => ({ ...g, nome: 'Resultado geral' }))) + tabTestesEmail(PT[0]); }
   /* Pendências */
   const RP = resumoP(dia);
   if (RP.ps.length) {
@@ -683,13 +676,65 @@ function testes(dia) {
     return o; }).filter(o => o.tot || !o.opc);
 }
 const COR_T = { aprov: '#1f7a3a', reprov: '#c0261b', anal: '#c98a00', pend: '#c9c9c3' };
-function painelTestes(dia) {
-  const T = testes(dia); if (!T.some(t => t.tot)) return '';
-  return `<section class="card testes" style="margin-top:16px"><h2 style="font-size:21px">Testes e calibrações</h2>
-  <div class="leg leg-s"><span><i style="background:${COR_T.aprov}"></i>Aprovado</span><span><i style="background:${COR_T.anal}"></i>Em análise (sem resultado)</span><span><i style="background:${COR_T.reprov}"></i>Reprovado</span><span><i style="background:${COR_T.pend}"></i>A executar</span></div>
-  ${T.map(t => `<div class="tst"><div class="row" style="justify-content:space-between"><b>${esc(t.l)}</b><span class="note">${t.aprov + t.reprov + t.anal} de ${t.tot} executados${t.dia ? ` · <b style="color:var(--ink)">${t.dia}</b> hoje` : ''}</span></div>
-   <div class="trk" role="img" aria-label="${esc(t.l)}: ${t.aprov} aprovados, ${t.anal} em análise, ${t.reprov} reprovados, ${t.pend} a executar">${['aprov', 'anal', 'reprov'].map(k => `<i style="width:${pct(t[k], t.tot)}%;background:${COR_T[k]}"></i>`).join('')}</div>
-   <div class="tn"><span style="color:${COR_T.aprov}"><b>${t.aprov}</b> aprovados</span><span style="color:${COR_T.anal}"><b>${t.anal}</b> em análise</span><span style="color:${COR_T.reprov}"><b>${t.reprov}</b> reprovados</span><span class="note"><b>${t.pend}</b> a executar</span></div></div>`).join('')}</section>`;
+/* Panorama geral (acumulado) por atividade: o mesmo do Início */
+function panGrupos() {
+  return GRUPOS.map(g => {
+    const rs = doGrupo(g); if (!rs.length) return null;
+    const sit = porEtapa(g) ? sitEtapas(rs) : sitLista(rs); let ex = '';
+    if (g.k === 'cabos') { const mt = metros('cabos'); ex = `${fm(mt.feito)} de ${fm(mt.prev)} m lançados (${Math.round(pct(mt.feito, mt.prev))}%)`; }
+    else if (g.k === 'instr') { const e = MODS.instr.etapas[0]; let ok = 0, ap = 0; for (const r of rs) { const s = estado(e, r.et.calib); if (s !== 'na') ap++; if (s === 'ok') ok++; } ex = `Calibrados: ${ok} de ${ap}`; }
+    else if (g.k === 'ilum') { const ps = rs.filter(r => r.ref.tipo === 'Poste de iluminação'), ls = rs.filter(r => r.ref.tipo === 'Luminárias'); let lu = 0, lp = 0; for (const r of ls) { const q = nn(r.ref.qtd), x = r.et.lum || {}; lp += q; lu += estado({}, x) === 'ok' ? q : Math.min(q, nn(x.un)); }
+      ex = [ps.length ? `Postes de iluminação: ${ps.filter(r => status(r).k === 'ok').length} de ${ps.length} concluídos` : '', ls.length ? `Luminárias instaladas (abrigos e urbana): ${fm(lu)} de ${fm(lp)}` : ''].filter(Boolean).join(' · '); }
+    else if (g.k === 'infra') { const mt = metros('infra'); ex = `${fm(mt.feito)} m montados${mt.prev ? ` de ${fm(mt.prev)} m previstos` : ''}`; }
+    else if (g.k === 'eletroc') ex = rs.map(r => ets(r).map(e => { const z = estado(e, r.et[e.k]); return (z === 'ok' ? '✓ ' : z === 'na' ? 'N/A ' : '○ ') + cE(e, r).replace(/ \(.*\)$/, ''); }).join(' · ')).join(' | ');
+    else ex = rs.slice(0, 5).map(r => { const q = nn(r.ref.qtd), st = status(r), t = r.ref.tipo && r.ref.tipo !== 'Outro' ? r.ref.tipo.replace(/ de aterramento| de inspeção/, '').replace('Caixa / poço', 'Poços de inspeção') : r.ref.tag; if (q > 1) { const u = metrosItem(r).u || 0; return `${t}: ${fm(u)} de ${fm(q)}`; } return `${t}: ${st.k === 'ok' ? 'concluído' : st.ini ? 'em andamento' : 'pendente'}`; }).join(' · ') + (rs.length > 5 ? ` · e mais ${rs.length - 5}` : '');
+    return { ...g, sit, tot: porEtapa(g) ? sit.ok + sit.and + sit.nini + sit.fail : rs.length, etp: porEtapa(g), ex };
+  }).filter(Boolean);
+}
+function panTestes(p) { const T = testes(p).filter(t => t.tot); if (!T.length) return []; const sit = { ok: 0, and: 0, fail: 0, nini: 0 }; let dia = 0; for (const t of T) { sit.ok += t.aprov; sit.and += t.anal; sit.fail += t.reprov; sit.nini += t.pend; dia += t.dia; } const tot = sit.ok + sit.and + sit.fail + sit.nini;
+  return [{ k: 'testes', nome: 'Testes e calibrações', curto: 'Testes e calibrações', cor: '#57574f', sit, tot, rot: 'aprovado', teste: 1, dia, T, ex: `${sit.ok + sit.and + sit.fail} de ${tot} executados${dia ? ` · ${dia} ${nd(p)}` : ''}` }]; }
+/* Tabela por teste, abaixo da rosca única (e-mail) */
+function tabTestesEmail(g) {
+  const F = 'font-family:Segoe UI,Arial,Helvetica,sans-serif;', MU = '#6b6b66', LIN = '#e3e3de';
+  const th = (t, r) => `<th style="${F}font-size:11px;color:${MU};text-align:${r ? 'right' : 'left'};font-weight:600;padding:6px 8px;border-bottom:2px solid #141414">${t}</th>`;
+  const td = (t, x = '') => `<td style="${F}font-size:13px;color:#141414;padding:6px 8px;border-bottom:1px solid ${LIN};${x}">${t}</td>`, tn = (t, c) => td(t, `text-align:right;white-space:nowrap;${c ? 'color:' + c + ';' : ''}`);
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:4px 5px 0;width:calc(100% - 10px)"><tr>${th('Teste')}${th('Aprov.', 1)}${th('Em análise', 1)}${th('Reprov.', 1)}${th('A executar', 1)}${th('%', 1)}</tr>${g.T.map(t => `<tr>${td(esc(t.l))}${tn(t.aprov, COR.ok)}${tn(t.anal, COR.and)}${tn(t.reprov ? `<b>${t.reprov}</b>` : '–', COR.fail)}${tn(t.pend)}${tn(Math.round(pct(t.aprov, t.tot)) + '%')}</tr>`).join('')}</table>`;
+}
+const pdfTabTestes = (doc, g, y, M) => { doc.autoTable({ ...AT, startY: y, margin: { left: M, right: M }, head: T([['Teste', 'Aprov.', 'Em análise', 'Reprov.', 'A executar', '%']]), body: T(g.T.map(t => [t.l, t.aprov, t.anal, t.reprov || '-', t.pend, Math.round(pct(t.aprov, t.tot)) + '%'])), columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' } } }); return doc.lastAutoTable.finalY + 6; };
+/* Escolha do que entra no RDO (gráficos de rosca): todos, só os escolhidos ou nenhum; vale para o enxuto e o detalhado */
+const panCfg = () => S.cfg.rdoPan || { modo: 'todos', sel: [] };
+const panOn = k => { const c = panCfg(); return c.modo === 'todos' || (c.modo === 'esc' && c.sel.includes(k)); };
+const panF = L => (L || []).filter(g => panOn(g.k));
+const linhasRosca = g => g.teste ? [[COR.ok, g.sit.ok, 'aprovados'], [COR.and, g.sit.and, 'em análise'], [COR.fail, g.sit.fail, 'reprovados'], ['#c9c9c3', g.sit.nini, 'a executar']] : g.etp ? [[COR.ok, g.sit.ok, 'etapas concluídas'], [COR.and, g.sit.and, 'em andamento'], ['#c9c9c3', g.sit.nini, 'não iniciadas']] : [[COR.ok, g.sit.ok, 'concluídos'], [COR.and, g.sit.and, 'em andamento'], ['#c9c9c3', g.sit.nini, 'não iniciados'], ...(g.sit.fail ? [[COR.fail, g.sit.fail, 'teste reprovado']] : [])];
+function cardsRoscaEmail(L) {
+  const F = 'font-family:Segoe UI,Arial,Helvetica,sans-serif;', MU = '#6b6b66', LIN = '#e3e3de';
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${L.map((g, i) => { const ult = i === L.length - 1 && L.length % 2; return `${i && i % 2 === 0 ? '</tr><tr>' : ''}<td width="${ult ? 100 : 50}%"${ult ? ' colspan="2"' : ''} style="vertical-align:top;padding:5px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid ${LIN};border-top:4px solid ${g.cor}"><tr><td style="${F}padding:10px 12px 4px;font-size:14px;font-weight:700;color:${g.cor}" colspan="2">${esc(g.nome)}</td></tr><tr><td style="padding:0 0 0 12px;width:92px"><img src="${roscaPNG(g.sit, 180, g.rot || 'concluído')}" width="88" height="88" alt="${Math.round(pct(g.sit.ok, g.tot))}% ${g.rot || 'concluído'}" style="display:block"></td><td style="${F}font-size:12px;line-height:1.7;padding:0 10px">${linhasRosca(g).map(([c, n, l]) => `<span style="color:${c}">■</span> <b>${n}</b> ${l}`).join('<br>')}<br><span style="color:${MU}">${g.tot} ${g.etp ? 'etapas' : 'no total'}</span></td></tr><tr><td colspan="2" style="${F}font-size:12px;padding:6px 12px 10px;border-top:1px solid ${LIN}">${esc(g.ex)}</td></tr></table></td>`; }).join('')}</tr></table>`;
+}
+function pdfRoscas(doc, L, y, M, W, novaPag) {
+  const cw = (W - 2 * M) / 2;
+  L.forEach((g, i) => { const cx = M + (i % 2) * cw, c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); if (i % 2 === 0 && i) y += 34; if (y > 262) { y = novaPag(); } doc.setDrawColor(...c); doc.setLineWidth(1); doc.line(cx + 1, y, cx + cw - 2, y); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...c); doc.text(pdfTxt(g.nome), cx + 2, y + 5); doc.setTextColor(0); try { doc.addImage(roscaPNG(g.sit, 180, g.rot || 'concluído'), 'PNG', cx + 2, y + 7, 20, 20); } catch (e) {} doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text([...linhasRosca(g).map(([, n, l]) => `${n} ${l}`), `${g.tot} ${g.etp ? 'etapas' : 'no total'}`].map(pdfTxt), cx + 25, y + 11); doc.setTextColor(90); doc.text(doc.splitTextToSize(pdfTxt(g.ex), cw - 6).slice(0, 2), cx + 2, y + 32); doc.setTextColor(0); });
+  return y + 42;
+}
+/* Testes no mesmo formato do panorama: rosca (aprovado / em análise / reprovado / a executar) */
+const sitT = t => ({ ok: t.aprov, and: t.anal, fail: t.reprov, nini: t.pend });
+const COR_TST = { 'Calibração de instrumentos': '#1f7a6d', 'Teste de cabos': '#2557d6', 'Teste de fibra óptica': '#0e7490', 'Teste de tubing': '#4b7a1f', 'Teste de malha': '#7a4fb0', 'Teste / energização de equipamentos': '#6b3fb5' };
+const CURTO_T = { 'Calibração de instrumentos': 'Calibração', 'Teste de cabos': 'Teste de cabos', 'Teste de fibra óptica': 'Teste de fibra', 'Teste de tubing': 'Teste de tubing', 'Teste de malha': 'Teste de malha', 'Teste / energização de equipamentos': 'Energização' };
+function tileTestes() {
+  const g = panTestes(hoje())[0]; if (!g) return '';
+  return `<button type="button" class="tile" data-tsts style="--mc:${g.cor}"><b class="tn">Testes e calibrações</b><span class="tr">${rosca(g.sit, 58, 'aprovado')}<span class="tx"><b>${g.sit.ok + g.sit.and + g.sit.fail}</b> de ${g.tot} exec.<br><span style="color:${COR.and}">${g.sit.and} em análise</span><br>${g.sit.fail ? `<span style="color:${COR.fail};font-weight:700">${g.sit.fail} reprovado(s)</span>` : `<span class="note">${g.dia ? '+' + g.dia + ' hoje' : 'nenhum reprovado'}</span>`}</span></span></button>`;
+}
+/* Ao tocar na rosca dos testes: lista por teste; tocar num teste abre os itens com o teste pendente ou reprovado */
+function abrirTestes() {
+  const d = hoje(), T = testes(d).filter(t => t.tot);
+  modal(`<h3>Testes e calibrações</h3><p class="sub" style="margin:0 0 6px">Toque num teste para ver os itens que faltam (pendentes, em análise ou reprovados).</p>
+  <div class="leg leg-s"><span><i style="background:${COR_T.aprov}"></i>Aprovado</span><span><i style="background:${COR_T.anal}"></i>Em análise</span><span><i style="background:${COR_T.reprov}"></i>Reprovado</span><span><i style="background:${COR_T.pend}"></i>A executar</span></div>
+  ${T.map((t, i) => `<button type="button" class="tst" data-ti="${i}" style="all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;padding:10px 0;border-bottom:1px solid var(--con)"><div class="row" style="justify-content:space-between;margin:0"><b>${esc(t.l)}</b><span class="note">${t.aprov + t.reprov + t.anal} de ${t.tot} executados${t.dia ? ` · <b style="color:var(--ink)">+${t.dia} hoje</b>` : ''}</span></div>
+   <div class="trk" style="margin:6px 0" role="img" aria-label="${esc(t.l)}: ${t.aprov} aprovados, ${t.anal} em análise, ${t.reprov} reprovados, ${t.pend} a executar">${['aprov', 'anal', 'reprov'].map(k => `<i style="width:${pct(t[k], t.tot)}%;background:${COR_T[k]}"></i>`).join('')}</div>
+   <div class="row" style="justify-content:space-between;margin:0;font-size:14px"><span><b style="color:${COR_T.aprov}">${t.aprov}</b> aprov. · <b style="color:${COR_T.anal}">${t.anal}</b> em análise · <b style="color:${COR_T.reprov}">${t.reprov}</b> reprov. · <b>${t.pend}</b> a executar</span><span style="color:#1e5aa8;font-weight:700;white-space:nowrap">ver itens ›</span></div></button>`).join('')}
+  <div class="row"><button class="btn" type="button" data-x>Fechar</button></div>`);
+  for (const b of document.querySelectorAll('#mbox [data-ti]')) b.onclick = () => { const t = T[+b.dataset.ti], q = S.q[t.m]; fechaModal(); q.t = ''; q.d = ''; q.f = 'et:' + t.k; S.lim = 150;
+    if (t.m === 'equip') { const c = {}; for (const r of doMod('equip')) if (valeE(MODS.equip.etapas.find(e => e.k === t.k), r) && !feita(estado({ teste: 1 }, r.et[t.k]))) c[grupoDe(r)] = (c[grupoDe(r)] || 0) + 1; q.g = Object.keys(c).sort((a, b) => c[b] - c[a])[0] || 'equip'; }
+    location.hash = t.m; if (location.hash === '#' + t.m) render(); };
 }
 function metroBox(m, mt) {
   if (m === 'equip') return `<div class="mtr"><div class="row" style="justify-content:space-between"><span><b>${fm(mt.un)}</b> de ${fm(mt.prev)} unidades montadas</span><span class="note">${fmt(pct(mt.un, mt.prev), 0)}%${mt.unDia ? ` · <b style="color:var(--ink)">+${fm(mt.unDia)} un</b> hoje` : ''}</span></div><div class="trk"><i style="width:${pct(mt.un - mt.unDia, mt.prev)}%;background:${COR.equip}"></i><i style="width:${pct(mt.unDia, mt.prev)}%;background:${COR.hoje}"></i></div></div>`;
@@ -1207,7 +1252,8 @@ function textoRDO(dia) {
     if (s.concDia) L.push(`${M.ums[0].toUpperCase() + M.ums.slice(1)} concluídos ${ND}: ${s.concDia}`);
     L.push(`Avanço geral: ${s.conc} de ${s.total} ${M.ums} concluídos (${fmt(pct(s.conc, s.total))}%) · ${s.pend} pendentes · avanço por etapas ${fmt(s.fis)}%`, '');
   }
-  const TT = testes(dia).filter(t => t.tot);
+  { const PG = panF(panGrupos()); if (PG.length) { L.push('PANORAMA GERAL'); for (const g of PG) L.push(`- ${g.nome}: ${Math.round(pct(g.sit.ok, g.tot))}% concluído (${g.sit.ok} de ${g.tot}${g.etp ? ' etapas' : ''}) · ${g.ex}`); L.push(''); } }
+  const TT = panOn('testes') ? testes(dia).filter(t => t.tot) : [];
   if (TT.length) { L.push('TESTES E CALIBRAÇÕES'); for (const t of TT) L.push(`- ${t.l}: ${t.aprov} aprovados, ${t.anal} em análise, ${t.reprov} reprovados, ${t.pend} a executar${t.dia ? ` (${t.dia} ${ND})` : ''}`); L.push(''); }
   const RP = resumoP(dia);
   if (RP.ps.length) { L.push('PENDÊNCIAS'); L.push(`${RP.ab.length} abertas (${PEND.prior.map(p => `${RP.porP[p]} ${p.toLowerCase()}`).join(', ')}) · ${RP.co.length} concluídas · ${ND}: ${RP.novas} novas, ${RP.fechadas} concluídas`); for (const r of RP.ab.filter(r => r.ref.prioridade === 'Alta').slice(0, 15)) L.push(`- [Alta] ${r.ref.tag ? r.ref.tag + ': ' : ''}${r.ref.titulo}`); }
@@ -1309,6 +1355,9 @@ function vRel() {
       ${R.curva ? `<p class="note" style="margin:8px 0 6px">Semanas na curva</p><div class="seg" role="group" aria-label="Semanas na curva" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr))">${[['so', 'Só a semana do relatório'], ['esc', 'Escolher semanas'], ['todas', 'Todas as semanas']].map(([v, l]) => `<button type="button" data-cm="${v}" aria-pressed="${R.cm === v}" style="padding:8px 2px;font-size:13px;line-height:1.15">${l}</button>`).join('')}</div>
       ${R.cm === 'esc' ? `<div class="chips" style="justify-content:flex-start;margin-top:8px">${ss.map(s => chipS(R.cSel.includes(s), `data-cs="${s}"`, esc(rotSem(s)))).join('')}</div>` : ''}<p class="note" style="margin:6px 0 0">Sábado e domingo entram quando a programação de fim de semana for importada.</p>` : ''}`)
     : `<p class="note" style="margin:0">Tudo o que foi executado desde o início até hoje, com o avanço acumulado.</p>`}</div>
+   ${(() => { const c = panCfg(), L = [...panGrupos(), ...panTestes(dia)]; return `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--con)"><b>Avanço geral no RDO</b> <span class="note">(gráficos de rosca · vale para o enxuto e o detalhado)</span>
+    <div class="seg" role="group" aria-label="Gráficos no RDO" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:8px">${[['todos', 'Todos'], ['esc', 'Escolher'], ['nenhum', 'Nenhum']].map(([v, l]) => `<button type="button" data-pm="${v}" aria-pressed="${c.modo === v}">${l}</button>`).join('')}</div>
+    ${c.modo === 'esc' ? `<div class="chips" style="justify-content:flex-start;margin-top:8px">${L.map(g => chipS(c.sel.includes(g.k), `data-pk="${esc(g.k)}"`, `<i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${g.cor};margin-right:5px"></i>${esc(g.curto || g.nome)}`)).join('')}</div><p class="note" style="margin:6px 0 0">${c.sel.length ? c.sel.length + ' escolhido(s)' : 'Nenhum escolhido: o RDO sai sem gráficos'} · a escolha fica guardada para os próximos RDOs</p>` : c.modo === 'nenhum' ? '<p class="note" style="margin:6px 0 0">O RDO sai sem o panorama e sem os testes em rosca.</p>' : ''}</div>`; })()}
    <label class="chk" style="margin-top:12px;justify-content:space-between"><span><b>RDO enxuto</b><br><span class="note">Só o que avançou, com o panorama em gráficos. Desmarque para o RDO completo.</span></span><input type="checkbox" id="rEnx"${R.enx ? ' checked' : ''} style="width:24px;height:24px"></label>
    <p style="margin:10px 0 0"><b>Relatório:</b> ${esc(R.modo === 'semana' && R.seg ? `Semana ${rotSem(R.seg)} (${rotP(dia)})${R.inclDia && R.diaDet ? ' + dia ' + brData(R.diaDet).slice(0, 5) : ''}` : rotP(dia))}</p></section>
   ${fotosHTML('rdo:' + (ehPer(dia) ? fimP(dia) : dia), 'Registro fotográfico do dia', 'Fotos gerais das atividades. Entram no PDF, 4 por página. Desmarque "No RDO" para deixar uma foto de fora.')}
@@ -1332,6 +1381,8 @@ function vRel() {
   if ($('#rInclDia')) $('#rInclDia').onchange = e => { R.inclDia = e.target.checked; vRel(); };
   if ($('#rCurva')) $('#rCurva').onchange = e => { R.curva = e.target.checked; vRel(); };
   $('#rEnx').onchange = e => { R.enx = e.target.checked; vRel(); };
+  for (const b of V.querySelectorAll('[data-pm]')) b.onclick = () => { const c = panCfg(); S.cfg.rdoPan = { ...c, modo: b.dataset.pm }; saveCfg(); vRel(); };
+  for (const b of V.querySelectorAll('[data-pk]')) b.onclick = () => { const c = panCfg(), k = b.dataset.pk; S.cfg.rdoPan = { ...c, sel: c.sel.includes(k) ? c.sel.filter(x => x !== k) : [...c.sel, k] }; saveCfg(); vRel(); };
   if ($('#rCurvaD')) $('#rCurvaD').onchange = e => { R.curvaD = e.target.checked; vRel(); };
   for (const b of V.querySelectorAll('[data-cmd]')) b.onclick = () => { R.cmD = b.dataset.cmd; vRel(); };
   for (const b of V.querySelectorAll('[data-rm]')) b.onclick = () => { R.modo = b.dataset.rm; if (R.modo === 'varios' && !R.dias.length) R.dias = [S.dia || h]; vRel(); };
@@ -1627,6 +1678,9 @@ async function gerarPdf(dia, comPend, share) {
     doc.addPage(); cabecalho(doc, `${M.nome} - pendências por TAG`);
     doc.autoTable({ ...AT, startY: 24, head: T([['TAG', m === 'cabos' ? 'DE -> PARA' : 'Descrição', 'Etapas', 'Falta', 'Observações']]), body: T(rs.map(r => { const st = status(r); return [r.ref.tag, M.sub(r.ref), `${st.n}/${st.tot}`, pendentes(r).map(e => cE(e, r)).join(', '), M.etapas.map(e => r.et[e.k] && r.et[e.k].obs ? `${e.c}: ${r.et[e.k].obs}` : '').filter(Boolean).join(' | ')]; })), columnStyles: { 2: { halign: 'right' } } });
   }
+  { const PG = panF(panGrupos()), PT = panF(panTestes(dia)), np = () => { doc.addPage(); cabecalho(doc, cab); return 28; };
+    if (PG.length) { if (y > 200) y = np(); titulo(doc, 'Panorama geral da obra', y); y = pdfRoscas(doc, PG, y + 4, 12, 210, np); }
+    if (PT.length) { if (y > 200) y = np(); titulo(doc, 'Testes e calibrações', y); y = pdfRoscas(doc, PT, y + 4, 12, 210, np) - 6; y = pdfTabTestes(doc, PT[0], y, 12); } }
   pdfFotos(doc, fotosRDO(dia, atenDoPeriodo(dia)), () => { doc.addPage(); cabecalho(doc, cab); });
   rodapePDF(doc);
   await entregar(doc.output('blob'), `RDO_EI_${OBRA.replace(/\s+/g, '')}_${arqP(dia)}.pdf`, share);
@@ -2840,18 +2894,22 @@ const GRUPOS = [
   { k: 'spda', nome: 'SPDA', curto: 'SPDA', cor: '#7a5c00', mod: 'equip', ums: 'itens' },
   { k: 'ilum', nome: 'Iluminação', curto: 'Iluminação', cor: '#b8860b', mod: 'equip', ums: 'itens' },
   { k: 'fo', nome: 'Fibra óptica', curto: 'Fibra óptica', cor: '#0e7490', mod: 'equip', ums: 'itens' },
-  { k: 'cftv', nome: 'CFTV', curto: 'CFTV', cor: '#5b5f97', mod: 'equip', ums: 'itens' }
+  { k: 'cftv', nome: 'CFTV', curto: 'CFTV', cor: '#5b5f97', mod: 'equip', ums: 'itens' },
+  { k: 'eletroc', nome: 'Eletrocentro', curto: 'Eletrocentro', cor: '#b03a6f', mod: 'equip', ums: 'itens' }
 ];
-const ORDEM_AV = ['instr', 'cabos', 'infra', 'equip', 'aterr', 'spda', 'ilum', 'fo', 'cftv'];
+const ORDEM_AV = ['instr', 'cabos', 'infra', 'equip', 'eletroc', 'aterr', 'spda', 'ilum', 'fo', 'cftv'];
 const grupo = k => GRUPOS.find(g => g.k === k);
 const doGrupo = g => doMod(g.mod).filter(r => grupoDe(r) === g.k);
+/* Eletrocentro é um item só: o avanço dele é contado pelas etapas */
+function sitEtapas(rs) { const o = { ok: 0, and: 0, nini: 0, fail: 0 }; for (const r of rs) for (const e of ets(r)) { const z = estado(e, r.et[e.k]); if (z === 'na') continue; if (z === 'ok') o.ok++; else if (z === 'fail') o.fail++; else if (z) o.and++; else o.nini++; } return o; }
+const porEtapa = g => g.k === 'eletroc';
 function sitLista(rs) { const o = { ok: 0, and: 0, nini: 0, fail: 0 }; for (const r of rs) { const st = status(r); if (st.k === 'ok') o.ok++; else if (st.k === 'fail') o.fail++; else if (st.ini) o.and++; else o.nini++; } return o; }
 /* Nomes curtos das etapas para o RDO */
 const CURTO = {
   instr: { calib: 'calibração', plaq: 'plaqueta de TAG', local: 'instalação no local', infra: 'infra', aterr: 'aterramento', conex: 'conexão elétrica', proc: 'processo', anilha: 'anilhas', ttub: 'teste do tubing', tmalha: 'teste de malha' },
   cabos: { lanc: 'lançamento', amar: 'amarração', term1: 'terminação 1ª', term2: 'terminação 2ª', ident1: 'identificação 1ª', ident2: 'identificação 2ª', teste: 'teste do cabo', lig: 'cabo ligado' },
   infra: { mont: 'montagem', sup: 'suportação', aterr: 'aterramento' },
-  equip: { base: 'base / fundação', mont: 'montagem', fix: 'fixação', aterr: 'aterramento', conex: 'conexão elétrica', ident: 'identificação', teste: 'teste / energização', spda: 'instalação do SPDA' }
+  equip: { base: 'base / fundação', mont: 'montagem', fix: 'fixação', aterr: 'aterramento', conex: 'conexão elétrica', ident: 'identificação', teste: 'teste / energização', spda: 'instalação do SPDA', acesso: 'estrutura de acesso' }
 };
 const curtoE = (e, r) => { const t = ((MODS[r.mod].rotTipo || {})[r.ref.tipo] || {})[e.k]; return t ? t.toLowerCase() : (CURTO[r.mod] || {})[e.k] || e.l.toLowerCase(); };
 /* junta "terminação 1ª" + "terminação 2ª" em "terminação 1ª/2ª" (quando têm a mesma marcação) */
@@ -3041,17 +3099,8 @@ function dadosRDO(p, o = {}) {
   for (const r of foraManualP(p).filter(r => ehEI(r.ref.disc) || /outra/i.test(r.ref.disc || ''))) fora.push({ l: r.ref.atividade, sub: [r.ref.obs, r.ref.criadoPor ? 'por ' + r.ref.criadoPor : ''].filter(Boolean).join(' · ') || 'Registrado em campo', q: r.ref.qtd ? fm(nn(r.ref.qtd)) : '', un: r.ref.un || '', origem: 'Lançado à mão' });
   D.fora = fora;
   /* Panorama geral (acumulado) */
-  D.pan = GRUPOS.map(g => {
-    const rs = doGrupo(g); if (!rs.length) return null;
-    const sit = sitLista(rs); let ex = '';
-    if (g.k === 'cabos') { const mt = metros('cabos'); ex = `${fm(mt.feito)} de ${fm(mt.prev)} m lançados (${Math.round(pct(mt.feito, mt.prev))}%)`; }
-    else if (g.k === 'instr') { const e = MODS.instr.etapas[0]; let ok = 0, ap = 0; for (const r of rs) { const s = estado(e, r.et.calib); if (s !== 'na') ap++; if (s === 'ok') ok++; } ex = `Calibrados: ${ok} de ${ap}`; }
-    else if (g.k === 'ilum') { const ps = rs.filter(r => r.ref.tipo === 'Poste de iluminação'), ls = rs.filter(r => r.ref.tipo === 'Luminárias'); let lu = 0, lp = 0; for (const r of ls) { const q = nn(r.ref.qtd), x = r.et.lum || {}; lp += q; lu += estado({}, x) === 'ok' ? q : Math.min(q, nn(x.un)); }
-      ex = [ps.length ? `Postes de iluminação: ${ps.filter(r => status(r).k === 'ok').length} de ${ps.length} concluídos` : '', ls.length ? `Luminárias instaladas (abrigos e urbana): ${fm(lu)} de ${fm(lp)}` : ''].filter(Boolean).join(' · '); }
-    else if (g.k === 'infra') { const mt = metros('infra'); ex = `${fm(mt.feito)} m montados${mt.prev ? ` de ${fm(mt.prev)} m previstos` : ''}`; }
-    else ex = rs.slice(0, 5).map(r => { const q = nn(r.ref.qtd), st = status(r), t = r.ref.tipo && r.ref.tipo !== 'Outro' ? r.ref.tipo.replace(/ de aterramento| de inspeção/, '').replace('Caixa / poço', 'Poços de inspeção') : r.ref.tag; if (q > 1) { const u = metrosItem(r).u || 0; return `${t}: ${fm(u)} de ${fm(q)}`; } return `${t}: ${st.k === 'ok' ? 'concluído' : st.ini ? 'em andamento' : 'pendente'}`; }).join(' · ') + (rs.length > 5 ? ` · e mais ${rs.length - 5}` : '');
-    return { ...g, sit, tot: rs.length, ex };
-  }).filter(Boolean);
+  D.pan = panGrupos();
+  D.tst = panTestes(p);
   /* Pendências */
   syncPendAuto(); const RP = resumoP(p); D.pend = { abertas: RP.ab.length, novas: RP.novas, concl: RP.fechadas };
   D.pendL = RP.ab.filter(r => (r.ref.abertura || '') <= fimP(p)).sort((a, b) => PEND.prior.indexOf(a.ref.prioridade || 'Média') - PEND.prior.indexOf(b.ref.prioridade || 'Média') || (a.ref.abertura || '').localeCompare(b.ref.abertura || '')).map(r => ({ tag: r.ref.tag || '—', tit: r.ref.titulo || '', desde: r.ref.abertura || '', prio: r.ref.prioridade || 'Média', cat: r.ref.categoria || '' }));
@@ -3076,14 +3125,14 @@ function curvaDados(segs, ate) {
 }
 /* ---------- Imagens (rosca e curva) desenhadas em canvas: vão no e-mail e no PDF ---------- */
 const _img = new Map();
-function roscaPNG(sit, px = 180) {
-  const k = JSON.stringify([sit, px]); if (_img.has(k)) return _img.get(k);
+function roscaPNG(sit, px = 180, rot = 'concluído') {
+  const k = JSON.stringify([sit, px, rot]); if (_img.has(k)) return _img.get(k);
   const c = document.createElement('canvas'); c.width = c.height = px; const g = c.getContext('2d'), cx = px / 2, r = px * 0.4, lw = px * 0.13, tot = sit.ok + sit.and + sit.nini + (sit.fail || 0);
   g.fillStyle = '#fff'; g.fillRect(0, 0, px, px);
   g.lineWidth = lw; g.strokeStyle = '#e3e3de'; g.beginPath(); g.arc(cx, cx, r, 0, Math.PI * 2); g.stroke();
   let a = -Math.PI / 2; for (const [v, cor] of [[sit.ok, COR.ok], [sit.and, COR.and], [sit.fail || 0, COR.fail]]) { if (!v || !tot) continue; const b = a + v / tot * Math.PI * 2; g.strokeStyle = cor; g.beginPath(); g.arc(cx, cx, r, a, b); g.stroke(); a = b; }
   const p = tot ? sit.ok / tot * 100 : 0; g.fillStyle = '#141414'; g.textAlign = 'center'; g.font = `700 ${Math.round(px * 0.2)}px Segoe UI, Arial, sans-serif`; g.fillText(fmt(p, p % 1 ? 1 : 0) + '%', cx, cx + px * 0.05);
-  g.fillStyle = '#6b6b66'; g.font = `${Math.round(px * 0.085)}px Segoe UI, Arial, sans-serif`; g.fillText('concluído', cx, cx + px * 0.17);
+  g.fillStyle = '#6b6b66'; g.font = `${Math.round(px * 0.085)}px Segoe UI, Arial, sans-serif`; g.fillText(rot, cx, cx + px * 0.17);
   const u = c.toDataURL('image/png'); _img.set(k, u); return u;
 }
 function curvaPNG(C, W = 1100, H = 440) {
@@ -3180,8 +3229,9 @@ function emailEnxuto(D) {
     html += h2('Curva S · programado × executado') + `<p style="${P}margin:0 0 6px">${C.porSem.map(x => x.rot).join(', ')}: executado <b style="color:#2557d6">${Math.round(pr)}%</b> do programado (${C.tot} atividades-dia programadas)</p><img src="${curvaPNG(C)}" alt="Curva S" width="680" style="width:100%;max-width:680px;height:auto;display:block;border:1px solid ${LIN}"><p style="${F}font-size:11px;color:${MU};margin:4px 0 8px"><span style="color:#2557d6">━</span> Executado acumulado &nbsp; <span style="color:#9a9a93">╍</span> Programado acumulado (soma do programado por dia)${C.pts.some(x => [0, 6].includes(new Date(x.d + 'T12:00:00').getDay())) ? ' &nbsp; faixa amarela = fim de semana' : ''}</p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Semana')}${th('Programado (ativ.-dia)', 1)}${th('Executado (equiv.)', 1)}${th('Aderência', 1)}</tr>${C.porSem.map(x => `<tr>${td('<b>' + esc(x.rot) + '</b>')}${td(x.p, 'text-align:right')}${td(fmt(x.r, 1), 'text-align:right')}${td('<b>' + (x.p ? Math.round(x.r / x.p * 100) + '%' : '—') + '</b>', 'text-align:right')}</tr>`).join('')}</table><p style="${F}font-size:11px;color:${MU};margin:6px 0 0">Cada atividade programada em um dia vale 1 ponto; o executado vale a fração atendida (ex.: 3 de 4 m = 0,75).</p>`;
   }
-  html += D.semana ? faixa(`${D.o.diaDet ? 'Parte 3 · ' : ''}Panorama geral da obra`, 'acumulado até ' + brData(hoje()), '#57574f') : h2('Panorama geral da obra');
-  html += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${D.pan.map((g, i) => { const ult = i === D.pan.length - 1 && D.pan.length % 2; return `${i && i % 2 === 0 ? '</tr><tr>' : ''}<td width="${ult ? 100 : 50}%"${ult ? ' colspan="2"' : ''} style="vertical-align:top;padding:5px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid ${LIN};border-top:4px solid ${g.cor}"><tr><td style="${F}padding:10px 12px 4px;font-size:14px;font-weight:700;color:${g.cor}" colspan="2">${g.nome}</td></tr><tr><td style="padding:0 0 0 12px;width:92px"><img src="${roscaPNG(g.sit)}" width="88" height="88" alt="${Math.round(pct(g.sit.ok, g.tot))}% concluído" style="display:block"></td><td style="${F}font-size:12px;line-height:1.7;padding:0 10px"><span style="color:${OKc}">■</span> <b>${g.sit.ok}</b> concluídos<br><span style="color:${PA}">■</span> <b>${g.sit.and}</b> em andamento<br><span style="color:#c9c9c3">■</span> <b>${g.sit.nini}</b> não iniciados${g.sit.fail ? `<br><span style="color:${NAc}">■</span> <b>${g.sit.fail}</b> teste reprovado` : ''}<br><span style="color:${MU}">${g.tot} no total</span></td></tr><tr><td colspan="2" style="${F}font-size:12px;padding:6px 12px 10px;border-top:1px solid ${LIN}">${esc(g.ex)}</td></tr></table></td>`; }).join('')}</tr></table>`;
+  { const PG = panF(D.pan), PT = panF(D.tst);
+    if (PG.length) { html += D.semana ? faixa(`${D.o.diaDet ? 'Parte 3 · ' : ''}Panorama geral da obra`, 'acumulado até ' + brData(hoje()), '#57574f') : h2('Panorama geral da obra'); html += cardsRoscaEmail(PG); }
+    if (PT.length) { html += h2('Testes e calibrações'); html += cardsRoscaEmail(PT.map(g => ({ ...g, nome: 'Resultado geral' }))) + tabTestesEmail(PT[0]); } }
   html += `<p style="${F}font-size:11px;color:${MU};margin:18px 0 0;border-top:1px solid ${LIN};padding-top:8px">Gerado pelo app Controle de Obra · ${esc(D.obra)} · ${esc(S.cfg.user || '')}</p></div>`;
   return html;
 }
@@ -3226,7 +3276,8 @@ function textoEnxuto(D) {
   if (D.curva && D.curva.tot) { const u = [...D.curva.pts].reverse().find(x => x.pR != null); L.push('', `CURVA S (${D.curva.porSem.map(x => x.rot).join(', ')}): executado ${Math.round(u ? u.pR : 0)}% do programado`); }
   L.push(...atenTexto(atenDoPeriodo(D.semana ? D.semana.pw : D.p), D.semana ? D.semana.pw : D.p));
   { const P2 = D.semana ? D.semana.pw : D.p, F2 = fotosRDO(P2, atenDoPeriodo(P2)), n = F2.ger.length + F2.at.length; if (n) L.push('', fotosLinha(n)); }
-  L.push('', 'PANORAMA GERAL'); for (const g of D.pan) L.push(`- ${g.nome}: ${Math.round(pct(g.sit.ok, g.tot))}% concluído (${g.sit.ok} de ${g.tot}) · ${g.ex}`);
+  { const PG = panF(D.pan), PT = panF(D.tst); if (PG.length) { L.push('', 'PANORAMA GERAL'); for (const g of PG) L.push(`- ${g.nome}: ${Math.round(pct(g.sit.ok, g.tot))}% concluído (${g.sit.ok} de ${g.tot}${g.etp ? ' etapas' : ''}) · ${g.ex}`); }
+    if (PT.length) { const g = PT[0]; L.push('', `TESTES E CALIBRAÇÕES: ${Math.round(pct(g.sit.ok, g.tot))}% aprovado (${g.sit.ok} de ${g.tot})`); for (const t of g.T) L.push(`- ${t.l}: ${t.aprov} aprovados, ${t.anal} em análise, ${t.reprov} reprovados, ${t.pend} a executar`); } }
   return L.join('\n');
 }
 /* ---------- PDF do RDO enxuto ---------- */
@@ -3276,10 +3327,10 @@ async function pdfEnxuto(D, share) {
   { const PL = D.pendL || []; tit(PL.length ? `Pendências em aberto · ${PL.length}` : 'Pendências', [192, 38, 27]); if (PL.length) tab(['TAG', 'Pendência', 'Desde'], PL.map(x => [x.tag, x.tit + (x.cat ? '\n' + x.cat : ''), brData(x.desde)])); else vazP('Nenhuma pendência em aberto.'); }
   { const PA2 = D.semana ? D.semana.pw : D.p, LA = atenDoPeriodo(PA2); if (LA.length) { tit('Pontos de atenção', [192, 38, 27]); tab(['Prioridade', 'Ponto de atenção', 'Tratativas e resolução'], LA.map(r => { const c = atenInfo(r), fim = fimP(PA2), rs = c.res && c.res.data <= fim; return [(PRIO[r.ref.prio] || PRIO['Média'])[0] + (rs ? '\nRESOLVIDO' : ''), `${r.ref.titulo} (desde ${brData(c.data)})\n${r.ref.texto || ''}${(r.ref.tags || []).length ? '\nTAGs: ' + r.ref.tags.join(', ') : ''}`, [...c.trats.filter(t => (t.data || '') <= fim).map(t => `Tratativa ${brData(t.data)}: ${t.texto}`), rs ? `Resolvido ${brData(c.res.data)}: ${c.res.texto}` : ''].filter(Boolean).join('\n')]; }), { headStyles: { fillColor: [192, 38, 27], textColor: 255 }, columnStyles: { 0: { cellWidth: 24 } } }); } }
   if (D.curva && D.curva.tot) { if (y > 190) { doc.addPage(); y = 14; } tit('Curva S · programado × executado'); try { doc.addImage(curvaPNG(D.curva), 'PNG', M, y, W - 2 * M, (W - 2 * M) * 0.4); y += (W - 2 * M) * 0.4 + 4; } catch (e) {} tab(['Semana', 'Programado (ativ.-dia)', 'Executado (equiv.)', 'Aderência'], D.curva.porSem.map(x => [x.rot, x.p, fmt(x.r, 1), x.p ? Math.round(x.r / x.p * 100) + '%' : '—'])); }
-  if (y > 200) { doc.addPage(); y = 14; } tit('Panorama geral da obra'); y += 2;
-  const cw = (W - 2 * M) / 2;
-  D.pan.forEach((g, i) => { const cx = M + (i % 2) * cw, c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); if (i % 2 === 0 && i) y += 34; if (y > 262) { doc.addPage(); y = 14; } doc.setDrawColor(...c); doc.setLineWidth(1); doc.line(cx + 1, y, cx + cw - 2, y); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...c); doc.text(pdfTxt(g.nome), cx + 2, y + 5); doc.setTextColor(0); try { doc.addImage(roscaPNG(g.sit), 'PNG', cx + 2, y + 7, 20, 20); } catch (e) {} doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text([`${g.sit.ok} concluídos`, `${g.sit.and} em andamento`, `${g.sit.nini} não iniciados`, `${g.tot} no total`], cx + 25, y + 11); doc.setTextColor(90); doc.text(doc.splitTextToSize(pdfTxt(g.ex), cw - 6).slice(0, 2), cx + 2, y + 30); doc.setTextColor(0); });
-  y += 40; if (y > 280) { doc.addPage(); y = 14; } doc.setFontSize(9); 
+  { const PG = panF(D.pan), PT = panF(D.tst), np = () => { doc.addPage(); return 14; };
+    if (PG.length) { if (y > 200) { doc.addPage(); y = 14; } tit('Panorama geral da obra'); y += 2; y = pdfRoscas(doc, PG, y, M, W, np); }
+    if (PT.length) { if (y > 200) { doc.addPage(); y = 14; } tit('Testes e calibrações'); y += 2; y = pdfRoscas(doc, PT, y, M, W, np) - 6; y = pdfTabTestes(doc, PT[0], y, M); } }
+  if (y > 280) { doc.addPage(); y = 14; } doc.setFontSize(9);
   { const PF = D.semana ? D.semana.pw : D.p; pdfFotos(doc, fotosRDO(PF, atenDoPeriodo(PF)), () => doc.addPage()); }
   rodapePDF(doc);
   await entregar(doc.output('blob'), `RDO_EI_${OBRA.replace(/\W+/g, '')}_${D.semana ? D.semana.rot : arqP(D.p)}.pdf`, share);
@@ -3310,14 +3361,15 @@ function ligaBusca(inp, out) {
 }
 const saudacao = () => { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; };
 function tiles(GG) {
-  return `<div class="tiles">${GG.map(g => { const rs = doGrupo(g); if (!rs.length) return ''; const sit = sitLista(rs); let ex = '';
+  return `<div class="tiles">${GG.map(g => { const rs = doGrupo(g); if (!rs.length) return ''; const sit = porEtapa(g) ? sitEtapas(rs) : sitLista(rs); let ex = '';
     if (g.k === 'cabos') { const mt = metros('cabos'); ex = `${fm(mt.feito)} de ${fm(mt.prev)} m`; }
     else if (g.k === 'instr') { let ok = 0; for (const r of rs) if (estado(MODS.instr.etapas[0], r.et.calib) === 'ok') ok++; ex = `${ok} calibrados`; }
     else if (g.k === 'ilum') { const ps = rs.filter(r => r.ref.tipo === 'Poste de iluminação'), ls = rs.filter(r => r.ref.tipo === 'Luminárias'); let lu = 0, lp = 0; for (const r of ls) { const q = nn(r.ref.qtd), x = r.et.lum || {}; lp += q; lu += estado({}, x) === 'ok' ? q : Math.min(q, nn(x.un)); }
       ex = [ps.length ? `Postes ${ps.filter(r => status(r).k === 'ok').length} de ${ps.length}` : '', ls.length ? `Luminárias ${fm(lu)} de ${fm(lp)}` : ''].filter(Boolean).join(' · '); }
     else if (g.k === 'infra') { const mt = metros('infra'); ex = `${fm(mt.feito)} m montados`; }
+    else if (g.k === 'eletroc') { const z = rs[0], f = ets(z).find(e => !feita(estado(e, z.et[e.k]))); ex = f ? 'falta: ' + cE(f, z).replace(/ \(.*\)$/, '') : 'concluído'; }
     else ex = sit.ok ? `${sit.ok} concluído(s)` : `${sit.nini} não iniciado(s)`;
-    return `<button type="button" class="tile" data-grp="${g.k}" style="--mc:${g.cor}"><b class="tn">${g.curto}</b><span class="tr">${rosca(sit, 58)}<span class="tx"><b>${rs.length}</b> ${rs.length === 1 ? 'item' : 'itens'}<br><span style="color:${COR.and}">${sit.and} em and.</span><br><span class="note">${esc(ex)}</span></span></span></button>`; }).join('')}</div>`;
+    return `<button type="button" class="tile" data-grp="${g.k}" style="--mc:${g.cor}"><b class="tn">${g.curto}</b><span class="tr">${rosca(sit, 58)}<span class="tx">${porEtapa(g) ? `<b>${sit.ok}</b> de ${sit.ok + sit.and + sit.nini + sit.fail} etapas` : `<b>${rs.length}</b> ${rs.length === 1 ? 'item' : 'itens'}`}<br><span style="color:${COR.and}">${sit.and} em and.</span><br><span class="note">${esc(ex)}</span></span></span></button>`; }).join('')}${tileTestes()}</div>`;
 }
 function abreGrupo(k) { const g = grupo(k); if (!g) return; if (g.mod === 'equip') { S.q.equip.g = k; S.q.equip.f = ''; } location.hash = g.mod; if (location.hash === '#' + g.mod) render(); }
 function vInicio() {
@@ -3338,16 +3390,18 @@ function vInicio() {
   ${tiles(GRUPOS)}
   ${(n => n ? `<a class="pendl" href="#aten" style="border-color:#c98a00;background:#fff8e6"><strong style="color:#c0261b">⚠ ${n}</strong><span>ponto(s) de atenção em aberto</span><i>›</i></a>` : '')(atenAbertos().length)}
   ${RP.ab.length ? `<a class="pendl" href="#pend"><strong>${RP.ab.length}</strong><span>pendência(s) aberta(s)${RP.novas ? ` · ${RP.novas} nova(s) hoje` : ''}</span><i>›</i></a>` : ''}
-  ${painelTestes(d) ? `<details class="card" style="margin-top:16px"><summary style="font-weight:700;cursor:pointer;min-height:32px">Testes e calibrações</summary>${painelTestes(d)}</details>` : ''}`}`;
+`}`;
   const ex = $('#exBtn'); if (ex) ex.onclick = exemplo;
   ligaBusca($('#bg'), $('#bgRes'));
   for (const b of V.querySelectorAll('[data-grp]')) b.onclick = () => abreGrupo(b.dataset.grp);
+  for (const b of V.querySelectorAll('[data-tsts]')) b.onclick = abrirTestes;
   if (!nada) guardaResumo();
 }
 function vItens() {
   V.innerHTML = `<div class="h"><div><h1>Itens</h1><p class="sub">${esc(OBRA)} · toque na atividade para ver a lista</p></div></div>${tiles(GRUPOS)}
   <div class="list" style="margin-top:16px">${GRUPOS.filter(g => !doGrupo(g).length).map(g => `<button type="button" class="it" data-grp="${g.k}"><span><b>${g.nome}</b><span class="d">Nenhum item cadastrado</span></span><span class="seta">›</span></button>`).join('')}</div>`;
   for (const b of V.querySelectorAll('[data-grp]')) b.onclick = () => abreGrupo(b.dataset.grp);
+  for (const b of V.querySelectorAll('[data-tsts]')) b.onclick = abrirTestes;
 }
 function vLancar() {
   V.innerHTML = `<div class="h"><div><h1>Lançar</h1><p class="sub">Marque o avanço de um item, lance várias mensagens de uma vez ou registre o que foi feito fora da programação.</p></div></div>
