@@ -244,7 +244,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.9';
+const VERSAO_APP = '10.11';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -580,26 +580,20 @@ function emailRDO(dia) {
   /* Resumo */
   const MS = modsAtivos(), larg = Math.floor(100 / MS.length) + '%';
   const linhaM = (m, mt) => !mt ? '' : m === 'equip' ? `<b>${fm(mt.un)}</b> de ${fm(mt.prev)} un montadas (${fmt(pct(mt.un, mt.prev), 0)}%)${mt.unDia ? ` · <b>+${fm(mt.unDia)} un</b> ${ND}` : ''}` : m === 'cabos' ? `<b>${fm(mt.feito)}</b> de ${fm(mt.prev)} m lançados (${fmt(pct(mt.feito, mt.prev), 0)}%)${mt.dia ? ` · <b>+${fm(mt.dia)} m</b> ${ND}` : ''}` : `<b>${fm(mt.feito)} m</b> montados${mt.un ? ` · ${fm(mt.un)} un` : ''}${mt.prev ? ` de ${fm(mt.prev)} m previstos` : ''}${mt.dia || mt.unDia ? ` · <b>+${fm(mt.dia)} m${mt.unDia ? ` / +${fm(mt.unDia)} un` : ''}</b> ${ND}` : ''}`;
-  out += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:0 10px;margin-top:6px"><tr>`;
-  MS.forEach((m, i) => { const s = stats(m, dia), sit = situacao(m), M = MODS[m], tot = s.total || 1;
-    out += `${i ? '<td width="8">&nbsp;</td>' : ''}<td width="${larg}" style="vertical-align:top;border:1px solid ${COR.lin};border-top:4px solid ${COR[m]};padding:12px 14px">
-    <div style="${F}font-size:14px;font-weight:700;color:${COR[m]}">${M.nome}</div>
-    <div style="${F}font-size:30px;font-weight:700;line-height:1.2;margin:4px 0">${fmt(pct(s.conc, s.total))}%</div>
-    <div style="${F}font-size:12px;color:${COR.mut};margin-bottom:8px">${s.conc} de ${s.total} ${M.ums} concluídos · etapas ${fmt(s.fis)}%</div>
-    ${barra([[sit.ok / tot * 100, COR.ok], [sit.and / tot * 100, COR.and], [sit.fail / tot * 100, COR.fail]], 12)}
-    <div style="${F}font-size:12px;margin-top:6px;line-height:1.6"><span style="color:${COR.ok}">■</span> ${sit.ok} concluídos &nbsp; <span style="color:${COR.and}">■</span> ${sit.and} em andamento &nbsp; <span style="color:#b5b5ae">■</span> ${sit.nini} não iniciados${sit.fail ? ` &nbsp; <span style="color:${COR.fail}">■</span>${sit.fail === 1 ? " 1 reprovado" : " " + sit.fail + " reprovados"}` : ''}</div>
-    ${s.mt ? `<div style="${F}font-size:12px;margin-top:6px">${linhaM(m, s.mt)}</div>` : ''}
-    <div style="${F}font-size:13px;margin-top:8px;padding-top:8px;border-top:1px solid ${COR.lin}"><b>${NDc}:</b> ${s.etDia} etapa(s) em ${s.movDia.length} ${M.ums}${s.concDia ? ` · <b style="color:${COR.ok}">${s.concDia} concluído(s)</b>` : ''}</div></td>`; });
-  out += `</tr></table>`;
   /* Programação × executado */
-  const LP = progP(dia).filter(x => ehEI(x.r.ref.disc)), FA = foraAutoP(dia), FM = foraManualP(dia);
+  const LP = progP(dia).filter(x => ehEI(x.r.ref.disc) && acompOn(x.r) && x.st !== 'prog'), FA = foraAutoP(dia), FM = foraManualP(dia);
+  if (!LP.length && !FM.length) out += h2('Programação × executado (E&amp;I)') + `<p style="${F}font-size:13px;margin:0 0 8px;background:#fff8c5;border:1px solid #e9d985;padding:8px 10px">${semsDoPeriodo(dia).length ? `Nenhuma atividade de E&amp;I programada ${DD}.` : `Sem programação semanal importada: o avanço ${DD} foi registrado sem comparação com o programado.`}${FA.length ? '' : ' Sem avanço de atividades fora da programação.'}</p>`;
   if (LP.length || FM.length) {
     const AP = aderencia(LP), corA = AP.pAtiv >= 80 ? COR_A.ok : AP.pAtiv >= 50 ? COR_A.parc : COR_A.nao;
     out += h2('Programação × executado (E&amp;I)');
-    if (LP.length) out += `<p style="${F}font-size:13px;margin:0 0 8px">Aderência ${DD}: <b style="color:${corA};font-size:16px">${Math.round(AP.pAtiv)}%</b> das atividades (${AP.ok} atendidas, ${AP.parc} parciais, ${AP.nao} não atendidas) · <b>${Math.round(AP.pQtd)}%</b> das quantidades programadas</p>
-    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade programada')}${thn('Prog.')}${thn('Real')}${th('Un')}${th('Situação')}</tr>${LP.map(x => `<tr>${td(`${esc(x.r.ref.atividade)}<br><span style="font-size:11px;color:${COR.mut}">${esc([x.r.ref.pai, x.r.ref.disc].filter(Boolean).join(' · '))}</span>${(x.st === 'nao' || x.st === 'parc') && motP(x.r, dia) ? `<br><span style="font-size:12px;color:#8a1c12"><b>Motivo:</b> ${esc(motP(x.r, dia))}</span>` : ''}`)}${tdn(fm(x.prev))}${tdn(`<b>${fm(x.real)}</b>`)}${td(esc(x.r.ref.un))}${td(`<b style="color:${COR_A[x.st]}">${TXT_A[x.st]}</b>`, 'white-space:nowrap')}</tr>`).join('')}</table>`;
+    if (LP.length) out += `${AP.n ? `<p style="${F}font-size:13px;margin:0 0 8px">Aderência ${DD}: <b style="color:${corA};font-size:16px">${Math.round(AP.pAtiv)}%</b> das atividades (${AP.ok} atendidas, ${AP.parc} parciais, ${AP.nao} não atendidas) · <b>${Math.round(AP.pQtd)}%</b> das quantidades programadas</p>` : ''}
+    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade programada')}${thn('Prog.')}${thn('Real')}${th('Un')}${th('Situação')}</tr>${LP.map(x => `<tr>${td(`${esc(x.r.ref.atividade)}<br><span style="font-size:11px;color:${COR.mut}">${esc(x.per ? [x.r.ref.desc, x.prio === 'O' ? 'se houver oportunidade' : 'atividade principal'].filter(Boolean).join(' · ') : [x.r.ref.pai, x.r.ref.disc].filter(Boolean).join(' · '))}</span>${(x.st === 'nao' || x.st === 'parc') && motP(x.r, dia) ? `<br><span style="font-size:12px;color:#8a1c12"><b>Motivo:</b> ${esc(motP(x.r, dia))}</span>` : ''}`)}${tdn(x.per ? (x.meta ? fm(x.meta) + '<br><span style="font-size:11px">meta</span>' : '—') : fm(x.prev))}${tdn(`<b>${fm(x.real)}</b>`)}${td(esc(x.r.ref.un))}${td(`<b style="color:${COR_A[x.st]}">${x.per ? esc(linhaAtiv(x).txt) : TXT_A[x.st]}</b>`, x.per ? '' : 'white-space:nowrap')}</tr>`).join('')}</table>`;
     if (FA.length || FM.length) out += `<p style="${F}font-size:13px;font-weight:700;margin:12px 0 4px">Executado fora da programação</p><table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${[...FA.map(x => [x.l, `${fm(x.q)} ${x.un}`, 'controles do app']), ...FM.map(r => [r.ref.atividade, r.ref.qtd ? `${fm(nn(r.ref.qtd))} ${r.ref.un || ''}` : '', r.ref.obs || ''])].map(l => `<tr>${td(esc(l[0]))}${tdn(esc(l[1]))}${td(esc(l[2]), `font-size:12px;color:${COR.mut}`)}</tr>`).join('')}</table>`;
   }
+  { const Dx = dadosRDO(dia);
+    if ((Dx.av || []).length) out += `<p style="${F}font-size:13px;margin:10px 0 4px">${Dx.av.map(a => `Avanço <b>${esc(a.g)}</b> (programação): dia <b style="color:#1e5aa8">${fmt(a.dia, 1)}%</b> · acumulado <b style="color:#1e5aa8">${fmt(a.acum, 1)}%</b>`).join(' &nbsp;|&nbsp; ')}</p>`;
+    for (const G of Dx.outras || []) out += h2(`Programação × executado (${esc(G.g)})`, '#7a7a72') + `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade programada')}${thn('Meta / Prog.')}${thn('Real')}${th('Un')}${th('Situação')}</tr>${G.L.map(x => `<tr>${td(`${esc(x.l)}${x.per ? `<br><span style="font-size:11px;color:${COR.mut}">${x.prio === 'O' ? 'se houver oportunidade' : 'atividade principal'}</span>` : ''}${x.mot ? `<br><span style="font-size:12px;color:#8a1c12"><b>Motivo:</b> ${esc(x.mot)}</span>` : ''}`)}${tdn(x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev))}${tdn(`<b>${fm(x.real)}</b>`)}${td(esc(x.un))}${td(`<b style="color:${COR_A[x.st]}">${esc(x.txt)}</b>`)}</tr>`).join('')}</table>`;
+    if ((Dx.base || []).length) out += `<p style="${F}font-size:12px;color:${COR.mut};margin:6px 0 0">Programação base: ${esc(Dx.base.join(' + '))}</p>`; }
   /* Por atividade */
   for (const m of MS) {
     const s = stats(m, dia), M = MODS[m];
@@ -619,6 +613,19 @@ function emailRDO(dia) {
       ${s.movDia.length > lim ? `<p style="${F}font-size:12px;color:${COR.mut}">… e mais ${s.movDia.length - lim} ${M.ums}.</p>` : ''}`;
     } else out += `<p style="${F}font-size:13px;color:${COR.mut};margin:10px 0 0">Sem avanço registrado ${ND}.</p>`;
   }
+  /* Panorama geral (percentuais) depois dos avanços do dia */
+  out += h2('Panorama geral da obra');
+  out += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border-spacing:0 10px;margin-top:6px"><tr>`;
+  MS.forEach((m, i) => { const s = stats(m, dia), sit = situacao(m), M = MODS[m], tot = s.total || 1;
+    out += `${i ? '<td width="8">&nbsp;</td>' : ''}<td width="${larg}" style="vertical-align:top;border:1px solid ${COR.lin};border-top:4px solid ${COR[m]};padding:12px 14px">
+    <div style="${F}font-size:14px;font-weight:700;color:${COR[m]}">${M.nome}</div>
+    <div style="${F}font-size:30px;font-weight:700;line-height:1.2;margin:4px 0">${fmt(pct(s.conc, s.total))}%</div>
+    <div style="${F}font-size:12px;color:${COR.mut};margin-bottom:8px">${s.conc} de ${s.total} ${M.ums} concluídos · etapas ${fmt(s.fis)}%</div>
+    ${barra([[sit.ok / tot * 100, COR.ok], [sit.and / tot * 100, COR.and], [sit.fail / tot * 100, COR.fail]], 12)}
+    <div style="${F}font-size:12px;margin-top:6px;line-height:1.6"><span style="color:${COR.ok}">■</span> ${sit.ok} concluídos &nbsp; <span style="color:${COR.and}">■</span> ${sit.and} em andamento &nbsp; <span style="color:#b5b5ae">■</span> ${sit.nini} não iniciados${sit.fail ? ` &nbsp; <span style="color:${COR.fail}">■</span>${sit.fail === 1 ? " 1 reprovado" : " " + sit.fail + " reprovados"}` : ''}</div>
+    ${s.mt ? `<div style="${F}font-size:12px;margin-top:6px">${linhaM(m, s.mt)}</div>` : ''}
+    <div style="${F}font-size:13px;margin-top:8px;padding-top:8px;border-top:1px solid ${COR.lin}"><b>${NDc}:</b> ${s.etDia} etapa(s) em ${s.movDia.length} ${M.ums}${s.concDia ? ` · <b style="color:${COR.ok}">${s.concDia} concluído(s)</b>` : ''}</div></td>`; });
+  out += `</tr></table>`;
   /* Testes e calibrações */
   const TT = testes(dia);
   if (TT.some(t => t.tot)) {
@@ -817,11 +824,24 @@ function etapaHTML(r, et, i, aberta) {
   }
   return `<div class="stp ${s === 'prog' ? 'emand' : s}" data-k="${et.k}"><div class="sh"><span class="sn">${i + 1}</span><span class="sl">${esc(rotE(et, r))}<small>${esc(SLAB[s])}${resumo ? ' · ' + esc(resumo) : ''}</small></span></div>${sug}${avT}
   <div class="seg" role="group" aria-label="${esc(rotE(et, r))}">${[['', 'Não iniciada'], ['prog', 'Em andamento'], ['ok', 'Feito'], ['na', 'N/A']].map(([v, l]) => `<button type="button" data-st="${v}" aria-pressed="${sel === v}"${pode('editar') ? '' : ' disabled'}>${l}</button>`).join('')}</div>
+  ${s !== 'ok' && s !== 'na' ? (e.pend ? `<div class="pdc">⚠ <b>Pendência:</b> ${esc(e.pend)} <span class="note">desde ${esc(brData(e.pendD || hojeDe(e.at || Date.now())))}</span>${pode('editar') ? ` · <button type="button" class="lnk" data-pnd="1">editar</button>` : ''}</div>` : pode('editar') ? `<button type="button" class="lnk pdl" data-pnd="1">⚠ Marcar pendência</button>` : '') : ''}
   ${et.dia && s !== 'na' ? `${s !== 'ok' ? '' : '<!--'}<form class="mdia" data-mdia="${et.k}"><input type="date" name="data" value="${hoje()}" aria-label="Data"><input name="qtd" inputmode="decimal" placeholder="Metros do dia" aria-label="Metros feitos no dia" required><button class="btn sm pri" type="submit">+ Lançar</button></form>${s !== 'ok' ? '' : '-->'}
   ${medsEt(r, et.k).length ? `<p class="note mdh">${medsEt(r, et.k).map(x => `${brData(x.data).slice(0, 5)}: ${fm(nn(x.qtd))} m${pode('editar') ? ` <button type="button" class="lnk" data-delmed="${x.k}" aria-label="Apagar">✕</button>` : ''}`).join(' · ')}</p>` : ''}` : ''}
   <details ${aberta ? 'open' : ''}><summary>${e.st === 'prog' ? 'Data de início e observação' : e.st === 'ok' ? 'Data, ' + (extras ? (et.x || []).map(f => f.l.toLowerCase()).join(', ') + ' e ' : '') + 'observação' : extras ? (et.x || []).map(f => f.l).join(', ') + ' e observação' : e.obs ? 'Ver observação' : 'Adicionar observação'}</summary>
   <div class="fields">${e.st === 'ok' ? campo({ k: 'data', l: 'Data de execução', t: 'date' }, e.data) : e.st === 'prog' ? campo({ k: 'ini', l: 'Data de início', t: 'date' }, e.ini) : ''}${extras}${campo({ k: 'obs', l: 'Observação', t: 'txt' }, e.obs)}</div>
   ${e.at ? `<p class="stamp">Atualizado por ${esc(e.by || '—')} em ${esc(quando(e.at))}</p>` : ''}</details></div>`;
+}
+/* Pendência marcada na etapa: só ela vai para a lista de pendências e para o RDO */
+function pendModal(id, k, et) {
+  const r = S.recs.get(id), e = r.et[k] || {};
+  modal(`<h3>⚠ Pendência · ${esc(r.ref.tag)}</h3><p class="note">${esc(rotE(et, r))}</p>
+  <form id="fPnd"><label class="fld"><span>O que está pendente</span><textarea name="tx" rows="3" class="inp" placeholder="Ex.: cabo rompido aguardando recomposição; falta material; aguardando liberação">${esc(e.pend || '')}</textarea></label>
+  <label class="fld"><span>Desde</span><input type="date" name="d" class="inp" value="${esc(e.pendD || hoje())}"></label>
+  <p class="note">A pendência sai no RDO e na lista de Pendências até ser removida ou até a etapa ficar Feita.</p>
+  <div class="row">${e.pend ? '<button class="btn del" type="button" id="pndDel">Remover</button>' : ''}<button class="btn" type="button" data-x>Cancelar</button><button class="btn pri" type="submit">Salvar</button></div></form>`);
+  $('#fPnd').onsubmit = ev => { ev.preventDefault(); const tx = String($('#fPnd [name=tx]').value || '').replace(/\s+/g, ' ').trim(); if (!tx) return toast('Descreva a pendência'); setEtapa(id, k, { pend: tx, pendD: $('#fPnd [name=d]').value || hoje() }); syncPendAuto(); fechaModal(); toast('Pendência marcada'); abrir(id, true); };
+  if ($('#pndDel')) $('#pndDel').onclick = () => { setEtapa(id, k, { pend: '' }); syncPendAuto(); fechaModal(); toast('Pendência removida'); abrir(id, true); };
+  $('#fPnd [name=tx]').focus();
 }
 function abrir(id, manter) {
   const r = S.recs.get(id); if (!vivo(r)) return;
@@ -849,11 +869,13 @@ function abrir(id, manter) {
       const cur = S.recs.get(id).et[k] || {}, p = { st: b.dataset.st };
       if (p.st === 'ok' && !cur.data) p.data = hoje();
       if (p.st === 'prog' && !cur.ini) p.ini = hoje();
+      if ((p.st === 'ok' || p.st === 'na') && cur.pend) { p.pend = ''; toast('Pendência encerrada com a etapa'); }
       if (p.st === 'ok' && k === 'lanc' && !cur.comp && r.ref.comp) p.comp = r.ref.comp;
       setEtapa(id, k, p);
       if (p.st === 'ok' && et.teste && !cur.res) { abrir(id, true); const d = pane.querySelector(`.stp[data-k="${k}"] details`); d.open = true; const c = d.querySelector('[name=cert]'); if (c) c.focus(); toast('Informe o nº e o resultado do teste'); }
       else abrir(id, true);
     };
+    for (const b of box.querySelectorAll('[data-pnd]')) b.onclick = () => pendModal(id, k, et);
     for (const inp of box.querySelectorAll('input,select,textarea')) if (!inp.closest('.mdia')) inp.onchange = () => { setEtapa(id, k, { [inp.name]: inp.value.trim() }); abrir(id, true); };
   }
   if (!pode('editar')) for (const el of pane.querySelectorAll('.stp input,.stp select,.stp textarea,#fref input,#fref select,#fMed input,#fMed select,#fMed button')) el.disabled = true;
@@ -1270,12 +1292,13 @@ function vRel() {
   const ult = []; for (let i = 0; i < 14; i++) ult.push(dataMenos(h, i));
   const sel = new Set(R.dias), ss = semanas().slice().sort(), dsSem = R.modo === 'semana' && R.seg ? diasDaSemana(R.seg) : [];
   if (R.modo === 'semana') { if (R.inclDia === undefined) R.inclDia = true; if (R.curva === undefined) R.curva = true; if (!R.cm) R.cm = 'so'; if (!R.cSel) R.cSel = []; const vd = dsSem.filter(d => d <= h); if (!R.diaDet || !vd.includes(R.diaDet)) R.diaDet = vd[vd.length - 1] || ''; }
-  const D = R.enx ? dadosRDO(dia, R.modo === 'semana' && R.seg ? { seg: R.seg, diaDet: R.inclDia && R.diaDet ? dadosRDO(R.diaDet) : null, curva: R.curva ? (R.cm === 'todas' ? ss : R.cm === 'esc' ? (R.cSel.length ? R.cSel : [R.seg]) : [R.seg]) : null } : {}) : null;
+  const segD = R.modo === 'dia' ? segunda(dia) : '', ssD = ss.filter(x => x <= segD), curvaDia = R.modo === 'dia' && R.curvaD && ssD.length ? (R.cmD === 'todas' ? ssD : ssD.includes(segD) ? [segD] : []) : [];
+  const D = R.enx ? dadosRDO(dia, R.modo === 'dia' ? (curvaDia.length ? { curva: curvaDia, curvaAte: dia } : {}) : R.modo === 'semana' && R.seg ? { seg: R.seg, diaDet: R.inclDia && R.diaDet ? dadosRDO(R.diaDet) : null, curva: R.curva ? (R.cm === 'todas' ? ss : R.cm === 'esc' ? (R.cSel.length ? R.cSel : [R.seg]) : [R.seg]) : null } : {}) : null;
   S.rdoD = D;
   const chipS = (on, attr, txt) => `<button type="button" class="chip" ${attr} aria-pressed="${on}" style="min-height:40px;font:inherit;font-size:14px;padding:6px 10px;cursor:pointer;${on ? 'background:#ffe600;color:#141414;border-color:#141414;font-weight:700' : 'background:none'}">${txt}</button>`;
   V.innerHTML = `<div class="h"><div><h1>Relatório para o RDO</h1><p class="sub">Avanço ${nd(dia)} (pela data informada em cada etapa) e avanço geral acumulado</p></div></div>
   <section class="card" style="margin-bottom:16px"><div class="seg" role="group" aria-label="Período do relatório" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr))">${[['dia', 'Dia'], ['varios', 'Vários dias'], ['periodo', 'Período'], ['semana', 'Semana'], ['geral', 'Geral (início até hoje)']].map(([v, l]) => `<button type="button" data-rm="${v}" aria-pressed="${R.modo === v}" style="padding:9px 2px;font-size:14px;line-height:1.15${v === 'geral' ? ';grid-column:span 2' : ''}">${l}</button>`).join('')}</div>
-   <div style="margin-top:10px">${R.modo === 'dia' ? `<label class="fld" style="max-width:220px;margin:0"><span>Dia do relatório</span><input type="date" id="rDia" value="${esc(S.dia || h)}"></label>`
+   <div style="margin-top:10px">${R.modo === 'dia' ? `<label class="fld" style="max-width:220px;margin:0"><span>Dia do relatório</span><input type="date" id="rDia" value="${esc(S.dia || h)}"></label>${R.enx && ssD.length ? `<label class="chk" style="margin-top:12px"><input type="checkbox" id="rCurvaD"${R.curvaD ? ' checked' : ''}> <span><b>Incluir a Curva S</b><br><span class="note">Programado × executado acumulado até o dia do relatório</span></span></label>${R.curvaD ? `<div class="seg" role="group" aria-label="Semanas na curva" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px">${[['so', 'Só a semana do dia'], ['todas', 'Desde a 1ª semana']].map(([v, l]) => `<button type="button" data-cmd="${v}" aria-pressed="${(R.cmD || 'so') === v}">${l}</button>`).join('')}</div>${!ssD.includes(segD) && R.cmD !== 'todas' ? `<p class="note" style="margin:6px 0 0">A semana deste dia não tem programação importada.</p>` : ''}` : ''}` : ''}`
     : R.modo === 'periodo' ? `<div class="row"><label class="fld" style="margin:0"><span>De</span><input type="date" id="rDe" value="${esc(R.de || segunda(h))}"></label><label class="fld" style="margin:0"><span>Até</span><input type="date" id="rAte" value="${esc(R.ate || h)}"></label></div>`
     : R.modo === 'varios' ? `<p class="note" style="margin:0 0 6px">Toque nos dias que entram no relatório (o número é a quantidade de lançamentos do dia).</p><div class="chips" style="justify-content:flex-start">${ult.map(d => `<button type="button" class="chip" data-rd="${d}" aria-pressed="${sel.has(d)}" style="min-height:40px;font:inherit;font-size:14px;padding:6px 10px;cursor:pointer;${sel.has(d) ? 'background:#ffe600;color:#141414;border-color:#141414;font-weight:700' : 'background:none'}">${esc(diaCurto(d))}${cont[d] ? ` · ${cont[d]}` : ''}</button>`).join('')}</div>
       <div class="row" style="margin-top:8px"><label class="fld" style="margin:0"><span>Outro dia</span><input type="date" id="rMais"></label><button class="btn sm" type="button" id="rLimpa">Limpar seleção</button></div>`
@@ -1309,6 +1332,8 @@ function vRel() {
   if ($('#rInclDia')) $('#rInclDia').onchange = e => { R.inclDia = e.target.checked; vRel(); };
   if ($('#rCurva')) $('#rCurva').onchange = e => { R.curva = e.target.checked; vRel(); };
   $('#rEnx').onchange = e => { R.enx = e.target.checked; vRel(); };
+  if ($('#rCurvaD')) $('#rCurvaD').onchange = e => { R.curvaD = e.target.checked; vRel(); };
+  for (const b of V.querySelectorAll('[data-cmd]')) b.onclick = () => { R.cmD = b.dataset.cmd; vRel(); };
   for (const b of V.querySelectorAll('[data-rm]')) b.onclick = () => { R.modo = b.dataset.rm; if (R.modo === 'varios' && !R.dias.length) R.dias = [S.dia || h]; vRel(); };
   for (const b of V.querySelectorAll('[data-rd]')) b.onclick = () => { const d = b.dataset.rd; R.dias = R.dias.includes(d) ? R.dias.filter(x => x !== d) : [...R.dias, d]; vRel(); };
   if ($('#rMais')) $('#rMais').onchange = e => { const d = e.target.value; if (d && !R.dias.includes(d)) R.dias = [...R.dias, d]; vRel(); };
@@ -1626,7 +1651,7 @@ function autoPendencias() {
     const base = { tag: r.ref.tag, itemId: r.id, modulo: m, abertura: x.data || hojeDe(x.at || Date.now()) };
     if (s === 'fail') A.set(`${r.id}|${et.k}|rep`, { ...base, categoria: 'Teste reprovado', prioridade: 'Alta', titulo: `${et.l}: reprovado${x.cert ? ' (rel. ' + x.cert + ')' : ''}${x.obs ? ' – ' + x.obs : ''}` });
     else if (s === 'and') A.set(`${r.id}|${et.k}|anal`, { ...base, categoria: 'Resultado em análise', prioridade: 'Média', titulo: `${et.l}: executado, aguardando resultado${x.cert ? ' (rel. ' + x.cert + ')' : ''}` });
-    else if (s === '' && x.obs && !x.auto) A.set(`${r.id}|${et.k}|obs`, { ...base, categoria: 'Observação de campo', prioridade: 'Média', abertura: hojeDe(x.at || Date.now()), titulo: `${et.l} pendente: ${x.obs}` });
+    if (x.pend && s !== 'ok' && s !== 'na' && s !== 'fail') A.set(`${r.id}|${et.k}|pend`, { ...base, categoria: 'Pendência de campo', prioridade: 'Média', abertura: x.pendD || hojeDe(x.at || Date.now()), titulo: `${et.l}: ${x.pend}` });
   }
   return A;
 }
@@ -1640,6 +1665,7 @@ function syncPendAuto() {
     else if (r.ref.status === 'Concluída' && r.ref.autoFechada) { r.ref = { ...r.ref, ...p, status: 'Aberta', autoFechada: 0, conclusao: '', reaberta: d }; r.refAt = now; tocar(r); n++; }
     else if (r.ref.status === 'Aberta' && r.ref.titulo !== p.titulo) { r.ref = { ...r.ref, titulo: p.titulo }; r.refAt = now; tocar(r); }
   }
+  for (const r of pends()) if (r.ref.origem === 'auto' && /\|obs$/.test(r.ref.key || '')) { r.ref = { ...r.ref, _del: 1 }; r.refAt = now; tocar(r); n++; }
   for (const r of pends()) if (r.ref.origem === 'auto' && r.ref.status === 'Aberta' && !A.has(r.ref.key)) { r.ref = { ...r.ref, status: 'Concluída', conclusao: d, autoFechada: 1 }; r.refAt = now; tocar(r); n++; }
   return n;
 }
@@ -1769,7 +1795,7 @@ const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const dSem = d => DSEM[new Date(d + 'T12:00:00').getDay()];
 const pad2 = n => String(n).padStart(2, '0');
 const segunda = d => { const x = new Date(d + 'T12:00:00'), k = (x.getDay() + 6) % 7; x.setDate(x.getDate() - k); return `${x.getFullYear()}-${pad2(x.getMonth() + 1)}-${pad2(x.getDate())}`; };
-const ehEI = d => /eletric|instrument|automac|telecom|fibra/.test(norm(d));
+const ehEI = d => /eletric|instrument|automac|telecom|fibra|^e i$/.test(norm(d));
 function paraData(c, ano) {
   const v = c && c.v;
   if (v instanceof Date && !isNaN(v)) { const x = new Date(v.getTime() + 12 * 3600e3); return `${x.getFullYear()}-${pad2(x.getMonth() + 1)}-${pad2(x.getDate())}`; }
@@ -1819,13 +1845,15 @@ function lerProgramacao(abas) {
 function fontesDisp() {
   const F = [['manual', 'Lançar o realizado à mão'], ['cabos_m', 'Cabos: metros lançados'], ['cabos_m:Fibra óptica', 'Fibra óptica: metros lançados']];
   for (const t of MODS.infra.filtro.o) F.push(['infra_m:' + t, 'Infraestrutura: metros de ' + t.toLowerCase()]);
+  F.push(['mont:instr', 'Instrumentos: montagem = instalação no local (nº de itens com avanço no dia)']);
   F.push(['equip_u', 'Equipamentos: unidades montadas (produção)']);
   for (const t of TIPOS_EQ) F.push(['equip_u:' + t, 'Equipamentos: unidades montadas de ' + t.toLowerCase()]);
   for (const m of Object.keys(MODS)) for (const e of MODS[m].etapas) F.push([`etapa:${m}:${e.k}`, `${MODS[m].curto}: ${e.l} (nº de itens)`]);
+  for (const k of ['vala', 'forma', 'concr', 'reat']) { const e = MODS.infra.etapas.find(x => x.k === k); if (e) for (const [px, l] of [['BD-EA', 'elétrica e iluminação'], ['BD-IG', 'instrumentação']]) F.push([`etapa:infra:${k}:~${px}`, `Banco de dutos: ${e.l} · só bancos ${px} (${l})`]); }
   F.push(['etapa:equip:base:Poste de iluminação', 'Postes: base / fundação liberada (nº)'], ['etapa:equip:mont:Poste de iluminação', 'Postes: montagem (nº)'], ['etapa:cabos:teste:Fibra óptica', 'Fibra óptica: cabos testados / OTDR (nº)']);
   return F;
 }
-const rotFonte = f => { if (String(f).startsWith('tag:')) { const r = S.recs.get(f.slice(4)); return vivo(r) ? `Item do app ${r.ref.tag} (montagem completa${r.mod === 'instr' ? ', exceto teste de malha' : ''})` : 'Item do app (não encontrado)'; } return (fontesDisp().find(x => x[0] === f) || [f, f])[1]; };
+const rotFonte = f => { if (String(f).startsWith('tag:')) { const r = S.recs.get(f.slice(4)); return vivo(r) ? `Item do app ${r.ref.tag} (montagem completa${r.mod === 'instr' ? ', exceto teste de malha' : ''})` : 'Item do app (não encontrado)'; } const m = /^(.*):~(.+)$/.exec(f); if (m) { const b = (fontesDisp().find(x => x[0] === m[1]) || [m[1], m[1]])[1]; return `${b} · só bancos ${m[2]}${m[2] === 'BD-EA' ? ' (elétrica e iluminação)' : m[2] === 'BD-IG' ? ' (instrumentação)' : ''}`; } return (fontesDisp().find(x => x[0] === f) || [f, f])[1]; };
 function sugerirFonte(a, pai = '') {
   const ft = fonteTag(a); if (ft) return ft;
   const t = norm(a), tpai = norm(pai);
@@ -1839,9 +1867,16 @@ function sugerirFonte(a, pai = '') {
   const tp = /spda|aterramento/.test(t + ' ' + tpai) ? 'Poste de SPDA' : /concession/.test(t) ? 'Poste da concessionária' : 'Poste de iluminação';
   if (/poste/.test(t) && /concret/.test(t)) return 'etapa:equip:base:' + tp;
   if (/poste/.test(t) && /montagem|instalac|icamento|levantamento/.test(t)) return 'equip_u:' + tp;
+  if (/caixa/.test(t) && /passagem|inspec/.test(t)) { if (/reaterr/.test(t)) return 'etapa:infra:creat'; if (/tampa/.test(t)) return 'etapa:infra:ctampa'; if (/instalac|montagem|assentamento/.test(t)) return 'etapa:infra:cinst'; }
+  const dBD = '';
+  if (/abertura/.test(t) && /vala/.test(t)) return 'etapa:infra:vala' + dBD;
+  if (/forma/.test(t) && /duto|banco|envelop|vala/.test(t)) return 'etapa:infra:forma' + dBD;
+  if (/envelopamento/.test(t) || (/concret/.test(t) && /duto|banco|envelop/.test(t))) return 'etapa:infra:concr' + dBD;
+  if (/reaterr/.test(t) && /vala|envelop|duto|banco/.test(t)) return 'etapa:infra:reat' + dBD;
   if (/teste/.test(t) && /tub/.test(t)) return 'etapa:instr:ttub';
   if (/montagem/.test(t) && /tub/.test(t)) return 'etapa:instr:proc';
   if (/calibrac/.test(t)) return 'etapa:instr:calib';
+  if (/montagem (de |dos )?instrumento|instalacao (de |dos )?instrumento/.test(t)) return 'mont:instr';
   if (/malha/.test(t)) return 'etapa:instr:tmalha';
   if (/plaqueta/.test(t)) return 'etapa:instr:plaq';
   if (/amarrac/.test(t)) return 'etapa:cabos:amar';
@@ -1849,14 +1884,17 @@ function sugerirFonte(a, pai = '') {
   if (/megger|isolac|teste (de |dos )?cabo/.test(t)) return 'etapa:cabos:teste';
   return 'manual';
 }
-function realAuto(f, d) {
+/* Filtro da fonte: tipo, disciplina ou, com "~", o início da TAG (ex.: ~BD-EA = bancos de elétrica) */
+const casaC = (r, c) => !c || r.ref.tipo === c || r.ref.disc === c || (c[0] === '~' && c.slice(1).split('|').some(px => String(r.ref.tag || '').toUpperCase().startsWith(px)));
+function realAuto(f, d, un) {
   if (!f || f === 'manual') return null;
   if (f.startsWith('tag:')) { const i = infoTag(f, d); return i ? i.real : 0; }
   const [tipo, a, b, c] = f.split(':');
   if (tipo === 'cabos_m') return doMod('cabos').filter(r => !a || r.ref.disc === a).reduce((s, r) => s + metrosItem(r, d).d, 0);
   if (tipo === 'infra_m') return doMod('infra').filter(r => !a || r.ref.tipo === a).reduce((s, r) => s + metrosItem(r, d).d, 0);
   if (tipo === 'equip_u') return doMod('equip').filter(r => !a || r.ref.tipo === a).reduce((s, r) => s + (metrosItem(r, d).ud || 0), 0);
-  if (tipo === 'etapa' && MODS[a]) { const et = MODS[a].etapas.find(e => e.k === b); if (!et) return 0; return doMod(a).filter(r => (!c || (r.ref.tipo === c || r.ref.disc === c)) && estado(et, r.et[b]) === 'ok' && r.et[b].data === d).length; }
+  if (tipo === 'mont' && a === 'instr') return doMod('instr').filter(r => { const x = r.et.local || {}, s2 = estado(MODS.instr.etapas.find(e => e.k === 'local'), x); return (s2 === 'ok' && x.data === d) || (s2 === 'prog' && x.ini === d); }).length;
+  if (tipo === 'etapa' && MODS[a]) { const et = MODS[a].etapas.find(e => e.k === b); if (!et) return 0; if (et.dia && /^m/i.test(un || '')) return doMod(a).filter(r => casaC(r, c)).reduce((s, r) => s + somaEt(r, b, d), 0); return doMod(a).filter(r => casaC(r, c) && estado(et, r.et[b]) === 'ok' && r.et[b].data === d).length; }
   return 0;
 }
 const ativs = () => doMod('prog').filter(r => r.ref.tipo === 'ativ');
@@ -1864,23 +1902,45 @@ const ativs = () => doMod('prog').filter(r => r.ref.tipo === 'ativ');
 const motDia = (r, d) => { const x = (r.et || {})['mot_' + d]; return x && x.st === 'mot' && x.tx ? x.tx : ''; };
 const motP = (r, p) => { const ds = diasP(p), ks = ds ? ds.map(d => 'mot_' + d) : Object.keys(r.et || {}).filter(k => k.startsWith('mot_') && k.slice(4) <= fimP(p)); return [...new Set(ks.map(k => (r.et || {})[k]).filter(x => x && x.st === 'mot' && x.tx).map(x => x.tx))].join(' / '); };
 const motivosUsados = () => [...new Set(ativs().flatMap(r => Object.entries(r.et || {}).filter(([k, x]) => k.startsWith('mot_') && x && x.st === 'mot' && x.tx).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).map(([, x]) => x.tx)))].slice(0, 5);
+/* Banco de dutos: só separa por disciplina quando a semana tem mais de uma atividade da mesma etapa com disciplinas diferentes.
+   Elétrica → BD-EA; instrumentação → BD-IG (+ BD-FO, se não houver atividade própria da fibra); fibra → BD-FO. */
+function discAtiv(r) { const t = norm((r.ref.atividade || '') + ' ' + (r.ref.pai || '')), fo = /fibra|optic/.test(t), i = /instrument|sinais/.test(t), e = /eletric|forca|ilumin/.test(t); return fo && !e ? 'FO' : i && !e ? 'IG' : e && !i ? 'EA' : ''; }
+function fonteEf(r) {
+  const f = r.ref.fonte || ''; if (!/^etapa:infra:(vala|forma|concr|reat)$/.test(f)) return f;
+  const my = discAtiv(r); if (!my) return f;
+  const ds = new Set(doMod('prog').filter(o => o.id !== r.id && o.ref.tipo === 'ativ' && o.ref.seg === r.ref.seg && o.ref.fonte === f).map(discAtiv).filter(Boolean));
+  if (![...ds].some(x => x !== my)) return f;
+  return f + ':~' + (my === 'EA' ? 'BD-EA' : my === 'FO' ? 'BD-FO' : 'BD-IG' + (ds.has('FO') ? '' : '|BD-FO'));
+}
 function realDe(r, d) {
   const x = r.et['r_' + d];
   if (x && x.st === 'real') return { q: nn(x.qtd), src: 'manual' };
-  const a = realAuto(r.ref.fonte, d);
+  const a = realAuto(fonteEf(r), d, r.ref.un);
   return a == null ? { q: 0, src: 'vazio' } : { q: Math.round(a * 100) / 100, src: 'app' };
 }
+/* ---------- Programação por período (e-mail da contratada ou lançada à mão) ---------- */
+const listaDias = (a, b) => { const o = []; for (let d = a; d && b && d <= b && o.length < 62; d = addD(d, 1)) o.push(d); return o; };
+const discGrupo = d => ehEI(d) ? 'E&I' : /mec/.test(norm(d)) ? 'Mecânica' : 'Civil';
+const acompOn = r => r.ref.acomp != null ? !!r.ref.acomp : ehEI(r.ref.disc);
+function execDia(r, d) { const q = realDe(r, d).q; return { q, ex: q > 0 || ((r.et || {})['x_' + d] || {}).st === 'ok' }; }
+function linhaPerDia(r, d) {
+  const meta = nn(r.ref.meta), x = execDia(r, d); let acum = 0;
+  for (const dd of listaDias(r.ref.ini, d)) if (dd <= hoje()) acum += execDia(r, dd).q;
+  acum = Math.round(acum * 100) / 100;
+  const st = d > hoje() ? 'prog' : meta ? (acum >= meta - 1e-9 ? 'ok' : x.q > 0 ? 'parc' : 'nao') : (x.ex ? 'ok' : 'nao');
+  return { r, prev: meta, real: x.q, ex: x.ex, acum, meta, per: true, prio: r.ref.prio || 'P', src: 'manual', st, det: '' };
+}
 function progDia(d) {
-  return ativs().filter(r => r.ref.prev && r.ref.prev[d] > 0).map(r => {
+  return [...ativs().filter(r => !r.ref.per && r.ref.prev && r.ref.prev[d] > 0).map(r => {
     const prev = r.ref.prev[d], rl = realDe(r, d);
     let st = d > hoje() ? 'prog' : rl.q >= prev - 1e-9 ? 'ok' : rl.q > 0 ? 'parc' : 'nao', det = '';
     if (st === 'nao' && rl.src === 'app' && (r.ref.fonte || '').startsWith('tag:')) { const i = infoTag(r.ref.fonte, d); if (i && i.mexeu) { st = 'parc'; det = `${i.mt.n} de ${i.mt.tot} etapas`; } }
     return { r, prev, real: rl.q, src: rl.src, st, det };
-  }).sort((a, b) => ehEI(b.r.ref.disc) - ehEI(a.r.ref.disc) || (a.r.ref.disc || '').localeCompare(b.r.ref.disc || '') || (a.r.ref.atividade || '').localeCompare(b.r.ref.atividade || ''));
+  }), ...ativs().filter(r => r.ref.per && d >= r.ref.ini && d <= r.ref.fim).map(r => linhaPerDia(r, d))].sort((a, b) => ehEI(b.r.ref.disc) - ehEI(a.r.ref.disc) || (a.r.ref.disc || '').localeCompare(b.r.ref.disc || '') || (a.r.ref.atividade || '').localeCompare(b.r.ref.atividade || ''));
 }
 function aderencia(lista) {
-  const p = lista.filter(x => x.st !== 'prog'), o = { n: p.length, ok: 0, parc: 0, nao: 0, sp: 0, sr: 0 };
-  for (const x of p) { o[x.st]++; o.sp += x.prev; o.sr += Math.min(x.real, x.prev); }
+  const p = lista.filter(x => x.st !== 'prog' && !(x.per && x.prio === 'O')), o = { n: p.length, ok: 0, parc: 0, nao: 0, sp: 0, sr: 0 };
+  for (const x of p) { o[x.st]++; if (!x.per) { o.sp += x.prev; o.sr += Math.min(x.real, x.prev); } else if (x.meta) { o.sp += x.meta; o.sr += Math.min(x.acum, x.meta); } }
   o.pAtiv = pct(o.ok, o.n); o.pQtd = pct(o.sr, o.sp); return o;
 }
 /* Executado nos controles que não tem atividade programada correspondente no dia */
@@ -1896,10 +1956,10 @@ function foraAuto(d, lista) {
 }
 function progP(p) {
   if (!ehPer(p)) return progDia(p);
-  const ds = diasP(p) || [...new Set(ativs().flatMap(r => Object.keys(r.ref.prev || {})))].filter(d => d <= fimP(p)).sort();
+  const ds = diasP(p) || [...new Set(ativs().flatMap(r => r.ref.per ? listaDias(r.ref.ini, r.ref.fim) : Object.keys(r.ref.prev || {})))].filter(d => d <= fimP(p)).sort();
   const A = new Map();
-  for (const d of ds) for (const x of progDia(d)) { const o = A.get(x.r.id) || { r: x.r, prev: 0, real: 0, src: x.src }; o.prev += x.prev; o.real += x.real; A.set(x.r.id, o); }
-  return [...A.values()].map(o => ({ ...o, st: o.real >= o.prev - 1e-9 ? 'ok' : o.real > 0 ? 'parc' : 'nao' }));
+  for (const d of ds) for (const x of progDia(d)) { if (x.st === 'prog') continue; const o = A.get(x.r.id) || { r: x.r, prev: 0, real: 0, src: x.src, per: x.per, prio: x.prio, meta: x.meta, ex: false }; if (x.per) { o.prev = x.meta; o.acum = x.acum; o.ex = o.ex || x.ex; } else o.prev += x.prev; o.real += x.real; A.set(x.r.id, o); }
+  return [...A.values()].map(o => ({ ...o, st: o.per ? (o.meta ? (o.acum >= o.meta - 1e-9 ? 'ok' : o.real > 0 ? 'parc' : 'nao') : o.ex ? 'ok' : 'nao') : o.real >= o.prev - 1e-9 ? 'ok' : o.real > 0 ? 'parc' : 'nao' }));
 }
 function diasComAvanco(ate) {
   const D = new Set();
@@ -1918,15 +1978,163 @@ const semanas = () => [...new Set(doMod('prog').filter(r => r.ref.tipo === 'sema
 const diasDaSemana = seg => [...new Set(doMod('prog').filter(r => r.ref.tipo === 'semana' && r.ref.seg === seg).flatMap(r => r.ref.dias || []))].sort();
 const COR_A = { ok: '#1f7a3a', parc: '#c98a00', nao: '#c0261b', prog: '#8a8a84' }, TXT_A = { ok: 'Atendida', parc: 'Parcial', nao: 'Não atendida', prog: 'Programada' };
 
+
+/* ---------- Nova programação: Excel, texto do e-mail ou lançamento manual ---------- */
+const UNS = { metro: 'm', metros: 'm', m: 'm', m2: 'm²', 'm²': 'm²', m3: 'm³', 'm³': 'm³', un: 'un', unidade: 'un', unidades: 'un', peca: 'un', pecas: 'un' };
+function discDoTexto(t) { const n = norm(t); return /instrument|eletric|cabo|eletroduto|eletrocalha|banco de dutos|spda|malha de aterramento|iluminac|luminar|fibra|painel|cftv/.test(n) ? 'E&I' : /tubulac|solda|mecanic|tanque|bomba|compressor/.test(n) ? 'Mecânica' : 'Civil'; }
+const frase = t => { const w = String(t || '').trim().split(/(\s+)/).map((x, i) => /^[A-ZÀ-Ú0-9]{2,}$/.test(x.replace(/[^\wÀ-Ú]/g, '')) ? x : x.toLowerCase()).join(''); return w.charAt(0).toUpperCase() + w.slice(1); };
+function lerProgEmail(txt) {
+  const T = String(txt || '').replace(/\r/g, '').replace(/\u00a0/g, ' '), L = T.split('\n'), bul = /^\s*(?:[•●▪◦\-–*]|\d+[.)])\s+/;
+  const at = [], ef = { grupos: [], equip: [], apoio: [] }; let modo = '', prio = 'P', cur = null, g = null;
+  for (const raw of L) {
+    const t = raw.trim(), n = norm(t); if (!t) { cur = null; continue; }
+    if (!bul.test(t) && /^atividades? principa/.test(n)) { modo = 'at'; prio = 'P'; cur = null; continue; }
+    if (!bul.test(t) && /oportunidade|caso surja|se houver/.test(n)) { modo = 'at'; prio = 'O'; cur = null; continue; }
+    if (!bul.test(t) && /^efetivo/.test(n)) { modo = 'ef'; cur = null; continue; }
+    if (!bul.test(t) && /^equipe/.test(n)) { const m = /(\d+)\s*colaborador/.exec(n); g = { nome: /etam/.test(n) ? 'Etam' : 'Equipe', n: m ? +m[1] : 0, itens: [] }; ef.grupos.push(g); modo = 'ef'; cur = null; continue; }
+    if (!bul.test(t) && /^equipamento/.test(n)) { modo = 'eq'; continue; }
+    if (!bul.test(t) && /^apoio/.test(n)) { modo = 'ap'; continue; }
+    if (modo === 'ef' || modo === 'eq' || modo === 'ap') { if (bul.test(t)) { const it = t.replace(bul, '').replace(/[;.]\s*$/, '').trim(); (modo === 'eq' ? ef.equip : modo === 'ap' ? ef.apoio : g ? g.itens : ef.equip).push(it); } else modo = 'fim'; continue; }
+    if (modo === '' && bul.test(t)) modo = 'at';
+    if (modo !== 'at') continue;
+    if (bul.test(t)) { cur = { tx: t.replace(bul, ''), prio }; at.push(cur); } else if (cur) cur.tx += ' ' + t; else modo = 'fim';
+  }
+  const A = at.map(o => {
+    const tx = o.tx.replace(/\s+/g, ' ').replace(/[;.]\s*$/, '').trim(), k = tx.indexOf(':'), nome = (k > 0 ? tx.slice(0, k) : tx).trim(); let desc = k > 0 ? tx.slice(k + 1).trim() : '';
+    const mm = /meta de ([\d.,]+)\s*(metros?|m2|m²|m3|m³|m|unidades?|un|pe[cç]as?)\b/i.exec(tx); desc = desc.replace(/,?\s*(com )?meta de.*$/i, '').replace(/^continuidade (das?|do) /i, m => m.charAt(0).toUpperCase() + m.slice(1));
+    const disc = discDoTexto(tx), fonte = disc === 'E&I' ? sugerirFonte(nome + ' ' + desc) : 'manual';
+    return { nome, desc: desc ? frase(desc) : '', prio: o.prio, disc, acomp: disc === 'E&I', meta: mm ? num(mm[1]) : '', un: mm ? (UNS[norm(mm[2]).replace(/ /g, '')] || 'm') : /^etapa:infra|infra_m|cabos_m/.test(fonte) ? 'm' : '', fonte, aviso: disc !== 'E&I' && /aterramento/.test(norm(tx)) ? 'aterro' : '' };
+  });
+  const elet = ef.grupos.flatMap(x => x.itens).filter(x => /eletricist/i.test(x)).map(x => (/^\d+/.exec(x) || ['1'])[0]).reduce((a, b) => a + +b, 0);
+  const resumo = [ef.grupos.map(x => `${x.nome} ${x.n}`).join(' + '), elet ? `${elet} eletricista${elet > 1 ? 's' : ''}` : '', ...ef.equip.map(x => x.replace(/^0+(\d)/, '$1').toLowerCase())].filter(Boolean).join(' · ');
+  const linhas = [...ef.grupos.map(x => `${x.nome}: ${x.n} colaboradores${x.itens.length ? ' (' + x.itens.map(i => i.toLowerCase()).join(', ') + ')' : ''}`), ef.equip.length ? 'Equipamentos: ' + ef.equip.map(i => i.toLowerCase()).join(', ') : '', ef.apoio.length ? 'Apoio: ' + ef.apoio.map(i => i.toLowerCase()).join(', ') : ''].filter(Boolean);
+  let ini = '', fim = ''; const pm = /(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s*(?:a|até|ate)\s*(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/i.exec(T);
+  if (pm) { const y0 = +hoje().slice(0, 4), mk = (d, m, y) => { let a = y ? (+y < 100 ? 2000 + +y : +y) : y0; let x = `${a}-${pad2(+m)}-${pad2(+d)}`; if (!y && x < addD(hoje(), -120)) x = `${a + 1}-${pad2(+m)}-${pad2(+d)}`; return x; }; ini = mk(pm[1], pm[2], pm[3]); fim = mk(pm[4], pm[5], pm[6]); if (fim < ini) fim = mk(pm[4], pm[5], String(+ini.slice(0, 4) + 1)); }
+  return { A, efetivo: resumo ? { resumo, linhas } : null, ini, fim };
+}
+function novaProg() {
+  modal(`<h3>Nova programação</h3><p class="sub">Como a contratada enviou?</p>
+  <div class="list" style="margin-top:10px">
+   <button class="it" type="button" id="npX"><span><b>📊 Importar planilha Excel</b><span class="d">Formato de sempre (colunas fixas)</span></span></button>
+   <button class="it" type="button" id="npE"><span><b>✉️ Colar texto do e-mail</b><span class="d">O app separa as atividades e você confere</span></span></button>
+   <button class="it" type="button" id="npM"><span><b>✏️ Lançar manualmente</b><span class="d">Uma atividade por vez</span></span></button></div>
+  <div class="row" style="margin-top:12px"><button class="btn" type="button" data-x>Cancelar</button></div>`);
+  $('#npX').onclick = () => { fechaModal(); $('#pgArq').click(); };
+  $('#npE').onclick = () => progEmailModal();
+  $('#npM').onclick = () => progManualModal();
+}
+const chipSel = (nome, ops, v) => `<span class="segs" data-grp="${nome}">${ops.map(([k, l]) => `<button type="button" class="chip${k === v ? ' on' : ''}" data-v="${esc(k)}">${esc(l)}</button>`).join('')}</span>`;
+function progEmailModal(st = {}) {
+  modal(`<h3>Colar texto do e-mail</h3><p class="sub">Nova programação</p>
+  <form id="fPE" class="fields" style="margin-top:10px">
+   <label class="fld"><span>Período · de</span><input type="date" name="ini" value="${esc(st.ini || '')}"></label><label class="fld"><span>até</span><input type="date" name="fim" value="${esc(st.fim || '')}"></label>
+   <label class="fld" style="grid-column:1/-1"><span>Origem</span><input name="origem" value="${esc(st.origem || '')}" placeholder="Ex.: E-mail Etam 17/12"></label>
+   <label class="fld" style="grid-column:1/-1"><span>Texto colado</span><textarea name="tx" rows="9" class="inp" placeholder="Cole aqui o corpo do e-mail com a programação">${esc(st.tx || '')}</textarea></label></form>
+  <p class="note">O app lê as linhas que começam com "•" depois de "Atividade principal" e "caso surja oportunidade", a meta (ex.: "meta de 400 metros") e o efetivo. Se o período estiver no texto, as datas são preenchidas sozinhas.</p>
+  <div class="row"><button class="btn" type="button" data-x>Cancelar</button><button class="btn pri" type="button" id="peLer">Identificar atividades</button></div>`);
+  const tx = $('#fPE [name=tx]'); tx.oninput = () => { const R = lerProgEmail(tx.value); if (R.ini && !$('#fPE [name=ini]').value) { $('#fPE [name=ini]').value = R.ini; $('#fPE [name=fim]').value = R.fim; } };
+  $('#peLer').onclick = () => {
+    const fd = Object.fromEntries(new FormData($('#fPE'))), R = lerProgEmail(fd.tx);
+    fd.ini = fd.ini || R.ini; fd.fim = fd.fim || R.fim || fd.ini;
+    if (!R.A.length) return toast('Não encontrei atividades. Confira se as linhas começam com "•".', 5000);
+    if (!fd.ini) return toast('Informe o período da programação', 4000);
+    progConferir({ ...fd, origem: String(fd.origem || '').trim() || 'E-mail da contratada', A: R.A, efetivo: R.efetivo, via: 'email' });
+  };
+}
+function cardConf(a, i) {
+  const F = fontesDisp();
+  return `<section class="card cf${a.acomp ? ' on' : ''}" data-i="${i}" style="margin-top:10px;padding:14px">
+  <div class="row" style="justify-content:space-between;flex-wrap:nowrap;align-items:flex-start"><div><b style="font-size:17px">${esc(a.nome)}</b>${a.desc ? `<div class="note">${esc(a.desc)}</div>` : ''}</div>
+  <label class="sw" title="Acompanhar no RDO"><input type="checkbox" data-k="acomp"${a.acomp ? ' checked' : ''}><i></i></label></div>
+  <div class="row" style="margin-top:8px;gap:6px;justify-content:flex-start">${chipSel('disc', [['E&I', 'E&I'], ['Civil', 'Civil'], ['Mecânica', 'Mecânica']], a.disc)}${chipSel('prio', [['P', 'Principal'], ['O', 'Se houver oportunidade']], a.prio)}</div>
+  ${a.aviso === 'aterro' && a.disc !== 'E&I' ? `<div class="pdc" style="background:#fff8c5;border-color:#c98a00">⚠ "Aterramento" aqui foi entendido como <b>aterro (reaterro)</b>, não malha de aterramento. <button type="button" class="lnk" data-malha="${i}">É malha de aterramento</button></div>` : ''}
+  <div class="fields" style="margin-top:8px"><label class="fld"><span>Meta no período (opcional)</span><input data-k="meta" inputmode="decimal" value="${esc(a.meta === '' ? '' : fm(a.meta))}" placeholder="Ex.: 400"></label><label class="fld"><span>Unidade</span><input data-k="un" value="${esc(a.un)}" placeholder="m, un…"></label>
+  ${a.disc === 'E&I' ? `<label class="fld" style="grid-column:1/-1"><span>Realizado vem de</span><select data-k="fonte">${F.map(([k, l]) => `<option value="${esc(k)}"${k === (a.fonte || 'manual') ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : ''}</div></section>`;
+}
+function progConferir(C) {
+  const dias = listaDias(C.ini, C.fim);
+  const tela = () => {
+    modal(`<h3>Conferir atividades</h3><p class="sub">${brData(C.ini).slice(0, 5)} a ${brData(C.fim).slice(0, 5)} · ${C.A.length} encontrada(s) · ${esc(C.origem)}</p>
+    ${C.A.map(cardConf).join('')}
+    <p class="note" style="text-align:center;margin-top:8px">Chave ligada = acompanhar no meu RDO</p>
+    <div class="row"><button class="btn" type="button" id="cfVolta">Voltar</button><button class="btn pri" type="button" id="cfOk">Salvar programação (${dias.length} dia${dias.length > 1 ? 's' : ''})</button></div>`);
+    for (const c of $('#mbox').querySelectorAll('.cf')) {
+      const a = C.A[+c.dataset.i];
+      for (const g of c.querySelectorAll('.segs')) for (const b of g.querySelectorAll('[data-v]')) b.onclick = () => { a[g.dataset.grp] = b.dataset.v; if (g.dataset.grp === 'disc') { if (a.disc === 'E&I') { a.fonte = sugerirFonte(a.nome + ' ' + a.desc); a.acomp = true; } else a.fonte = 'manual'; } tela(); };
+      for (const i of c.querySelectorAll('[data-k]')) i.onchange = () => { const k = i.dataset.k; a[k] = i.type === 'checkbox' ? i.checked : k === 'meta' ? (String(i.value).trim() ? num(i.value) : '') : i.value; if (k === 'acomp') c.classList.toggle('on', i.checked); };
+    }
+    for (const b of $('#mbox').querySelectorAll('[data-malha]')) b.onclick = () => { const a = C.A[+b.dataset.malha]; a.disc = 'E&I'; a.aviso = ''; a.acomp = true; a.fonte = 'manual'; tela(); };
+    $('#cfVolta').onclick = () => progEmailModal(C);
+    $('#cfOk').onclick = () => { salvarProgPer(C); fechaModal(); toast(`Programação salva · ${C.A.length} atividade(s)`); S.progSeg = segunda(C.ini); S.progDia = ''; vProg(); };
+  };
+  tela();
+}
+function salvarProgPer(C) {
+  const now = Date.now(), dias = listaDias(C.ini, C.fim), seg = segunda(C.ini), wid = `prog:per:${C.ini}:${C.fim}:${compacto(C.origem).slice(0, 24)}`, W = S.recs.get(wid);
+  tocar({ id: wid, mod: 'prog', ref: { ...((W && W.ref) || {}), tipo: 'semana', via: C.via || 'email', seg, ini: C.ini, fim: C.fim, dias, nome: C.origem, origem: C.origem, efetivo: C.efetivo || (W && W.ref.efetivo) || null, importado: hoje(), por: S.cfg.user }, refAt: now, et: (W && W.et) || {} });
+  const novos = new Set(C.A.map(a => `prog:per:${C.ini}:${compacto(a.nome).slice(0, 40)}`));
+  if (W && C.via === 'email') for (const r of ativs().filter(r => r.ref.semana === wid && !novos.has(r.id))) { r.ref = { ...r.ref, _del: 1 }; r.refAt = now; tocar(r); }
+  for (const a of C.A) {
+    const id = `prog:per:${C.ini}:${compacto(a.nome).slice(0, 40)}`, old = S.recs.get(id);
+    tocar({ id, mod: 'prog', ref: { tipo: 'ativ', per: true, seg, ini: C.ini, fim: C.fim, atividade: a.nome, desc: a.desc || '', disc: a.disc, prio: a.prio, acomp: !!a.acomp, meta: a.meta === '' ? '' : nn(a.meta), un: a.un || '', fonte: a.fonte || 'manual', fonteMan: a.disc === 'E&I' ? 1 : 0, origem: C.origem, secao: a.prio === 'O' ? 'Se houver oportunidade' : 'Atividade principal', semana: wid }, refAt: now, et: (old && old.et) || {} });
+  }
+}
+function progManualModal(v = {}) {
+  const sw = doMod('prog').find(w => w.ref.tipo === 'semana' && w.ref.seg === S.progSeg && (w.ref.via === 'email' || w.ref.via === 'manual')), F = fontesDisp();
+  const a = { nome: '', desc: '', disc: 'E&I', prio: 'P', meta: '', un: 'm', fonte: 'manual', ...v };
+  modal(`<h3>Lançar manualmente</h3><p class="sub">Uma atividade por vez</p>
+  <form id="fPM" class="fields" style="margin-top:10px">
+   <label class="fld"><span>Período · de</span><input type="date" name="ini" value="${esc(v.ini || (sw && sw.ref.ini) || hoje())}"></label><label class="fld"><span>até</span><input type="date" name="fim" value="${esc(v.fim || (sw && sw.ref.fim) || hoje())}"></label>
+   <label class="fld" style="grid-column:1/-1"><span>Atividade</span><input name="nome" required value="${esc(a.nome)}" placeholder="Ex.: Envelope de Instrumentação"></label>
+   <label class="fld" style="grid-column:1/-1"><span>Descrição</span><input name="desc" value="${esc(a.desc)}" placeholder="Ex.: Concretagem, compactação e aterro"></label>
+   <div class="fld" style="grid-column:1/-1"><span>Disciplina</span>${chipSel('disc', [['E&I', 'E&I'], ['Civil', 'Civil'], ['Mecânica', 'Mecânica']], a.disc)}</div>
+   <div class="fld" style="grid-column:1/-1"><span>Prioridade</span>${chipSel('prio', [['P', 'Principal'], ['O', 'Se houver oportunidade']], a.prio)}</div>
+   <label class="fld" style="grid-column:1/-1" id="pmF"><span>Vincular a itens do app (realizado vem de)</span><select name="fonte">${F.map(([k, l]) => `<option value="${esc(k)}"${k === a.fonte ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+   <label class="fld"><span>Meta no período (opcional)</span><input name="meta" inputmode="decimal" value="${esc(a.meta === '' ? '' : fm(a.meta))}" placeholder="Ex.: 50"></label><label class="fld"><span>Unidade</span><input name="un" value="${esc(a.un)}"></label>
+   <label class="fld" style="grid-column:1/-1"><span>Origem</span><input name="origem" value="${esc(v.origem || (sw && sw.ref.origem) || '')}" placeholder="Ex.: E-mail Etam 17/12"></label></form>
+  <div class="row"><button class="btn" type="button" data-x>Cancelar</button><button class="btn" type="button" id="pmMais">Adicionar e lançar outra</button><button class="btn pri" type="button" id="pmOk">Adicionar à programação</button></div>`);
+  const sel = { disc: a.disc, prio: a.prio };
+  const ajF = () => { $('#pmF').style.display = sel.disc === 'E&I' ? '' : 'none'; };
+  for (const g of $('#mbox').querySelectorAll('.segs')) for (const b of g.querySelectorAll('[data-v]')) b.onclick = () => { sel[g.dataset.grp] = b.dataset.v; for (const x of g.querySelectorAll('[data-v]')) x.classList.toggle('on', x === b); ajF(); };
+  ajF();
+  const salva = mais => { const fd = Object.fromEntries(new FormData($('#fPM'))); if (!String(fd.nome || '').trim()) return toast('Informe a atividade'); if (!fd.ini) return toast('Informe o período');
+    const C = { ini: fd.ini, fim: fd.fim && fd.fim >= fd.ini ? fd.fim : fd.ini, origem: String(fd.origem || '').trim() || 'Lançada à mão', via: 'manual', A: [{ nome: fd.nome.trim(), desc: String(fd.desc || '').trim(), disc: sel.disc, prio: sel.prio, acomp: true, meta: String(fd.meta || '').trim() ? num(fd.meta) : '', un: fd.un || '', fonte: sel.disc === 'E&I' ? fd.fonte : 'manual' }] };
+    const W = doMod('prog').find(w => w.ref.tipo === 'semana' && w.ref.ini === C.ini && w.ref.fim === C.fim && w.ref.origem === C.origem); if (W) C.via = W.ref.via;
+    salvarProgPer(C); toast('Atividade adicionada'); S.progSeg = segunda(C.ini); S.progDia = '';
+    if (mais) progManualModal({ ini: C.ini, fim: C.fim, origem: C.origem, disc: sel.disc, prio: sel.prio }); else { fechaModal(); vProg(); } };
+  $('#pmOk').onclick = () => salva(false); $('#pmMais').onclick = () => salva(true);
+}
+/* Lista das programações recebidas e das semanas ainda pendentes */
+function listaProgs() {
+  const W = doMod('prog').filter(r => r.ref.tipo === 'semana').sort((a, b) => (b.ref.ini || b.ref.seg).localeCompare(a.ref.ini || a.ref.seg));
+  const cob = new Set(W.flatMap(w => (w.ref.dias || []).map(segunda))), pend = [0, 1, 2].map(k => addD(segunda(hoje()), 7 * k)).filter(s => !cob.has(s));
+  const bd = { excel: ['EXCEL', '#1f7a3a', '#e3f2e7'], email: ['E-MAIL', '#5b3fb8', '#efeafd'], manual: ['MANUAL', '#2557d6', '#e6eefd'] };
+  const it = (t, d, b, x = '') => `<div class="it" ${x}><span><b>${t}</b><span class="d">${d}</span></span><span class="chip" style="border-color:${b[2]};background:${b[2]};color:${b[1]};font-weight:700">${b[0]}</span></div>`;
+  return `<details class="card" style="margin:0 0 12px;padding:12px 14px"${W.length ? '' : ' open'}><summary style="font-weight:700;cursor:pointer">Programações recebidas${pend.length ? ` · <span style="color:#8a6d00">${pend.length} pendente(s)</span>` : ''}</summary><div class="list" style="margin-top:8px">
+   ${pend.map(sg => { const n = S.recs.get('prog:pend:' + sg); return it(`${brData(sg).slice(0, 5)} a ${brData(addD(sg, 6)).slice(0, 5)}`, esc(n && n.ref.obs ? n.ref.obs : 'Aguardando envio da contratada') + (pode('editar') ? ' · <button type="button" class="lnk" data-pnota="' + sg + '">anotar</button>' : ''), ['PENDENTE', '#8a6d00', '#fff3c4']); }).join('')}
+   ${W.map(w => it(`${brData(w.ref.dias[0]).slice(0, 5)} a ${brData(w.ref.dias[w.ref.dias.length - 1]).slice(0, 5)}`, esc(w.ref.via === 'email' || w.ref.via === 'manual' ? w.ref.origem : 'Programação semanal ' + rotSem(w.ref.seg)) + ` · ${ativsDaProg(w).length} atividade(s)` + (pode('editar') ? ` · <button type="button" class="lnk" data-delsem="${esc(w.id)}">excluir</button>` : ''), bd[w.ref.via || 'excel'] || bd.excel, `data-psem="${w.ref.seg}" style="cursor:pointer"`)).join('')}</div></details>`;
+}
+const ativsDaProg = w => ativs().filter(r => w.ref.via === 'email' || w.ref.via === 'manual' ? r.ref.semana === w.id : !r.ref.per && r.ref.ini === w.ref.ini);
+function excluirProg(id) {
+  const w = S.recs.get(id); if (!w) return; const L = ativsDaProg(w);
+  confirmar(`Excluir a programação "${w.ref.via === 'email' || w.ref.via === 'manual' ? w.ref.origem : 'semana ' + rotSem(w.ref.seg)}" (${L.length} atividade(s))? O avanço lançado nos itens não é apagado.`, 'Excluir', () => { const now = Date.now(); for (const r of [w, ...L]) { r.ref = { ...r.ref, _del: 1 }; r.refAt = now; tocar(r); } toast('Programação excluída'); S.progSeg = ''; S.progDia = ''; vProg(); });
+}
+function notaPend(sg) {
+  const n = S.recs.get('prog:pend:' + sg);
+  modal(`<h3>Programação pendente</h3><p class="sub">${brData(sg).slice(0, 5)} a ${brData(addD(sg, 6)).slice(0, 5)}</p><label class="fld"><span>Anotação</span><input id="pnTx" class="inp" value="${esc(n ? n.ref.obs : '')}" placeholder="Ex.: prometido até 18/12"></label><div class="row" style="margin-top:10px"><button class="btn" type="button" data-x>Cancelar</button><button class="btn pri" type="button" id="pnOk">Salvar</button></div>`);
+  $('#pnOk').onclick = () => { tocar({ id: 'prog:pend:' + sg, mod: 'prog', ref: { tipo: 'pend', seg: sg, obs: $('#pnTx').value.trim() }, refAt: Date.now(), et: {} }); fechaModal(); vProg(); };
+}
+
 function vProg() {
   const sems = semanas(), d0 = hoje();
   if (!S.progSeg || !sems.includes(S.progSeg)) S.progSeg = sems.includes(segunda(d0)) ? segunda(d0) : sems[0];
   const seg = S.progSeg, dias = seg ? diasDaSemana(seg) : [];
   if (!S.progDia || !dias.includes(S.progDia)) S.progDia = dias.includes(d0) ? d0 : dias.filter(x => x <= d0).pop() || dias[0];
-  const d = S.progDia, L = d ? progDia(d) : [], A = aderencia(L), so = true, LV = so ? L.filter(x => ehEI(x.r.ref.disc)) : L, AV = aderencia(LV);
-  V.innerHTML = `<div class="h"><div><h1>Programação × executado</h1><p class="sub">${seg ? `Semana de ${brData(seg).slice(0, 5)} · ${doMod('prog').filter(r => r.ref.tipo === 'semana' && r.ref.seg === seg).map(r => esc(r.ref.nome)).join(' + ')}` : 'Importe a programação semanal emitida pela contratada'}</p></div>
-  ${pode('editar') ? '<label class="btn pri">Importar programação<input type="file" id="pgArq" accept=".xlsx,.xls,.xlsm" hidden></label>' : ''}</div>
-  ${!seg ? `<div class="empty"><h3>Nenhuma programação importada</h3><p>Importe o Excel da programação semanal (segunda a sexta) e, quando houver, a programação extra do fim de semana. O app compara o programado com o executado e mostra a aderência no RDO.</p></div>` : `
+  const d = S.progDia, L = d ? progDia(d) : [], A = aderencia(L), so = true, LV = L.filter(x => ehEI(x.r.ref.disc) && acompOn(x.r)), LO = L.filter(x => !ehEI(x.r.ref.disc) && acompOn(x.r)), LN = L.filter(x => !acompOn(x.r)), AV = aderencia(LV), LF = [...LV, ...LO];
+  V.innerHTML = `<div class="h"><div><h1>Programação × executado</h1><p class="sub">${seg ? `Semana de ${brData(seg).slice(0, 5)} · ${doMod('prog').filter(r => r.ref.tipo === 'semana' && r.ref.seg === seg).map(r => esc(r.ref.nome)).join(' + ')}` : 'Cadastre a programação emitida pela contratada'}</p></div>
+  ${pode('editar') ? '<button class="btn pri" type="button" id="pgNova">Nova programação</button><input type="file" id="pgArq" accept=".xlsx,.xls,.xlsm" hidden>' : ''}</div>
+  ${listaProgs()}
+  ${!seg ? `<div class="empty"><h3>Nenhuma programação cadastrada</h3><p>Toque em <b>Nova programação</b> para importar o Excel, colar o texto do e-mail da contratada ou lançar as atividades à mão. O app compara o programado com o executado e mostra a aderência no RDO.</p></div>` : `
   <div class="row" style="margin-bottom:10px">${sems.length > 1 ? `<select class="inp" id="pgSem" style="width:auto">${sems.map(s => `<option value="${s}"${s === seg ? ' selected' : ''}>Semana de ${brData(s)}</option>`).join('')}</select>` : ''}
 </div>
   <div class="dchips">${dias.map(x => { const ad = aderencia(progDia(x).filter(y => !so || ehEI(y.r.ref.disc))); return `<button type="button" class="dchip${x === d ? ' on' : ''}" data-dia="${x}"><b>${dSem(x)}</b> ${brData(x).slice(0, 5)}<span>${x > d0 ? 'programado' : ad.n ? Math.round(ad.pAtiv) + '%' : '—'}</span></button>`; }).join('')}</div>
@@ -1935,8 +2143,10 @@ function vProg() {
    <div><div class="big" style="font-size:30px">${AV.n ? Math.round(AV.pQtd) + '%' : '—'}</div><div class="note">das quantidades programadas</div></div>
    <div class="leg">${['ok', 'parc', 'nao'].map(k => `<span><i style="background:${COR_A[k]}"></i><b>${AV[k]}</b> ${TXT_A[k].toLowerCase()}</span>`).join('')}</div></div></section>
   <h3 style="margin:18px 0 6px">Programado para ${esc(dSem(d))}, ${esc(brData(d))} · ${LV.length} atividade(s)</h3>
-  ${pode('editar') && d <= d0 && LV.some(x => x.st === 'nao' || x.st === 'parc') ? `<button class="btn" type="button" data-mot="*" style="margin-bottom:8px">Informar motivo do dia (${LV.filter(x => x.st === 'nao' || x.st === 'parc').length} não atendida(s) ou parcial(is))</button>` : ''}
+  ${pode('editar') && d <= d0 && LF.some(x => x.st === 'nao' || x.st === 'parc') ? `<button class="btn" type="button" data-mot="*" style="margin-bottom:8px">Informar motivo do dia (${LF.filter(x => x.st === 'nao' || x.st === 'parc').length} não atendida(s) ou parcial(is))</button>` : ''}
   ${LV.length ? `<div class="list">${LV.map(x => linhaProg(x, d)).join('')}</div>` : '<p class="note">Nada programado neste dia' + (so ? ' para elétrica e instrumentação' : '') + '.</p>'}
+  ${['Civil', 'Mecânica'].map(g => { const LG = LO.filter(x => discGrupo(x.r.ref.disc) === g); return LG.length ? `<h3 style="margin:18px 0 6px">Atividades · ${g} (acompanhadas no RDO)</h3><div class="list">${LG.map(x => linhaProg(x, d)).join('')}</div>` : ''; }).join('')}
+  ${LN.length ? `<details class="card" style="margin-top:14px;padding:12px 14px"><summary style="font-weight:700;cursor:pointer">Não acompanhadas no RDO · ${LN.length}</summary><p class="note" style="margin:6px 0">Ligue para acompanhar (ex.: quando cobrir a folga do fiscal de outra disciplina).</p><div class="list">${LN.map(x => `<div class="it" style="cursor:default"><span><b>${esc(x.r.ref.atividade)}</b><span class="d">${esc([discGrupo(x.r.ref.disc), x.r.ref.per ? (x.r.ref.prio === 'O' ? 'se houver oportunidade' : 'principal') : x.r.ref.disc].filter(Boolean).join(' · '))}</span></span>${pode('editar') ? `<label class="sw"><input type="checkbox" data-acomp="${esc(x.r.id)}"><i></i></label>` : ''}</div>`).join('')}</div></details>` : ''}
   <h3 style="margin:22px 0 6px">Executado fora da programação</h3>
   ${foraHTML(d, L)}
   <details class="card" style="margin-top:18px"><summary style="font-weight:700;cursor:pointer;min-height:32px">Quadro da semana (programado / realizado)</summary>${quadroSemana(seg, so)}</details>
@@ -1944,22 +2154,41 @@ function vProg() {
    <div class="row" style="margin-top:12px"><button class="btn pri" type="button" id="pgPre" data-s="1">Compartilhar planilha preenchida</button><button class="btn" type="button" id="pgPreB">Baixar</button></div></section>
   <div class="row" style="margin-top:14px"><button class="btn" type="button" id="pgX" data-s="1">Compartilhar resumo da semana (Excel do app)</button><button class="btn" type="button" id="pgXb">Baixar</button></div>`}`;
   const arq = $('#pgArq'); if (arq) arq.onchange = e => importarProg(e.target.files[0]);
+  if ($('#pgNova')) $('#pgNova').onclick = novaProg;
+  for (const b of V.querySelectorAll('[data-psem]')) b.onclick = () => { S.progSeg = b.dataset.psem; S.progDia = ''; vProg(); };
+  for (const b of V.querySelectorAll('[data-pnota]')) b.onclick = e => { e.stopPropagation(); notaPend(b.dataset.pnota); };
+  for (const b of V.querySelectorAll('[data-delsem]')) b.onclick = e => { e.stopPropagation(); excluirProg(b.dataset.delsem); };
+  for (const i of V.querySelectorAll('[data-acomp]')) i.onchange = () => { const r = S.recs.get(i.dataset.acomp); r.ref = { ...r.ref, acomp: i.checked }; r.refAt = Date.now(); tocar(r); toast(i.checked ? 'Acompanhando no RDO' : 'Fora do RDO'); vProg(); };
+  for (const i of V.querySelectorAll('[data-exec]')) i.onchange = () => { setEtapa(i.dataset.exec, 'x_' + d, i.checked ? { st: 'ok' } : { st: 'del' }); vProg(); };
+  for (const b of V.querySelectorAll('[data-delp]')) b.onclick = () => confirmar('Excluir esta atividade da programação?', 'Excluir', () => { const r = S.recs.get(b.dataset.delp); r.ref = { ...r.ref, _del: 1 }; r.refAt = Date.now(); tocar(r); vProg(); });
   if ($('#pgSem')) $('#pgSem').onchange = e => { S.progSeg = e.target.value; S.progDia = ''; vProg(); };
   for (const b of V.querySelectorAll('[data-dia]')) b.onclick = () => { S.progDia = b.dataset.dia; vProg(); };
   for (const i of V.querySelectorAll('[data-real]')) i.onchange = () => { const v = String(i.value).trim(); setEtapa(i.dataset.real, 'r_' + d, v === '' ? { st: 'del' } : { st: 'real', qtd: String(num(v)) }); vProg(); };
   for (const b of V.querySelectorAll('[data-fonte]')) b.onclick = () => trocarFonte(b.dataset.fonte);
-  for (const b of V.querySelectorAll('[data-mot]')) b.onclick = () => motivoModal(b.dataset.mot, d, LV.filter(x => x.st === 'nao' || x.st === 'parc').map(x => x.r.id));
+  for (const b of V.querySelectorAll('[data-mot]')) b.onclick = () => motivoModal(b.dataset.mot, d, LF.filter(x => x.st === 'nao' || x.st === 'parc').map(x => x.r.id));
   for (const b of V.querySelectorAll('[data-delfora]')) b.onclick = () => confirmar('Apagar este registro?', 'Apagar', () => { const r = S.recs.get(b.dataset.delfora); r.ref = { ...r.ref, _del: 1 }; r.refAt = Date.now(); tocar(r); vProg(); });
   const ff = $('#fFora'); if (ff) ff.onsubmit = ev => { ev.preventDefault(); const fd = Object.fromEntries(new FormData(ff)); if (!String(fd.atividade || '').trim()) return; const now = Date.now(), id = 'prog:fora:' + now.toString(36) + Math.random().toString(36).slice(2, 5); tocar({ id, mod: 'prog', ref: { tipo: 'fora', data: d, atividade: fd.atividade.trim(), disc: fd.disc, qtd: String(num(fd.qtd) || ''), un: fd.un, obs: String(fd.obs || '').trim(), criadoPor: S.cfg.user }, refAt: now, et: {} }); toast('Registrado como não programado'); vProg(); };
   for (const [id, sh] of [['pgPre', 1], ['pgPreB', 0]]) { const b = $('#' + id); if (b) b.onclick = async () => { b.disabled = true; const t = b.textContent; b.textContent = 'Preenchendo…'; try { await preencherSemana(seg, !!sh); } catch (e) { toast(e.message, 6000); } b.disabled = false; b.textContent = t; }; }
   for (const [id, sh] of [['pgX', 1], ['pgXb', 0]]) { const b = $('#' + id); if (b) b.onclick = async () => { b.disabled = true; try { await xlsxProg(seg, so, !!sh); } catch (e) { toast(e.message, 5000); } b.disabled = false; }; }
 }
 function linhaProg(x, d) {
+  if (x.per) return linhaProgPer(x, d);
   const r = x.r, p = r.ref, ed = pode('editar') && d <= hoje(), man = r.et['r_' + d] && r.et['r_' + d].st === 'real', auto = realAuto(p.fonte, d);
   return `<div class="pg"><div class="pgt"><span class="chip" style="border-color:${COR_A[x.st]};color:${COR_A[x.st]}">${TXT_A[x.st]}</span><b>${esc(p.atividade)}</b><span class="d note">${esc([p.pai, p.disc, p.area, p.secao !== 'Cronograma' ? p.secao : ''].filter(Boolean).join(' · '))}</span></div>
   <div class="pgq"><span>Prog. <b>${fm(x.prev)}</b> ${esc(p.un)}</span><label>Real <input class="inp" inputmode="decimal" data-real="${esc(r.id)}" value="${man ? esc(fm(nn(r.et['r_' + d].qtd))) : ''}" placeholder="${auto != null ? fm(auto) : '0'}" ${ed ? '' : 'disabled'} aria-label="Realizado de ${esc(p.atividade)}"> ${esc(p.un)}</label></div>
   ${(x.st === 'nao' || x.st === 'parc') ? `<div class="pgm">${motDia(r, d) ? `Motivo: <b>${esc(motDia(r, d))}</b>${ed ? ` · <button type="button" class="lnk" data-mot="${esc(r.id)}">editar</button>` : ''}` : ed ? `<button type="button" class="lnk" data-mot="${esc(r.id)}">+ Informar motivo</button>` : ''}</div>` : ''}
-  <div class="note pgf">${p.fonte && p.fonte !== 'manual' ? `${man ? 'Valor digitado (o app indicava ' + fm(auto) + ')' : 'Do app: <b>' + fm(auto) + '</b>'} · ${esc(rotFonte(p.fonte))}` : 'Realizado lançado à mão'}${pode('editar') ? ` · <button type="button" class="lnk" data-fonte="${esc(r.id)}">trocar</button>` : ''}</div></div>`;
+  <div class="note pgf">${p.fonte && p.fonte !== 'manual' ? `${man ? 'Valor digitado (o app indicava ' + fm(auto) + ')' : 'Do app: <b>' + fm(auto) + '</b>'} · ${esc(rotFonte(p.fonte))}` : 'Realizado lançado à mão'}${pode('editar') ? ` · <button type="button" class="lnk" data-fonte="${esc(r.id)}">trocar</button>${!ehEI(p.disc) ? ` · <label class="chk" style="display:inline-flex;min-height:0;margin:0"><input type="checkbox" data-acomp="${esc(r.id)}"${acompOn(r) ? ' checked' : ''}> no RDO</label>` : ''}` : ''}</div></div>`;
+}
+const rotFonteUn = (f, un) => { const l = rotFonte(f); return /^etapa:/.test(f) && /^m/i.test(un || '') ? l.replace(/\s*\([^)]*\)\s*$/, '') + ' (metros lançados no dia)' : l; };
+function linhaProgPer(x, d) {
+  const r = x.r, p = r.ref, ed = pode('editar') && d <= hoje(), man = r.et['r_' + d] && r.et['r_' + d].st === 'real', auto = p.fonte && p.fonte !== 'manual' ? realAuto(fonteEf(r), d, p.un) : null, L = linhaAtiv(x);
+  const pr = p.prio === 'O' ? '<span class="chip" style="border-color:#e9d985;background:#fff8c5;color:#7a5c00">Se houver oportunidade</span>' : '<span class="chip" style="border-color:#f3c9b5;background:#fdece4;color:#a8461c">Principal</span>';
+  return `<div class="pg"><div class="pgt"><span class="chip" style="border-color:${COR_A[x.st]};color:${COR_A[x.st]}">${esc(TXT_A[x.st])}</span><b>${esc(p.atividade)}</b> ${pr}<span class="d note">${esc([p.desc, discGrupo(p.disc), p.origem].filter(Boolean).join(' · '))}</span></div>
+  <div class="pgq"><span>${p.meta ? `Meta <b>${fm(p.meta)}</b> ${esc(p.un)} no período · acumulado <b>${fm(x.acum)}</b>` : 'Sem meta'}</span><label>Real no dia <input class="inp" inputmode="decimal" data-real="${esc(r.id)}" value="${man ? esc(fm(nn(r.et['r_' + d].qtd))) : ''}" placeholder="${auto != null ? fm(auto) : '0'}" ${ed ? '' : 'disabled'} aria-label="Realizado de ${esc(p.atividade)}"> ${esc(p.un)}</label>
+  ${!p.meta ? `<label class="chk"><input type="checkbox" data-exec="${esc(r.id)}"${x.ex ? ' checked' : ''}${ed ? '' : ' disabled'}> Executado no dia</label>` : ''}</div>
+  ${x.st !== 'prog' ? `<div class="note" style="color:${COR_A[x.st]}">${esc(L.txt)}</div>` : ''}
+  ${(x.st === 'nao' || x.st === 'parc') ? `<div class="pgm">${motDia(r, d) ? `Motivo: <b>${esc(motDia(r, d))}</b>${ed ? ` · <button type="button" class="lnk" data-mot="${esc(r.id)}">editar</button>` : ''}` : ed ? `<button type="button" class="lnk" data-mot="${esc(r.id)}">+ Informar motivo</button>` : ''}</div>` : ''}
+  <div class="note pgf">${p.fonte && p.fonte !== 'manual' ? `${man ? 'Valor digitado (o app indicava ' + fm(auto) + ')' : 'Do app: <b>' + fm(auto) + '</b>'} · ${esc(rotFonteUn(fonteEf(r), p.un))}` : 'Realizado lançado à mão'}${pode('editar') ? `${ehEI(p.disc) ? ` · <button type="button" class="lnk" data-fonte="${esc(r.id)}">trocar</button>` : ''} · <label class="chk" style="display:inline-flex"><input type="checkbox" data-acomp="${esc(r.id)}" checked> no RDO</label> · <button type="button" class="lnk" data-delp="${esc(r.id)}">excluir</button>` : ''}</div></div>`;
 }
 function motivoModal(id, d, ids) {
   const todos = id === '*', r = todos ? null : S.recs.get(id), atual = r ? motDia(r, d) : '', us = motivosUsados();
@@ -1992,7 +2221,7 @@ function trocarFonte(id) {
   if (r.ref.fonte && !F.some(x => x[0] === r.ref.fonte)) F.push([r.ref.fonte, r.ref.fonte]);
   modal(`<h3>De onde vem o realizado?</h3><p class="sub">${esc(r.ref.atividade)} (${esc(r.ref.un)})</p><div class="fields" style="margin-top:10px"><label class="fld"><span>Fonte</span><select id="fSel">${F.map(([k, l]) => `<option value="${esc(k)}"${k === (r.ref.fonte || 'manual') ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>
   <p class="note">O valor digitado no dia sempre prevalece sobre o do app.</p><div class="row"><button class="btn" type="button" data-x>Cancelar</button><button class="btn pri" type="button" id="fOk">Usar esta fonte</button></div>`);
-  $('#fOk').onclick = () => { r.ref = { ...r.ref, fonte: $('#fSel').value }; r.refAt = Date.now(); tocar(r); fechaModal(); vProg(); };
+  $('#fOk').onclick = () => { r.ref = { ...r.ref, fonte: $('#fSel').value, fonteMan: 1 }; r.refAt = Date.now(); tocar(r); fechaModal(); vProg(); };
 }
 async function importarProg(file) {
   if (!file) return;
@@ -2001,17 +2230,17 @@ async function importarProg(file) {
     const seg = segunda(P.dias[0]), ini = P.dias[0], nome = file.name.replace(/\.[^.]+$/, '').replace(/_/g, ' ').slice(0, 80);
     const ei = P.itens.filter(x => x.tot > 0 && ehEI(x.disc)).length, todas = P.itens.filter(x => x.tot > 0).length;
     modal(`<h3>Importar programação</h3><p><b>${esc(nome)}</b></p><p class="sub">Dias: ${P.dias.map(x => dSem(x) + ' ' + brData(x).slice(0, 5)).join(', ')}</p>
-    <p><b>${ei}</b> atividade(s) de elétrica e instrumentação com quantidade programada (de ${todas} no total). As demais disciplinas ficam de fora.</p>
+    <p><b>${ei}</b> atividade(s) de elétrica e instrumentação com quantidade programada (de ${todas} no total). As de outras disciplinas também entram, mas só aparecem no RDO se você ligar “Acompanhar no RDO” em Programação.</p>
     <p class="note">Atividades sem quantidade nos dias (ENTRA NA PROGRAMAÇÃO = NÃO) ficam de fora. Reimportar a mesma programação atualiza as quantidades e mantém o realizado lançado.</p>
     <div class="row"><button class="btn" type="button" data-x>Cancelar</button><button class="btn pri" type="button" id="pgOk">Importar</button></div>`);
     $('#pgOk').onclick = () => {
       const now = Date.now(); let n = 0;
-      tocar({ id: `prog:sem:${ini}`, mod: 'prog', ref: { tipo: 'semana', seg, ini, dias: P.dias, nome, arquivo: file.name, mapa: P.mapa, importado: hoje(), por: S.cfg.user }, refAt: now, et: (S.recs.get(`prog:sem:${ini}`) || {}).et || {} });
+      tocar({ id: `prog:sem:${ini}`, mod: 'prog', ref: { tipo: 'semana', via: 'excel', seg, ini, dias: P.dias, nome, arquivo: file.name, mapa: P.mapa, importado: hoje(), por: S.cfg.user }, refAt: now, et: (S.recs.get(`prog:sem:${ini}`) || {}).et || {} });
       file.arrayBuffer().then(buf => idb.put('kv', { k: 'progArq:' + ini, v: { nome: file.name, buf } })).catch(() => {});
       for (const x of P.itens) {
-        if (!(x.tot > 0) || !ehEI(x.disc)) continue;
+        if (!(x.tot > 0)) continue;
         const id = `prog:${ini}:${compacto(x.edt || 's')}:${compacto(x.item)}:${compacto(x.atividade).slice(0, 40)}`, old = S.recs.get(id);
-        const ref = { tipo: 'ativ', seg, ini, ...x, real: undefined, fonte: old && old.ref.fonte ? old.ref.fonte : sugerirFonte(x.atividade, x.pai || '') };
+        const ref = { tipo: 'ativ', seg, ini, ...x, real: undefined, acomp: old && old.ref.acomp != null ? old.ref.acomp : undefined, fonte: old && old.ref.fonte && (old.ref.fonte !== 'manual' || old.ref.fonteMan) ? old.ref.fonte : ehEI(x.disc) ? sugerirFonte(x.atividade, x.pai || '') : 'manual' };
         const et = { ...((old && old.et) || {}) }; for (const [dd, q] of Object.entries(x.real || {})) if (!et['r_' + dd]) et['r_' + dd] = { st: 'real', qtd: String(q), at: now, by: 'programação' };
         tocar({ id, mod: 'prog', ref, refAt: now, et }); n++;
       }
@@ -2077,7 +2306,7 @@ async function preencherArquivo(sem, buf) {
   const txt = (ref, t) => { if (!ref || /^\d/.test(ref)) return; const c = celula(ref); if (temF(c)) return; limpa(c); c.setAttribute('t', 'inlineStr'); const is = doc.createElementNS(NS, 'is'), te = doc.createElementNS(NS, 't'); te.textContent = t; is.appendChild(te); c.appendChild(is); };
   const dias = (sem.ref.dias || []).filter(d => d <= hoje() && M.realCol[d]);
   let n = 0;
-  for (const a of ativs().filter(r => r.ref.ini === sem.ref.ini && r.ref.linha)) for (const d of dias) {
+  for (const a of ativs().filter(r => r.ref.ini === sem.ref.ini && r.ref.linha && acompOn(r))) for (const d of dias) {
     const rl = realDe(a, d).q, pv = (a.ref.prev || {})[d] || 0;
     if (rl > 0 || pv > 0) { num_(M.realCol[d] + a.ref.linha, rl); n++; }
   }
@@ -2102,7 +2331,7 @@ async function preencherArquivo(sem, buf) {
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: XMIME });
 }
 function cardProgHoje() {
-  const d = hoje(), L = progDia(d).filter(x => ehEI(x.r.ref.disc)); if (!L.length) return '';
+  const d = hoje(), L = progDia(d).filter(x => ehEI(x.r.ref.disc) && acompOn(x.r)); if (!L.length) return '';
   const A = aderencia(L), cor = A.n ? (A.pAtiv >= 80 ? COR_A.ok : A.pAtiv >= 50 ? COR_A.parc : COR_A.nao) : '#8a8a84';
   return `<a class="mod" href="#prog" style="--mc:${cor};margin-top:16px"><div class="mt"><div><h2>Programação de hoje</h2><p class="note" style="margin:2px 0 0">${L.length} atividade(s) de E&amp;I programadas</p></div><span class="seta" aria-hidden="true">›</span></div>
   <div class="kp" style="margin-top:10px"><div><strong style="color:${cor}">${Math.round(A.pAtiv)}%</strong>aderência</div>${['ok', 'parc', 'nao'].map(k => `<div><strong style="color:${COR_A[k]}">${A[k]}</strong>${TXT_A[k].toLowerCase()}</div>`).join('')}</div></a>`;
@@ -2677,27 +2906,42 @@ function movItem(r, p) {
   return feitas.length || todos.length || inic.length ? { feitas, ms, mse, md, inic } : null;
 }
 /* Um item conta como "programado" se alguma atividade programada no período o cobre (pela fonte do realizado) */
-function cobertoPor(r, mv, fontes) {
+function cobertoPor(r, mv, fontes, p) {
   for (const f of fontes) {
     if (!f || f === 'manual') continue;
     if (f.startsWith('tag:')) { if (f.slice(4) === r.id) return true; continue; }
     const [t, a, b, c] = f.split(':');
+    if (t === 'mont' && a === 'instr' && r.mod === 'instr') { const x = r.et.local || {}; if (mv.feitas.some(e => e.k === 'local') || (x.st === 'prog' && p && noDia(x.ini, p))) return true; continue; }
     if (t === 'cabos_m' && r.mod === 'cabos' && (!a || r.ref.disc === a) && mv.feitas.some(e => e.k === 'lanc')) return true;
     if (t === 'infra_m' && r.mod === 'infra' && (!a || r.ref.tipo === a)) return true;
     if (t === 'equip_u' && r.mod === 'equip' && (!a || r.ref.tipo === a) && mv.ms.length) return true;
-    if (t === 'etapa' && r.mod === a && (!c || r.ref.tipo === c || r.ref.disc === c) && mv.feitas.some(e => e.k === b)) return true;
+    if (t === 'etapa' && r.mod === a && casaC(r, c) && (mv.feitas.some(e => e.k === b) || (mv.mse || []).some(e => e.e === b))) return true;
   }
   return false;
 }
+/* Junta o avanço dos itens à atividade programada correspondente; o resto vai para "Não programadas" */
+function mesclaAv(X) {
+  if (!X.grupos) return null;
+  const ids = new Set([...X.prog.cron, ...X.prog.nd].map(x => x.i)), by = new Map(), np = [];
+  for (const g of X.grupos) { const f = []; for (const it of g.itens) { if (it.pi >= 0 && ids.has(it.pi)) { if (!by.has(it.pi)) by.set(it.pi, []); by.get(it.pi).push({ it, g }); } else f.push(it); } if (f.length) np.push({ ...g, itens: f }); }
+  const man = (X.fora || []).filter(x => x.origem !== 'Controle do app');
+  return { by, np, man, n: np.reduce((a, g) => a + g.itens.length, 0) + man.length };
+}
 function linhaAtiv(x, sem) {
+  if (x.per) {
+    const p = x.r.ref, u = p.un || '', st = x.st, pa = Math.round(pct(x.acum, x.meta)), l = p.atividade + (p.desc ? ` (${p.desc.charAt(0).toLowerCase() + p.desc.slice(1)})` : '');
+    const txt = x.meta ? (st === 'ok' ? `Atendida · ${fm(x.acum)} de ${fm(x.meta)} ${u} (${pa}%)${x.acum > x.meta + 1e-9 ? ` (+${fm(Math.round((x.acum - x.meta) * 100) / 100)} além do programado)` : ''}` : st === 'parc' ? `Parcial · ${fm(x.real)} ${u} no dia (${Math.round(pct(x.real, x.meta))}% da meta) · acumulado ${fm(x.acum)} de ${fm(x.meta)} (${pa}%)` : `Não atendida no dia · acumulado ${fm(x.acum)} de ${fm(x.meta)} ${u} (${pa}%)`) : st === 'ok' ? 'Atendida' + (x.real ? ` · ${fm(x.real)} ${u}` : '') : 'Não atendida';
+    return { l, sub: '', prev: x.meta || '', real: x.real, un: u, st, txt, tagApp: '', per: true, prio: x.prio, acum: x.acum, meta: x.meta, metaTxt: x.meta ? `meta ${fm(x.meta)} ${u} no período` : 'sem meta' };
+  }
   const p = x.r.ref, tag = p.fonte && p.fonte.startsWith('tag:') ? S.recs.get(p.fonte.slice(4)) : null;
   let st = x.st, txt = TXT_A[st];
+  if (st === 'ok' && x.real > x.prev + 1e-9) txt += ` (+${fm(Math.round((x.real - x.prev) * 100) / 100)} além do programado)`;
   if (st === 'parc') txt = x.det ? 'Parcial · ' + x.det : `Parcial (${Math.round(pct(x.real, x.prev))}%)`;
   const sub = [p.edt || (p.item ? 'Item ' + p.item : ''), p.pai || p.disc, vivo(tag) ? `vinculada ao ${tag.ref.tag} no app (montagem = todas as etapas${tag.mod === 'instr' ? ', exceto teste de malha' : ''})` : ''].filter(Boolean).join(' · ');
   return { l: p.atividade, sub, prev: x.prev, real: x.real, un: p.un || '', st, txt, tagApp: vivo(tag) ? tag.ref.tag : '' };
 }
 function progRDO(p) {
-  const L = progP(p).filter(x => ehEI(x.r.ref.disc)).map(x => {
+  const L = progP(p).filter(x => ehEI(x.r.ref.disc) && acompOn(x.r)).map(x => {
     const f = x.r.ref.fonte || '';
     if (f.startsWith('tag:') && x.real < x.prev - 1e-9) {
       const ds = diasP(p) || [fimP(p)]; let mexeu = false, it = null;
@@ -2708,15 +2952,34 @@ function progRDO(p) {
   }).filter(x => x.st !== 'prog');
   return L;
 }
+const progOut = p => progP(p).filter(x => !ehEI(x.r.ref.disc) && acompOn(x.r) && x.st !== 'prog');
+/* Programações (semana do Excel ou período do e-mail) que cobrem o período do RDO */
+const progsDoP = p => doMod('prog').filter(r => r.ref.tipo === 'semana' && (r.ref.dias || []).some(d => noDia(d, p))).sort((a, b) => (a.ref.ini || '').localeCompare(b.ref.ini || ''));
+const rotBase = w => w.ref.via === 'email' || w.ref.via === 'manual' ? `${w.ref.origem || (w.ref.via === 'email' ? 'e-mail da contratada' : 'lançada à mão')} (${brData(w.ref.dias[0]).slice(0, 5)} a ${brData(w.ref.dias[w.ref.dias.length - 1]).slice(0, 5)})` : `planilha ${rotSem(w.ref.seg)}`;
+/* Avanço da programação por disciplina: executado ÷ programado no período (semana do Excel ou período do e-mail) */
+function avancoProg(d) {
+  const G = new Map();
+  for (const r of ativs()) {
+    if (!acompOn(r)) continue; let meta = 0, acum = 0, dia = 0;
+    if (r.ref.per) { if (!(d >= r.ref.ini && d <= r.ref.fim) || r.ref.prio === 'O' || !(nn(r.ref.meta) > 0)) continue; meta = nn(r.ref.meta); for (const dd of listaDias(r.ref.ini, d)) if (dd <= hoje()) acum += execDia(r, dd).q; dia = d <= hoje() ? execDia(r, d).q : 0; }
+    else { const ks = Object.keys(r.ref.prev || {}).filter(k => r.ref.prev[k] > 0 && segunda(k) === segunda(d)); if (!ks.length) continue; for (const k of ks) { meta += r.ref.prev[k]; if (k <= d && k <= hoje()) acum += Math.min(realDe(r, k).q, r.ref.prev[k]); } if (ks.includes(d) && d <= hoje()) dia = Math.min(realDe(r, d).q, r.ref.prev[d]); }
+    const g = discGrupo(r.ref.disc), o = G.get(g) || { g, meta: 0, acum: 0, dia: 0 }; o.meta += meta; o.acum += Math.min(acum, meta); o.dia += Math.min(dia, meta); G.set(g, o);
+  }
+  return ['E&I', 'Civil', 'Mecânica'].filter(g => G.has(g)).map(g => { const o = G.get(g); return { g, dia: pct(o.dia, o.meta), acum: pct(o.acum, o.meta) }; });
+}
 /* ---------- Monta todos os dados do RDO ---------- */
 function dadosRDO(p, o = {}) {
   const sems = semsDoPeriodo(p), semRot = sems.map(rotSem).join(', ');
   const ob = (S.recs.get('cfg:obra') || {}).ref || {};
   const D = { p, rot: rotP(p), obra: OBRA, cliente: ob.cliente || '', contratada: ob.contratada || '', semRot, sems, o };
   /* Programação */
-  const LP = progRDO(p), fontes = LP.map(x => x.r.ref.fonte);
-  const la = x => { const o = linhaAtiv(x); o.mot = o.st === 'nao' || o.st === 'parc' ? motP(x.r, p) : ''; return o; };
-  D.prog = { tem: LP.length > 0 || sems.length > 0, ader: aderencia(LP), cron: LP.filter(x => (x.r.ref.secao || 'Cronograma') === 'Cronograma').map(la), nd: LP.filter(x => x.r.ref.secao && x.r.ref.secao !== 'Cronograma').map(la) };
+  const LP = progRDO(p), fontes = LP.map(x => fonteEf(x.r));
+  const la = x => { const o = linhaAtiv(x); o.i = LP.indexOf(x); o.fonte = x.r.ref.fonte || ''; o.mot = o.st === 'nao' || o.st === 'parc' ? motP(x.r, p) : ''; return o; };
+  const prin = x => x.r.ref.per ? x.r.ref.prio !== 'O' : (x.r.ref.secao || 'Cronograma') === 'Cronograma';
+  D.prog = { tem: LP.length > 0 || sems.length > 0, ader: aderencia(LP), cron: LP.filter(prin).map(la), nd: LP.filter(x => !prin(x)).map(la), email: LP.some(x => x.per) || progsDoP(p).some(w => w.ref.via === 'email' || w.ref.via === 'manual') };
+  { const LO = progOut(p); D.outras = ['Civil', 'Mecânica'].map(g => { const L = LO.filter(x => discGrupo(x.r.ref.disc) === g); return { g, ader: aderencia(L), L: L.map(x => { const o = linhaAtiv(x); o.mot = o.st === 'nao' || o.st === 'parc' ? motP(x.r, p) : ''; return o; }) }; }).filter(G => G.L.length); }
+  { const W = progsDoP(p); D.base = W.map(rotBase); D.efetivo = W.filter(w => w.ref.efetivo && w.ref.efetivo.resumo).map(w => w.ref.efetivo); }
+  D.av = ehPer(p) ? [] : avancoProg(p);
   { const fal = [...D.prog.cron, ...D.prog.nd].filter(x => x.st === 'nao' || x.st === 'parc'), m0 = fal.length > 1 && fal[0].mot && fal.every(x => x.mot === fal[0].mot) ? fal[0].mot : ''; D.prog.motG = m0; if (m0) for (const x of fal) x.mot = ''; }
   /* Avanço por atividade e não programadas */
   const progTags = new Set(LP.filter(x => (x.r.ref.fonte || '').startsWith('tag:')).map(x => x.r.ref.fonte.slice(4)));
@@ -2735,7 +2998,7 @@ function dadosRDO(p, o = {}) {
       for (const e of E.filter(e => !feita(estado(e, r.et[e.k])))) { const s2 = estado(e, r.et[e.k]), t = e.dia ? somaEt(r, e.k) : 0;
         if (dEt.has(e.k)) continue;
         if (s2 === 'prog' || t) { const hj = s2 === 'prog' && noDia((r.et[e.k] || {}).ini, p); andam.push({ l: curtoE(e, r) + (t ? ` (${fm(t)}${pv ? ' de ' + fm(pv) : ''} m)` : hj ? ' (iniciada)' : ''), hoje: hj }); continue; }
-        pend.push(curtoE(e, r) + (s2 === 'fail' ? ' (reprovado)' : '')); }
+        const xp = r.et[e.k] || {}; if (s2 === 'fail') pend.push(curtoE(e, r) + ' (reprovado)'); else if (xp.pend) pend.push(curtoE(e, r) + ': ' + xp.pend); }
       let stTxt = st.k === 'ok' ? 'Concluído' : `${st.n} de ${st.tot} etapas`;
       if (mv.ms.length) {
         const q = mv.ms.reduce((s, x) => s + nn(x.qtd), 0), un = mv.ms[0].un === 'un' ? 'un' : 'm', tot = metrosItem(r), prev = r.mod === 'equip' ? nn(r.ref.qtd) : nn(r.ref.comp), feito = un === 'un' ? tot.u : tot.m;
@@ -2748,15 +3011,15 @@ function dadosRDO(p, o = {}) {
       if (kP && medsEt(r, kP).length) prodM += (mv.mse || []).filter(x => x.e === kP).reduce((a, x) => a + nn(x.qtd), 0);
       else if (r.mod === 'cabos' && mv.feitas.some(e => e.k === 'lanc')) prodM += nn(r.et.lanc.comp || r.ref.comp);
       if (st.k === 'ok') conc++;
-      concl = juntaPontas(concl); const pendJ = juntaPontas(pend.map(l => ({ l }))).map(x => x.l);
+      concl = juntaPontas(concl); const pendJ = pend;
       let cabo = '';
       if (r.mod === 'instr') {
         const cs = cabosDoInstr(r);
         cabo = cs.map(c => { const sc = status(c); if (sc.k === 'ok') return ''; const pc = juntaPontas(pendentes(c).map(e => ({ l: curtoE(e, c) }))).map(x => x.l); const nl = !feita(estado(MODS.cabos.etapas[0], c.et.lanc)); return (cs.length > 1 ? c.ref.tag + ': ' : '') + (nl ? 'não lançado' : 'falta ' + pc.join(', ')); }).filter(Boolean).join(' · ');
       }
       const desc = r.mod === 'cabos' ? [`${r.ref.origem || '?'} → ${r.ref.destino || '?'}`, nn(r.ref.comp) ? fm(nn(r.ref.comp)) + ' m' : ''].filter(Boolean).join(' · ') : r.mod === 'instr' ? (r.ref.tipo || '').toLowerCase() : r.mod === 'infra' ? [r.ref.tipo, r.ref.dimensao].filter(Boolean).join(' ').toLowerCase() : (r.ref.descricao || r.ref.tipo || '');
-      const programado = progTags.has(r.id) || cobertoPor(r, mv, fontes);
-      itens.push({ tag: r.ref.tag, desc, pref: refProj(r), conc: concl, andam, pend: st.k === 'ok' ? [] : pendJ, cabo, st: stTxt, ok: st.k === 'ok', prog: progTags.has(r.id), id: r.id });
+      const programado = progTags.has(r.id) || cobertoPor(r, mv, fontes, p);
+      itens.push({ tag: r.ref.tag, desc, pref: refProj(r), conc: concl, andam, pend: st.k === 'ok' ? [] : pendJ, cabo, st: stTxt, ok: st.k === 'ok', prog: progTags.has(r.id), id: r.id, pi: LP.findIndex(x => cobertoPor(r, mv, [fonteEf(x.r)], p)), rest: r.mod === 'instr' ? E.filter(e => e.k !== 'local' && !feita(estado(e, r.et[e.k]))).map(e => curtoE(e, r)) : [] });
       if (!programado) {
         const cx = r.mod === 'infra' && r.ref.tipo === 'Caixa de passagem', chave = r.mod === 'equip' ? r.ref.tipo || g.nome : cx ? 'Caixas de passagem' : g.nome, f = foraG.get(chave) || { cx, l: r.mod === 'equip' ? (r.ref.tipo || g.nome) : cx ? 'Caixas de passagem' : g.nome, tags: [], m: 0, u: 0, n: 0, conc: 0 };
         f.tags.push(r.ref.tag); f.n++; if (st.k === 'ok') f.conc++;
@@ -2790,21 +3053,22 @@ function dadosRDO(p, o = {}) {
     return { ...g, sit, tot: rs.length, ex };
   }).filter(Boolean);
   /* Pendências */
-  const RP = resumoP(p); D.pend = { abertas: RP.ab.length, novas: RP.novas, concl: RP.fechadas };
+  syncPendAuto(); const RP = resumoP(p); D.pend = { abertas: RP.ab.length, novas: RP.novas, concl: RP.fechadas };
+  D.pendL = RP.ab.filter(r => (r.ref.abertura || '') <= fimP(p)).sort((a, b) => PEND.prior.indexOf(a.ref.prioridade || 'Média') - PEND.prior.indexOf(b.ref.prioridade || 'Média') || (a.ref.abertura || '').localeCompare(b.ref.abertura || '')).map(r => ({ tag: r.ref.tag || '—', tit: r.ref.titulo || '', desde: r.ref.abertura || '', prio: r.ref.prioridade || 'Média', cat: r.ref.categoria || '' }));
   /* Semana */
   if (o.seg) {
     const dias = diasDaSemana(o.seg).filter(d => d <= hoje()), pw = dias.length ? (dias.length > 1 ? dias[dias.length - 1] + '|' + dias.join(',') : dias[0]) : o.seg;
     const W = dadosRDO(pw, {}); D.semana = { seg: o.seg, rot: rotSem(o.seg), dias: diasDaSemana(o.seg), prog: W.prog, fora: W.fora, grupos: W.grupos, porDia: dias.map(d => ({ d, a: aderencia(progRDO(d)) })), pw };
   }
-  if (o.curva) D.curva = curvaDados(o.curva);
+  if (o.curva) D.curva = curvaDados(o.curva, o.curvaAte);
   return D;
 }
 /* ---------- Curva S: programado × executado das programações semanais ---------- */
-function curvaDados(segs) {
-  const pts = []; let P = 0, R = 0; const h = hoje();
+function curvaDados(segs, ate) {
+  const pts = []; let P = 0, R = 0; const h = ate && ate < hoje() ? ate : hoje();
   for (const seg of [...segs].sort()) for (const d of diasDaSemana(seg)) {
-    const L = progDia(d).filter(x => ehEI(x.r.ref.disc)); let pd = 0, rd = 0;
-    for (const x of L) { pd++; if (d <= h) rd += Math.min(1, x.prev ? x.real / x.prev : 0); }
+    const L = progDia(d).filter(x => ehEI(x.r.ref.disc) && acompOn(x.r) && !(x.per && x.prio === 'O')); let pd = 0, rd = 0;
+    for (const x of L) { pd++; if (d <= h) rd += x.per ? (x.meta ? Math.min(1, x.real / (x.meta / Math.max(1, listaDias(x.r.ref.ini, x.r.ref.fim).length))) : x.ex ? 1 : 0) : Math.min(1, x.prev ? x.real / x.prev : 0); }
     P += pd; R += rd; pts.push({ d, seg, P, R: d <= h ? R : null, pd, rd });
   }
   const tot = P || 1;
@@ -2843,6 +3107,7 @@ function emailEnxuto(D) {
   const td = (t, x = '') => `<td style="${P}padding:7px 8px;border-bottom:1px solid ${LIN};vertical-align:top;${x}">${t}</td>`;
   const sub = t => t ? `<br><span style="${F}font-size:11px;color:${MU}">${esc(t)}</span>` : '';
   const h2 = (t, c = '#141414') => `<p style="${F}font-size:17px;font-weight:700;color:#141414;margin:22px 0 8px;border-left:5px solid ${c};padding-left:8px">${t}</p>`;
+  const secT = (t, c) => `<p style="${F}font-size:15px;font-weight:700;color:${c};margin:18px 0 6px;text-transform:uppercase;letter-spacing:.03em;border-left:5px solid ${c};padding-left:8px">${t}</p>`;
   const h3 = (t, n) => `<p style="${F}font-size:14px;font-weight:700;color:#141414;margin:16px 0 6px;border-left:5px solid #141414;padding-left:8px">${t} <span style="font-weight:400;color:${MU}">· ${n}</span></p>`;
   const faixa = (t, s, c = '#0f2a4a') => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:26px 0 4px;background:${c}"><tr><td style="${F}padding:10px 14px;color:#fff;font-size:17px;font-weight:700">${t} <span style="font-weight:400;font-size:13px;color:#d8d8d2">· ${esc(s)}</span></td></tr></table>`;
   const stCor = st => st === 'ok' ? OKc : st === 'parc' ? PA : st === 'nao' ? NAc : MU;
@@ -2850,34 +3115,47 @@ function emailEnxuto(D) {
   const junta = X => { if (!X) return; for (const x of [...X.prog.cron, ...X.prog.nd]) if (x.tagApp) pres.add(compacto(x.tagApp)); for (const g of X.grupos || []) for (const i of g.itens) pres.add(compacto(i.tag)); };
   if (D.semana) { junta(D.o.diaDet); junta({ prog: D.semana.prog, grupos: [] }); } else junta(D);
   const AD = atenDistrib(AT, pres);
-  const tabProg = (L, sem) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade')}${th(sem ? 'Prog. sem.' : 'Prog.', 1)}${th(sem ? 'Real sem.' : 'Real', 1)}${th('Un')}${th('Situação')}</tr>${L.map(x => `<tr>${td(esc(x.l) + sub(x.sub) + (x.mot ? `<br><span style="font-size:12px;color:#8a1c12"><b>Motivo:</b> ${esc(x.mot)}</span>` : ''))}${td(fm(x.prev), 'text-align:right')}${td('<b>' + fm(x.real) + '</b>', 'text-align:right')}${td(esc(x.un))}${td(`<b style="color:${stCor(x.st)}">${esc(x.txt)}</b>`)}</tr>${x.tagApp ? (h => h ? `<tr><td colspan="5" style="padding:0 8px 9px;border-bottom:1px solid ${LIN}">${h}</td></tr>` : '')(AD.naTag(x.tagApp, Pp, F)) : ''}`).join('')}</table>`;
+  const tabProg = (L0, sem, MX) => { const cmp = x => x.per && x.prio === 'O' && x.st === 'nao', L = L0.filter(x => !cmp(x)), K = L0.filter(cmp); return (L.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade')}${th(sem ? 'Prog. sem.' : 'Prog.', 1)}${th(sem ? 'Real sem.' : 'Real', 1)}${th('Un')}${th('Situação')}</tr>${L.map(x => `<tr>${td(esc(x.l) + (x.per ? ` <span style="font-size:11px;font-weight:700;border-radius:9px;padding:0 6px;${x.prio === 'O' ? 'background:#fff3c4;color:#7a5c00' : 'background:#fde3d6;color:#a8461c'}">${x.prio === 'O' ? 'Oport.' : 'Princ.'}</span>` : '') + (x.mot ? `<br><span style="font-size:12px;color:#8a1c12"><b>Motivo:</b> ${esc(x.mot)}</span>` : ''))}${td(x.per ? (x.meta ? fm(x.meta) + `<br><span style="font-size:11px;color:${MU}">meta do período</span>` : '—') : fm(x.prev), 'text-align:right')}${td('<b>' + fm(x.real) + '</b>', 'text-align:right')}${td(esc(x.un))}${td(`<b style="color:${stCor(x.st)}">${esc(x.txt)}</b>`)}</tr>${x.tagApp ? (h => h ? `<tr><td colspan="5" style="padding:0 8px 9px;border-bottom:1px solid ${LIN}">${h}</td></tr>` : '')(AD.naTag(x.tagApp, Pp, F)) : ''}${MX && MX.by.has(x.i) ? `<tr><td colspan="5" style="padding:0 0 8px 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${MX.by.get(x.i).map(o => cardIt(o.it, o.g.cor, true, x.fonte === 'mont:instr')).join('')}</table></td></tr>` : ''}`).join('')}</table>` : '') + (K.length ? `<p style="${P}margin:6px 0 10px;color:${MU}"><b>Oportunidades sem avanço (${K.length}):</b> ${K.map(x => esc(x.l) + (x.mot ? ' — ' + esc(x.mot) : '')).join(' · ')}</p>` : ''); };
   const tabFora = L => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade')}${th('Real', 1)}${th('Un')}${th('Origem')}</tr>${L.map(x => `<tr>${td(esc(x.l) + sub(x.sub))}${td('<b>' + esc(x.q) + '</b>', 'text-align:right')}${td(esc(x.un))}${td(esc(x.origem), `color:${MU}`)}</tr>`).join('')}</table>`;
-  const ader = (A, rot, ctx) => { const c = A.pAtiv >= 80 ? OKc : A.pAtiv >= 50 ? PA : NAc; return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f3f3ef"><tr><td style="${P}padding:10px 12px">Aderência à programação semanal ${esc(rot)} ${ctx}: <b style="color:${c};font-size:18px">${Math.round(A.pAtiv)}%</b><br><span style="font-size:12px">${A.n} atividade(s) programada(s): <b style="color:${OKc}">${A.ok} atendida(s)</b> · <b style="color:${PA}">${A.parc} parcial(is)</b> · <b style="color:${NAc}">${A.nao} não atendida(s)</b></span></td></tr></table>`; };
+  const ader = (A, rot, ctx) => { const c = A.pAtiv >= 80 ? OKc : A.pAtiv >= 50 ? PA : NAc; return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f3f3ef"><tr><td style="${P}padding:10px 12px">Aderência à programação ${rot === "da contratada" ? "da contratada" : "semanal " + esc(rot)} ${ctx}: <b style="color:${c};font-size:18px">${Math.round(A.pAtiv)}%</b><br><span style="font-size:12px">${A.n} atividade(s) programada(s): <b style="color:${OKc}">${A.ok} atendida(s)</b> · <b style="color:${PA}">${A.parc} parcial(is)</b> · <b style="color:${NAc}">${A.nao} não atendida(s)</b></span></td></tr></table>`; };
+  const cardIt = (it, cor, ref, rest) => {
+        const conc = it.conc.map(x => x.hoje ? `<b style="background:#fff3a6;padding:0 3px">${esc(x.l)}</b>` : esc(x.l)).join(', ');
+        return `<tr><td style="${P}border-left:4px solid ${cor};padding:8px 10px;border-bottom:1px solid ${LIN};line-height:1.45"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="${P}"><b>${esc(it.tag)}</b> <span style="font-size:11px;color:${MU}">${it.desc ? '· ' + esc(it.desc) : ''}${(ref ? it.pref : it.refI) ? ' · ref. ' + esc(ref ? it.pref : it.refI) : ''}</span></td><td style="${F}text-align:right;white-space:nowrap;font-size:12px;${it.ok ? `color:${OKc};font-weight:700` : `color:${MU}`}">${esc(it.st)}</td></tr></table>
+        ${conc || !(it.andam || []).length ? `<div style="${P}margin-top:3px"><b style="color:${OKc}">Concluído:</b> ${conc || '—'}</div>` : ''}${(it.andam || []).length ? `<div style="${P}margin-top:2px"><b style="color:#9a6a00">Em andamento:</b> ${it.andam.map(x => x.hoje ? `<b style="background:#fff3a6;padding:0 3px">${esc(x.l)}</b>` : esc(x.l)).join(', ')}</div>` : ''}${it.pend.length ? `<div style="${P}margin-top:2px"><b style="color:${NAc}">⚠ Pendência:</b> ${esc(it.pend.join('; '))}</div>` : ''}${it.cabo ? `<div style="${F}font-size:12px;color:#57574f;margin-top:2px"><b>Cabo:</b> ${esc(it.cabo)}</div>` : ''}${rest && it.rest.length ? `<div style="${F}font-size:12px;color:${MU};margin-top:2px"><b>Pendente (a definir com a contratada):</b> ${esc(it.rest.join(', '))}</div>` : ''}${AD.naTag(it.tag, Pp, F)}</td></tr>`;
+  };
   const blocoAtiv = (X, ctx, sem) => {
-    const pr = X.prog, rot = D.semRot;
+    const pr = X.prog, rot = D.semRot, MX = mesclaAv(X);
     let h = '';
+    const vaz = t => `<p style="${P}color:${MU};margin:2px 0 8px">${t}</p>`;
+    const semAv = L => L.length && L.every(x => !(nn(x.real) > 0)) ? ' · sem avanço' : '';
+    const npHTML = () => MX.np.map(g => `<p style="${F}font-size:14px;font-weight:700;color:${g.cor};margin:12px 0 4px">${g.nome} <span style="font-size:12px;font-weight:400;color:${MU}">· ${g.itens.length} ${g.itens.length === 1 ? 'item' : 'itens'}</span></p>${g.ref ? `<p style="${F}font-size:12px;color:${MU};margin:0 0 4px">Projeto de referência: <b>${esc(g.ref)}</b></p>` : ''}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${g.itens.map(it => cardIt(it, g.cor)).join('')}</table>`).join('') + (MX.man.length ? tabFora(MX.man) : '');
+    const nF = MX ? MX.n : X.fora.length, foraH = () => MX ? npHTML() : tabFora(X.fora);
+    if (!sem && (D.outras || []).length) h += secT('Atividades – E&amp;I', '#1e5aa8');
+    if (!sem && MX && MX.n + MX.by.size) h += `<p style="${F}font-size:12px;color:${MU};margin:0 0 8px"><b style="background:#fff3a6;padding:0 3px;color:#141414">Destacado</b> = feito ${nd(D.p)}</p>`;
     if (pr.cron.length || pr.nd.length) {
-      if (!sem) h += ader(pr.ader, rot, ctx);
+      if (!sem && pr.ader.n) h += ader(pr.ader, pr.email ? 'da contratada' : rot, ctx);
       if (pr.motG) h += `<p style="${P}margin:8px 0 0;color:#8a1c12"><b>Motivo das não atendidas:</b> ${esc(pr.motG)}</p>`;
-      if (pr.cron.length) h += h3(`Programadas ${esc(rot)} · itens do cronograma`, pr.cron.length) + tabProg(pr.cron, sem);
-      if (pr.nd.length) h += h3(`Programadas ${esc(rot)} · não detalhadas no cronograma`, pr.nd.length) + tabProg(pr.nd, sem);
-      if (X.fora.length) h += h3(rot ? `Não programadas na ${esc(rot)}` : 'Não programadas', X.fora.length) + tabFora(X.fora);
-    } else if (X.fora.length) {
-      h += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#fff8c5;border:1px solid #e9d985"><tr><td style="${P}padding:10px 12px"><b>Sem programação semanal para ${sem ? 'esta semana' : ehPer(D.p) ? 'este período' : 'este dia'}.</b> O avanço abaixo foi registrado sem comparação com o programado.</td></tr></table>` + h3('Avanço sem programação', X.fora.length) + tabFora(X.fora);
-    } else h += `<p style="${P}color:${MU}">Nenhum avanço registrado ${sem ? 'na semana' : nd(D.p)}.</p>`;
+      h += h3(pr.email ? 'Atividade principal' : `Programadas ${esc(rot)} · itens do cronograma`, pr.cron.length + semAv(pr.cron)) + (pr.cron.length ? tabProg(pr.cron, sem, MX) : vaz(`Nenhuma atividade de E&amp;I programada ${ctx}.`));
+      h += h3(pr.email ? 'Se houver oportunidade' : `Programadas ${esc(rot)} · não detalhadas no cronograma`, pr.nd.length + semAv(pr.nd)) + (pr.nd.length ? tabProg(pr.nd, sem, MX) : vaz(pr.email ? `Nenhuma atividade de E&amp;I por oportunidade ${ctx}.` : `Nenhuma atividade não detalhada programada ${ctx}.`));
+      h += h3('E&amp;I executado fora da programação', nF) + (nF ? foraH() : vaz('Sem avanço de atividades fora da programação.'));
+    } else {
+      h += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#fff8c5;border:1px solid #e9d985"><tr><td style="${P}padding:10px 12px"><b>Programação semanal não importada para ${sem ? 'esta semana' : ehPer(D.p) ? 'este período' : 'este dia'}.</b> O avanço abaixo foi registrado sem comparação com o programado.</td></tr></table>`;
+      h += h3('E&amp;I executado (sem programação)', nF) + (nF ? foraH() : vaz(`Nenhum avanço registrado ${sem ? 'na semana' : nd(D.p)}.`));
+    }
     return h;
   };
+  const outrasHTML = () => (D.outras || []).map(G => secT(`Atividades – ${esc(G.g)}`, '#7a7a72') + (G.ader.n ? `<p style="${P}margin:0 0 4px;color:${MU}">${G.ader.ok} atendida(s) · ${G.ader.parc} parcial(is) · ${G.ader.nao} não atendida(s)</p>` : '') + tabProg(G.L, false, null)).join('');
+  const efetivoHTML = () => (D.efetivo || []).length ? h3('Efetivo informado pela contratada', esc(D.efetivo.map(e => e.resumo).join(' + '))) + D.efetivo.map(e => `<p style="${P}margin:0 0 4px;color:#57574f">${e.linhas.map(esc).join('<br>')}</p>`).join('') : '';
+  const kpiAv = () => (D.av || []).length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 10px"><tr>${D.av.map(a => `<td style="${F}padding:10px 12px;background:#f3f6fb;border:1px solid #dfe6f2;vertical-align:top"><div style="font-size:11px;font-weight:700;color:${MU};letter-spacing:.04em">AVANÇO ${esc(a.g.toUpperCase())} · PROGRAMAÇÃO</div><div style="font-size:13px;margin-top:2px">dia <b style="font-size:20px;color:#1e5aa8">${fmt(a.dia, 1)}%</b> &nbsp; acumulado <b style="font-size:20px;color:#1e5aa8">${fmt(a.acum, 1)}%</b></div></td>`).join('<td style="width:8px"></td>')}</tr></table><p style="${F}font-size:11px;color:${MU};margin:-4px 0 8px">Executado ÷ programado no período (atividades com quantidade ou meta; oportunidades não entram).</p>` : '';
+  const pendBox = () => { const L = D.pendL || []; if (!L.length) return h2('Pendências', NAc) + `<p style="${P}color:${MU};margin:0">Nenhuma pendência em aberto.</p>`; const PC = { 'Alta': NAc, 'Média': PA, 'Baixa': MU };
+    return h2(`Pendências em aberto · ${L.length}`, NAc) + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('TAG')}${th('Pendência')}${th('Desde')}</tr>${L.map(x => `<tr>${td('<b>' + esc(x.tag) + '</b>', 'white-space:nowrap')}${td(`<span style="color:${PC[x.prio] || MU};font-weight:700">●</span> ${esc(x.tit)}${x.cat ? sub(x.cat) : ''}`)}${td(esc(brData(x.desde)), 'white-space:nowrap')}</tr>`).join('')}</table>`; };
   const av = X => {
     if (!X.grupos.length) return '';
     let h = h2('Avanço por atividade') + `<p style="${F}font-size:12px;color:${MU};margin:0 0 4px"><b style="background:#fff3a6;padding:0 3px;color:#141414">Destacado</b> = feito ${nd(D.p)}${X.grupos.some(g => g.itens.some(i => i.prog)) ? ` · <span style="font-size:11px;font-weight:700;color:#2557d6;border:1px solid #2557d6;border-radius:9px;padding:0 6px">Programado ${esc(D.semRot)}</span> = item que estava na programação` : ''}</p>`;
     for (const g of X.grupos) {
       const res = [`${g.itens.length} ${g.itens.length === 1 ? (g.ums === 'itens' ? 'item' : g.ums.replace(/s$/, '')) : g.ums} com avanço`, g.conc ? `${g.conc} concluído(s)` : '', g.prodM ? `${fm(g.prodM)} m ${g.k === 'cabos' ? 'lançados' : 'montados'}` : '', g.prodU ? `${fm(g.prodU)} un` : ''].filter(Boolean).join(' · ');
       h += `<p style="${F}font-size:15px;font-weight:700;color:${g.cor};margin:16px 0 4px">${g.nome} <span style="font-size:12px;font-weight:400;color:${MU}">· ${res}</span></p>${g.ref ? `<p style="${F}font-size:12px;color:${MU};margin:0 0 4px">Projeto de referência: <b>${esc(g.ref)}</b></p>` : ''}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-top:2px solid ${g.cor}">`;
-      for (const it of g.itens) {
-        const conc = it.conc.map(x => x.hoje ? `<b style="background:#fff3a6;padding:0 3px">${esc(x.l)}</b>` : esc(x.l)).join(', ');
-        h += `<tr><td style="${P}border-left:4px solid ${g.cor};padding:8px 10px;border-bottom:1px solid ${LIN};line-height:1.45"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="${P}"><b>${esc(it.tag)}</b> <span style="font-size:11px;color:${MU}">${it.desc ? '· ' + esc(it.desc) : ''}${it.refI ? ' · ref. ' + esc(it.refI) : ''}</span>${it.prog ? ` <span style="font-size:11px;font-weight:700;color:#2557d6;border:1px solid #2557d6;border-radius:9px;padding:0 6px">Programado ${esc(D.semRot)}</span>` : ''}</td><td style="${F}text-align:right;white-space:nowrap;font-size:12px;${it.ok ? `color:${OKc};font-weight:700` : `color:${MU}`}">${esc(it.st)}</td></tr></table>
-        <div style="${P}margin-top:3px"><b style="color:${OKc}">Concluído:</b> ${conc || '—'}</div>${(it.andam || []).length ? `<div style="${P}margin-top:2px"><b style="color:#9a6a00">Em andamento:</b> ${it.andam.map(x => x.hoje ? `<b style="background:#fff3a6;padding:0 3px">${esc(x.l)}</b>` : esc(x.l)).join(', ')}</div>` : ''}${it.pend.length ? `<div style="${P}margin-top:2px"><b style="color:${PA}">Pendente:</b> ${esc(it.pend.join(', '))}</div>` : ''}${it.cabo ? `<div style="${F}font-size:12px;color:#57574f;margin-top:2px"><b>Cabo:</b> ${esc(it.cabo)}</div>` : ''}${AD.naTag(it.tag, Pp, F)}</td></tr>`;
-      }
+      for (const it of g.itens) h += cardIt(it, g.cor);
       h += '</table>';
     }
     return h;
@@ -2885,15 +3163,16 @@ function emailEnxuto(D) {
   const lg = logoRDO();
   let html = `<div style="${P}max-width:720px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-bottom:4px solid #1e5aa8"><tr>${lg ? `<td style="width:1%;padding:6px 14px 10px 0;vertical-align:middle"><img src="${lg.src}" alt="" height="46" style="height:46px;width:auto;display:block"></td>` : ''}<td style="${F}padding:6px 0 10px;vertical-align:middle"><div style="font-size:18px;font-weight:700">${D.semana ? 'RDO semanal' : 'RDO'} · Elétrica e Instrumentação · ${esc(D.obra)}</div><div style="font-size:13px;color:${MU}">${esc(D.semana ? `Semana ${D.semana.rot} · ${brData(D.semana.dias[0]).slice(0, 5)} a ${brData(D.semana.dias[D.semana.dias.length - 1])}` : ehPer(D.p) ? D.rot : new Date(D.p + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }))}</div>
-  ${D.cliente || D.contratada || D.semRot ? `<div style="font-size:12.5px;color:#57574f;margin-top:2px">${[D.cliente ? `Cliente: <b>${esc(D.cliente)}</b>` : '', D.contratada ? `Execução: <b>${esc(D.contratada)}</b>` : '', D.semRot ? `Programação semanal ${esc(D.semRot)}` : ''].filter(Boolean).join(' · ')}</div>` : ''}</td></tr></table>`;
+  ${D.cliente || D.contratada || (D.base || []).length ? `<div style="font-size:12.5px;color:#57574f;margin-top:2px">${[D.cliente ? `Cliente: <b>${esc(D.cliente)}</b>` : '', D.contratada ? `Execução: <b>${esc(D.contratada)}</b>` : '', (D.base || []).length ? `Programação base: ${esc(D.base.join(' + '))}` : ''].filter(Boolean).join(' · ')}</div>` : ''}</td></tr></table>`;
   if (D.semana) {
-    if (D.o.diaDet) { const Dd = D.o.diaDet; html += faixa('Parte 1 · Atividades do dia', new Date(Dd.p + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })) + blocoAtiv(Dd, 'no dia', false) + av(Dd); }
+    if (D.o.diaDet) { const Dd = D.o.diaDet; html += faixa('Parte 1 · Atividades do dia', new Date(Dd.p + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })) + blocoAtiv(Dd, 'no dia', false); }
     const W = D.semana, A = W.prog.ader;
     html += faixa(`${D.o.diaDet ? 'Parte 2 · ' : ''}Avanço da semana ${W.rot}`, `${brData(W.dias[0]).slice(0, 5)} a ${brData(W.dias[W.dias.length - 1])}`, '#2557d6');
     if (W.porDia.length) html += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f3f3ef;margin-top:10px"><tr><td style="${P}padding:12px;vertical-align:top;width:40%">Aderência à programação ${esc(W.rot)}<br><b style="font-size:30px;color:${A.pAtiv >= 80 ? OKc : A.pAtiv >= 50 ? PA : NAc}">${A.n ? Math.round(A.pAtiv) + '%' : '—'}</b><br><span style="font-size:12px">${A.n} atividade(s) na semana<br><b style="color:${OKc}">${A.ok} atendida(s)</b> · <b style="color:${PA}">${A.parc} parcial(is)</b> · <b style="color:${NAc}">${A.nao} não atendida(s)</b></span></td><td style="${P}padding:12px;vertical-align:top"><div style="font-size:12px;font-weight:700;margin-bottom:4px">Aderência por dia</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${W.porDia.map(x => { const v = x.a.n ? Math.round(x.a.pAtiv) : 0, c = v >= 80 ? OKc : v >= 50 ? PA : NAc; return `<tr><td style="${F}font-size:12px;padding:3px 8px 3px 0;white-space:nowrap;width:64px">${dSem(x.d)} ${brData(x.d).slice(0, 5)}</td><td style="padding:3px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#e3e3de"><tr>${v ? `<td width="${v}%" style="height:12px;font-size:1px;background:${c}">&nbsp;</td>` : ''}<td style="height:12px;font-size:1px">&nbsp;</td></tr></table></td><td style="${F}font-size:12px;font-weight:700;padding-left:8px;width:40px;text-align:right">${x.a.n ? v + '%' : '—'}</td></tr>`; }).join('')}</table></td></tr></table>`;
     html += blocoAtiv({ prog: W.prog, fora: W.fora, p: W.pw }, 'na semana', true);
     if (W.grupos.length) html += h2('Avanço por atividade na semana') + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade')}${th('Itens com avanço', 1)}${th('Concluídos', 1)}${th('Produção da semana')}</tr>${W.grupos.map(g => `<tr>${td(`<b style="color:${g.cor}">${g.nome}</b>`, `border-left:4px solid ${g.cor}`)}${td(g.itens.length, 'text-align:right')}${td(g.conc, 'text-align:right')}${td([g.prodM ? `${fm(g.prodM)} m ${g.k === 'cabos' ? 'lançados' : 'montados'}` : '', g.prodU ? `${fm(g.prodU)} un` : '', g.itens.reduce((s, i) => s + i.conc.filter(c => c.hoje).length, 0) + ' etapa(s) concluída(s)'].filter(Boolean).join(' · '), 'font-size:12px')}</tr>`).join('')}</table><p style="${F}font-size:11px;color:${MU};margin:6px 0 0">${D.o.diaDet ? 'O detalhe Concluído / Pendente de cada TAG está na Parte 1 e no app.' : 'O detalhe de cada TAG está no app.'}</p>`;
-  } else html += h2('Atividades executadas') + blocoAtiv(D, nd(D.p), false) + av(D);
+  } else html += h2('Programado × executado') + kpiAv() + blocoAtiv(D, nd(D.p), false) + outrasHTML();
+  html += pendBox();
   html += atenBoxGeral(AD.geral, Pp, F, D.semana ? 'na semana' : ehPer(D.p) ? 'no período' : 'hoje', AD.st.inline.size);
   html += (n => n ? `<p style="margin:10px 0;font:13px Arial;color:#0f2a4a">📷 ${fotosLinha(n)}</p>` : '')((F2 => F2.ger.length + F2.at.length)(fotosRDO(Pp, atenDoPeriodo(Pp))))
   if (D.curva && D.curva.tot) {
@@ -2903,8 +3182,7 @@ function emailEnxuto(D) {
   }
   html += D.semana ? faixa(`${D.o.diaDet ? 'Parte 3 · ' : ''}Panorama geral da obra`, 'acumulado até ' + brData(hoje()), '#57574f') : h2('Panorama geral da obra');
   html += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${D.pan.map((g, i) => { const ult = i === D.pan.length - 1 && D.pan.length % 2; return `${i && i % 2 === 0 ? '</tr><tr>' : ''}<td width="${ult ? 100 : 50}%"${ult ? ' colspan="2"' : ''} style="vertical-align:top;padding:5px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid ${LIN};border-top:4px solid ${g.cor}"><tr><td style="${F}padding:10px 12px 4px;font-size:14px;font-weight:700;color:${g.cor}" colspan="2">${g.nome}</td></tr><tr><td style="padding:0 0 0 12px;width:92px"><img src="${roscaPNG(g.sit)}" width="88" height="88" alt="${Math.round(pct(g.sit.ok, g.tot))}% concluído" style="display:block"></td><td style="${F}font-size:12px;line-height:1.7;padding:0 10px"><span style="color:${OKc}">■</span> <b>${g.sit.ok}</b> concluídos<br><span style="color:${PA}">■</span> <b>${g.sit.and}</b> em andamento<br><span style="color:#c9c9c3">■</span> <b>${g.sit.nini}</b> não iniciados${g.sit.fail ? `<br><span style="color:${NAc}">■</span> <b>${g.sit.fail}</b> teste reprovado` : ''}<br><span style="color:${MU}">${g.tot} no total</span></td></tr><tr><td colspan="2" style="${F}font-size:12px;padding:6px 12px 10px;border-top:1px solid ${LIN}">${esc(g.ex)}</td></tr></table></td>`; }).join('')}</tr></table>`;
-  html += `<p style="${P}margin:14px 0 0"><b style="color:${NAc}">Pendências:</b> ${D.pend.abertas} aberta(s) · ${D.pend.novas} nova(s) e ${D.pend.concl} concluída(s) ${D.semana ? 'na semana' : nd(D.p)}</p>
-  <p style="${F}font-size:11px;color:${MU};margin:18px 0 0;border-top:1px solid ${LIN};padding-top:8px">Gerado pelo app Controle de Obra · ${esc(D.obra)} · ${esc(S.cfg.user || '')}</p></div>`;
+  html += `<p style="${F}font-size:11px;color:${MU};margin:18px 0 0;border-top:1px solid ${LIN};padding-top:8px">Gerado pelo app Controle de Obra · ${esc(D.obra)} · ${esc(S.cfg.user || '')}</p></div>`;
   return html;
 }
 /* ---------- Texto simples (WhatsApp) ---------- */
@@ -2912,29 +3190,43 @@ function textoEnxuto(D) {
   const L = [], nd2 = nd(D.p);
   L.push(`${D.semana ? 'RDO SEMANAL' : 'RDO'} - Elétrica e Instrumentação - ${D.obra} - ${D.semana ? D.semana.rot : D.rot}`);
   if (D.cliente || D.contratada) L.push([D.cliente ? 'Cliente: ' + D.cliente : '', D.contratada ? 'Execução: ' + D.contratada : ''].filter(Boolean).join(' | '));
+  if ((D.base || []).length) L.push('Programação base: ' + D.base.join(' + '));
+  const itL = (it, ind, ref) => { L.push(`${ind}* ${it.tag} (${it.st})${(ref ? it.pref : it.refI) ? ' · ref. ' + (ref ? it.pref : it.refI) : ''}`); if (it.conc.length) L.push(`${ind}  Concluído: ${it.conc.map(c => c.l + (c.hoje ? ' [hoje]' : '')).join(', ')}`); if ((it.andam || []).length) L.push(`${ind}  Em andamento: ${it.andam.map(c => c.l + (c.hoje ? ' [hoje]' : '')).join(', ')}`); if (it.pend.length) L.push(`${ind}  ⚠ Pendência: ${it.pend.join('; ')}`); if (it.cabo) L.push(`${ind}  Cabo: ${it.cabo}`); };
   const ativ = (X, ctx, sem) => {
-    const pr = X.prog;
+    const pr = X.prog, MX = mesclaAv(X), semAv = A => A.length && A.every(x => !(nn(x.real) > 0)) ? ' - SEM AVANÇO' : '';
+    const lin = x => { if (x.per && x.prio === 'O' && x.st === 'nao') return; L.push(x.per ? `- ${x.l} [${x.prio === 'O' ? 'oportunidade' : 'principal'}]: ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}` : `- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}`); if (MX && MX.by.has(x.i)) for (const o of MX.by.get(x.i)) { itL(o.it, '   ', true); if (x.fonte === 'mont:instr' && o.it.rest.length) L.push(`     Pendente (a definir com a contratada): ${o.it.rest.join(', ')}`); } };
+    const foraL = vz => { if (MX) { if (!MX.n) return L.push(vz); for (const g of MX.np) { L.push(`${g.nome}${g.ref ? ' (ref. ' + g.ref + ')' : ''}`); for (const it of g.itens) itL(it, ''); } for (const x of MX.man) L.push(`- ${x.l}: ${x.q} ${x.un} (${x.sub})`); } else if (X.fora.length) for (const x of X.fora) L.push(`- ${x.l}: ${x.q} ${x.un} (${x.sub})`); else L.push(vz); };
+    const opK = A => { const K = A.filter(x => x.per && x.prio === 'O' && x.st === 'nao'); if (K.length) L.push(`- Oportunidades sem avanço (${K.length}): ${K.map(x => x.l + (x.mot ? ' — ' + x.mot : '')).join(' · ')}`); };
+    L.push('', 'PROGRAMADO X EXECUTADO');
+    if (!sem) for (const a of D.av || []) L.push(`Avanço ${a.g} (programação): dia ${fmt(a.dia, 1)}% · acumulado ${fmt(a.acum, 1)}%`);
+    if (!sem && (D.outras || []).length) L.push('', 'ATIVIDADES - E&I');
     if (pr.cron.length || pr.nd.length) {
-      if (!sem) L.push('', `Aderência à programação ${D.semRot} ${ctx}: ${Math.round(pr.ader.pAtiv)}% (${pr.ader.ok} atendidas, ${pr.ader.parc} parciais, ${pr.ader.nao} não atendidas)`);
+      if (!sem && pr.ader.n) L.push(`Aderência à programação ${pr.email ? 'da contratada' : D.semRot} ${ctx}: ${Math.round(pr.ader.pAtiv)}% (${pr.ader.ok} atendidas, ${pr.ader.parc} parciais, ${pr.ader.nao} não atendidas)`);
       if (pr.motG) L.push(`Motivo das não atendidas: ${pr.motG}`);
-      if (pr.cron.length) { L.push('', `PROGRAMADAS ${D.semRot} - ITENS DO CRONOGRAMA`); for (const x of pr.cron) L.push(`- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}`); }
-      if (pr.nd.length) { L.push('', `PROGRAMADAS ${D.semRot} - NÃO DETALHADAS NO CRONOGRAMA`); for (const x of pr.nd) L.push(`- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}`); }
-      if (X.fora.length) { L.push('', `NÃO PROGRAMADAS NA ${D.semRot}`); for (const x of X.fora) L.push(`- ${x.l}: ${x.q} ${x.un} (${x.sub})`); }
-    } else if (X.fora.length) { L.push('', 'AVANÇO SEM PROGRAMAÇÃO SEMANAL'); for (const x of X.fora) L.push(`- ${x.l}: ${x.q} ${x.un} (${x.sub})`); }
+      L.push('', pr.email ? `Atividade principal${semAv(pr.cron)}` : `Programadas ${D.semRot} - itens do cronograma${semAv(pr.cron)}`); if (pr.cron.length) { for (const x of pr.cron) lin(x); opK(pr.cron); } else L.push(`- nenhuma atividade de E&I programada ${ctx}`);
+      L.push('', pr.email ? `Se houver oportunidade${semAv(pr.nd)}` : `Programadas ${D.semRot} - não detalhadas no cronograma${semAv(pr.nd)}`); if (pr.nd.length) { for (const x of pr.nd) lin(x); opK(pr.nd); } else L.push(`- nenhuma ${ctx}`);
+      L.push('', 'E&I executado fora da programação'); foraL('- sem avanço de atividades fora da programação');
+    } else {
+      L.push(`Sem programação semanal importada ${sem ? 'para esta semana' : ctx}: avanço registrado sem comparação com o programado.`);
+      foraL(`- nenhum avanço registrado ${sem ? 'na semana' : ctx}`);
+    }
   };
-  const av = X => { for (const g of X.grupos) { L.push('', g.nome.toUpperCase()); if (g.ref) L.push(`Projeto de referência: ${g.ref}`); for (const it of g.itens) { L.push(`* ${it.tag} (${it.st})${it.refI ? ' · ref. ' + it.refI : ''}`, `  Concluído: ${it.conc.map(c => c.l + (c.hoje ? ' [hoje]' : '')).join(', ') || '—'}`); if ((it.andam || []).length) L.push(`  Em andamento: ${it.andam.map(c => c.l + (c.hoje ? ' [hoje]' : '')).join(', ')}`); if (it.pend.length) L.push(`  Pendente: ${it.pend.join(', ')}`); if (it.cabo) L.push(`  Cabo: ${it.cabo}`); } } };
+  const av = X => { for (const g of X.grupos) { L.push('', g.nome.toUpperCase()); if (g.ref) L.push(`Projeto de referência: ${g.ref}`); for (const it of g.itens) { L.push(`* ${it.tag} (${it.st})${it.refI ? ' · ref. ' + it.refI : ''}`, `  Concluído: ${it.conc.map(c => c.l + (c.hoje ? ' [hoje]' : '')).join(', ') || '—'}`); if ((it.andam || []).length) L.push(`  Em andamento: ${it.andam.map(c => c.l + (c.hoje ? ' [hoje]' : '')).join(', ')}`); if (it.pend.length) L.push(`  ⚠ Pendência: ${it.pend.join('; ')}`); if (it.cabo) L.push(`  Cabo: ${it.cabo}`); } } };
   if (D.semana) {
-    if (D.o.diaDet) { L.push('', '=== ATIVIDADES DO DIA ' + brData(D.o.diaDet.p) + ' ==='); ativ(D.o.diaDet, 'no dia', false); av(D.o.diaDet); }
+    if (D.o.diaDet) { L.push('', '=== ATIVIDADES DO DIA ' + brData(D.o.diaDet.p) + ' ==='); ativ(D.o.diaDet, 'no dia', false); }
     const W = D.semana; L.push('', `=== AVANÇO DA SEMANA ${W.rot} ===`, `Aderência da semana: ${W.prog.ader.n ? Math.round(W.prog.ader.pAtiv) + '%' : '—'}`);
     ativ({ prog: W.prog, fora: W.fora }, 'na semana', true);
     if (W.grupos.length) L.push('', 'AVANÇO POR ATIVIDADE NA SEMANA');
     for (const g of W.grupos) L.push(`- ${g.nome}: ${g.itens.length} com avanço, ${g.conc} concluído(s)${g.prodM ? ', ' + fm(g.prodM) + ' m' : ''}`);
-  } else { ativ(D, nd2, false); av(D); }
+  } else {
+    ativ(D, nd2, false);
+    for (const G of D.outras || []) { L.push('', `ATIVIDADES - ${G.g.toUpperCase()}`); for (const x of G.L) if (!(x.per && x.prio === 'O' && x.st === 'nao')) L.push(x.per ? `- ${x.l} [${x.prio === 'O' ? 'oportunidade' : 'principal'}]: ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}` : `- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}`); const K = G.L.filter(x => x.per && x.prio === 'O' && x.st === 'nao'); if (K.length) L.push(`- Oportunidades sem avanço (${K.length}): ${K.map(x => x.l + (x.mot ? ' — ' + x.mot : '')).join(' · ')}`); }
+  }
+  { const PL = D.pendL || []; L.push('', PL.length ? `PENDÊNCIAS EM ABERTO (${PL.length})` : 'PENDÊNCIAS: nenhuma em aberto'); for (const x of PL) L.push(`- ${x.tag}: ${x.tit} (desde ${brData(x.desde)})`); }
   if (D.curva && D.curva.tot) { const u = [...D.curva.pts].reverse().find(x => x.pR != null); L.push('', `CURVA S (${D.curva.porSem.map(x => x.rot).join(', ')}): executado ${Math.round(u ? u.pR : 0)}% do programado`); }
   L.push(...atenTexto(atenDoPeriodo(D.semana ? D.semana.pw : D.p), D.semana ? D.semana.pw : D.p));
   { const P2 = D.semana ? D.semana.pw : D.p, F2 = fotosRDO(P2, atenDoPeriodo(P2)), n = F2.ger.length + F2.at.length; if (n) L.push('', fotosLinha(n)); }
   L.push('', 'PANORAMA GERAL'); for (const g of D.pan) L.push(`- ${g.nome}: ${Math.round(pct(g.sit.ok, g.tot))}% concluído (${g.sit.ok} de ${g.tot}) · ${g.ex}`);
-  L.push('', `Pendências: ${D.pend.abertas} abertas`);
   return L.join('\n');
 }
 /* ---------- PDF do RDO enxuto ---------- */
@@ -2948,35 +3240,46 @@ async function pdfEnxuto(D, share) {
   const x0 = lg ? M + 30 : M;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(pdfTxt(`${D.semana ? 'RDO semanal' : 'RDO'} · Elétrica e Instrumentação · ${D.obra}`), x0, y + 3);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90); doc.text(pdfTxt(D.semana ? `Semana ${D.semana.rot}` : D.rot), x0, y + 8);
-  if (D.cliente || D.contratada) doc.text(pdfTxt([D.cliente ? 'Cliente: ' + D.cliente : '', D.contratada ? 'Execução: ' + D.contratada : '', D.semRot ? 'Programação ' + D.semRot : ''].filter(Boolean).join(' · ')), x0, y + 12.5);
+  if (D.cliente || D.contratada) doc.text(pdfTxt([D.cliente ? 'Cliente: ' + D.cliente : '', D.contratada ? 'Execução: ' + D.contratada : '', (D.base || []).length ? 'Programação base: ' + D.base.join(' + ') : ''].filter(Boolean).join(' · ')), x0, y + 12.5);
   doc.setTextColor(0); doc.setDrawColor(30, 90, 168); doc.setLineWidth(1.2); doc.line(M, y + 16, W - M, y + 16); y += 22;
   const AT = { margin: { left: M, right: M }, styles: { fontSize: 8, cellPadding: 1.6, fillColor: [255, 255, 255] }, headStyles: { fillColor: [15, 42, 74], textColor: 255 }, theme: 'grid' };
   const tit = (t, cor = [20, 20, 20]) => { if (y > 270) { doc.addPage(); y = 14; } doc.setFillColor(...cor); doc.rect(M, y - 4, 1.6, 5.5, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(pdfTxt(t), M + 3, y); doc.setFont('helvetica', 'normal'); y += 3; };
   const tab = (head, body, extra = {}) => { doc.autoTable({ ...AT, ...extra, startY: y, head: T([head]), body: T(body) }); y = doc.lastAutoTable.finalY + 6; };
+  const vazP = t => { if (y > 280) { doc.addPage(); y = 14; } doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(110); doc.text(pdfTxt(t), M + 3, y + 1); doc.setTextColor(0); y += 7; };
+  const itP = it => `${it.tag}: ` + [it.conc.length ? 'concluído ' + it.conc.map(x => (x.hoje ? '*' : '') + x.l).join(', ') : '', (it.andam || []).length ? 'em andamento ' + it.andam.map(x => (x.hoje ? '*' : '') + x.l).join(', ') : '', it.pend.length ? 'PENDÊNCIA: ' + it.pend.join('; ') : ''].filter(Boolean).join(' · ');
   const ativ = (X, ctx) => {
-    const pr = X.prog;
+    const pr = X.prog, MX = mesclaAv(X), semAv = A => A.length && A.every(x => !(nn(x.real) > 0)) ? ' · sem avanço' : '';
+    const cel = x => x.l + (x.mot ? '\nMotivo: ' + x.mot : '') + (MX && MX.by.has(x.i) ? MX.by.get(x.i).map(o => '\n> ' + itP(o.it) + (x.fonte === 'mont:instr' && o.it.rest.length ? '\n   pendente (a definir com a contratada): ' + o.it.rest.join(', ') : '')).join('') : '');
+    const foraP = vz => { if (!MX) { if (X.fora.length) tab(['Atividade', 'Real', 'Un', 'Origem'], X.fora.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); else vazP(vz); return; } if (!MX.n) return vazP(vz); for (const g of MX.np) { const c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); tab([g.nome + (g.ref ? '  ·  ref. ' + g.ref : ''), 'Concluído (* = no dia)', 'Em andamento / Pendência', 'Situação'], g.itens.map(it => [it.tag + (it.desc ? '\n' + it.desc : '') + (it.refI ? '\nref. ' + it.refI : ''), it.conc.map(x => (x.hoje ? '*' : '') + x.l).join(', '), ((it.andam || []).length ? 'Em andamento: ' + it.andam.map(x => (x.hoje ? '*' : '') + x.l).join(', ') + (it.pend.length ? '\n' : '') : '') + (it.pend.length ? 'Pendência: ' + it.pend.join('; ') : '') + (it.cabo ? '\nCabo: ' + it.cabo : ''), it.st]), { headStyles: { fillColor: c, textColor: 255 }, columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 24 } } }); } if (MX.man.length) tab(['Atividade', 'Real', 'Un', 'Origem'], MX.man.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); };
+    tit('Programado × executado', [15, 42, 74]); y += 3;
+    for (const a of D.av || []) vazP(`Avanço ${a.g} (programação): dia ${fmt(a.dia, 1)}% · acumulado ${fmt(a.acum, 1)}%`);
     if (pr.cron.length || pr.nd.length) {
       if (pr.ader.n) { tit(`Aderência à programação ${D.semRot} ${ctx}: ${Math.round(pr.ader.pAtiv)}%  (${pr.ader.ok} atendidas · ${pr.ader.parc} parciais · ${pr.ader.nao} não atendidas)`); y += 3; }
       if (pr.motG) { doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(138, 28, 18); const ls = doc.splitTextToSize(pdfTxt('Motivo das não atendidas: ' + pr.motG), 184); doc.text(ls, M + 3, y); doc.setTextColor(0); y += ls.length * 4.5 + 3; }
-      if (pr.cron.length) { tit(`Programadas ${D.semRot} · itens do cronograma`); tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.cron.map(x => [x.l + (x.sub ? '\n' + x.sub : '') + (x.mot ? '\nMotivo: ' + x.mot : ''), fm(x.prev), fm(x.real), x.un, x.txt])); }
-      if (pr.nd.length) { tit(`Programadas ${D.semRot} · não detalhadas no cronograma`); tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.nd.map(x => [x.l + (x.sub ? '\n' + x.sub : '') + (x.mot ? '\nMotivo: ' + x.mot : ''), fm(x.prev), fm(x.real), x.un, x.txt])); }
-      if (X.fora.length) { tit(D.semRot ? `Não programadas na ${D.semRot}` : 'Não programadas'); tab(['Atividade', 'Real', 'Un', 'Origem'], X.fora.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); }
-    } else if (X.fora.length) { tit('Avanço sem programação semanal'); tab(['Atividade', 'Real', 'Un', 'Origem'], X.fora.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); }
+      if ((D.outras || []).length) tit('Atividades – E&I', [30, 90, 168]);
+      tit(pr.email ? `Atividade principal${semAv(pr.cron)}` : `Programadas ${D.semRot} · itens do cronograma${semAv(pr.cron)}`); if (pr.cron.length) tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.cron.map(x => [cel(x), x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev), fm(x.real), x.un, x.txt])); else vazP(`Nenhuma atividade de E&I programada ${ctx}.`);
+      tit(pr.email ? `Se houver oportunidade${semAv(pr.nd)}` : `Programadas ${D.semRot} · não detalhadas no cronograma${semAv(pr.nd)}`); if (pr.nd.length) tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.nd.map(x => [cel(x), x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev), fm(x.real), x.un, x.txt])); else vazP(`Nenhuma atividade não detalhada programada ${ctx}.`);
+      tit('E&I executado fora da programação'); foraP('Sem avanço de atividades fora da programação.');
+    } else { vazP(`Sem programação semanal importada ${ctx}: avanço registrado sem comparação com o programado.`); tit('Executado (sem programação)'); foraP(`Nenhum avanço registrado ${ctx}.`); }
   };
-  const av = X => { if (!X.grupos.length) return; tit('Avanço por atividade (* = feito no período)'); y += 1; for (const g of X.grupos) { const c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); tit(g.nome + (g.ref ? '  ·  ref. ' + g.ref : ''), c); tab(['TAG', 'Concluído', 'Pendente', 'Situação'], g.itens.map(it => [it.tag + (it.desc ? '\n' + it.desc : '') + (it.refI ? '\nref. ' + it.refI : ''), it.conc.map(x => (x.hoje ? '*' : '') + x.l).join(', '), ((it.andam || []).length ? 'Em andamento: ' + it.andam.map(x => (x.hoje ? '*' : '') + x.l).join(', ') + (it.pend.length ? '\n' : '') : '') + it.pend.join(', ') + (it.cabo ? (it.pend.length ? '\n' : '') + 'Cabo: ' + it.cabo : ''), it.st]), { headStyles: { fillColor: c, textColor: 255 }, columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 24 } } }); } };
+  const av = X => { if (!X.grupos.length) return; tit('Avanço por atividade (* = feito no período)'); y += 1; for (const g of X.grupos) { const c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); tit(g.nome + (g.ref ? '  ·  ref. ' + g.ref : ''), c); tab(['TAG', 'Concluído', 'Em andamento / Pendência', 'Situação'], g.itens.map(it => [it.tag + (it.desc ? '\n' + it.desc : '') + (it.refI ? '\nref. ' + it.refI : ''), it.conc.map(x => (x.hoje ? '*' : '') + x.l).join(', '), ((it.andam || []).length ? 'Em andamento: ' + it.andam.map(x => (x.hoje ? '*' : '') + x.l).join(', ') + (it.pend.length ? '\n' : '') : '') + (it.pend.length ? 'Pendência: ' + it.pend.join('; ') : '') + (it.cabo ? (it.pend.length ? '\n' : '') + 'Cabo: ' + it.cabo : ''), it.st]), { headStyles: { fillColor: c, textColor: 255 }, columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 24 } } }); } };
   if (D.semana) {
-    if (D.o.diaDet) { tit('Parte 1 · Atividades do dia ' + brData(D.o.diaDet.p)); y += 2; ativ(D.o.diaDet, 'no dia'); av(D.o.diaDet); }
+    if (D.o.diaDet) { tit('Parte 1 · Atividades do dia ' + brData(D.o.diaDet.p)); y += 2; ativ(D.o.diaDet, 'no dia'); }
     const Wk = D.semana; tit(`${D.o.diaDet ? 'Parte 2 · ' : ''}Avanço da semana ${Wk.rot}: aderência ${Wk.prog.ader.n ? Math.round(Wk.prog.ader.pAtiv) + '%' : '—'}`, [37, 87, 214]); y += 2;
     if (Wk.porDia.length) tab(['Dia', 'Atividades', 'Atendidas', 'Parciais', 'Não atendidas', 'Aderência'], Wk.porDia.map(x => [dSem(x.d) + ' ' + brData(x.d), x.a.n, x.a.ok, x.a.parc, x.a.nao, x.a.n ? Math.round(x.a.pAtiv) + '%' : '—']));
     ativ({ prog: { ...Wk.prog, ader: { n: 0 } }, fora: Wk.fora }, 'na semana');
     if (Wk.grupos.length) { tit('Avanço por atividade na semana'); tab(['Atividade', 'Itens com avanço', 'Concluídos', 'Produção'], Wk.grupos.map(g => [g.nome, g.itens.length, g.conc, [g.prodM ? fm(g.prodM) + ' m' : '', g.prodU ? fm(g.prodU) + ' un' : ''].filter(Boolean).join(' · ')])); }
-  } else { ativ(D, nd(D.p)); av(D); }
+  } else {
+    ativ(D, nd(D.p));
+    for (const G of D.outras || []) { tit(`Atividades – ${G.g}`, [90, 90, 84]); tab(['Atividade', 'Meta / Prog.', 'Real', 'Un', 'Situação'], G.L.map(x => [x.l + (x.per ? ` [${x.prio === 'O' ? 'oportunidade' : 'principal'}]` : '') + (x.mot ? '\nMotivo: ' + x.mot : ''), x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev), fm(x.real), x.un, x.txt])); }
+  }
+  { const PL = D.pendL || []; tit(PL.length ? `Pendências em aberto · ${PL.length}` : 'Pendências', [192, 38, 27]); if (PL.length) tab(['TAG', 'Pendência', 'Desde'], PL.map(x => [x.tag, x.tit + (x.cat ? '\n' + x.cat : ''), brData(x.desde)])); else vazP('Nenhuma pendência em aberto.'); }
   { const PA2 = D.semana ? D.semana.pw : D.p, LA = atenDoPeriodo(PA2); if (LA.length) { tit('Pontos de atenção', [192, 38, 27]); tab(['Prioridade', 'Ponto de atenção', 'Tratativas e resolução'], LA.map(r => { const c = atenInfo(r), fim = fimP(PA2), rs = c.res && c.res.data <= fim; return [(PRIO[r.ref.prio] || PRIO['Média'])[0] + (rs ? '\nRESOLVIDO' : ''), `${r.ref.titulo} (desde ${brData(c.data)})\n${r.ref.texto || ''}${(r.ref.tags || []).length ? '\nTAGs: ' + r.ref.tags.join(', ') : ''}`, [...c.trats.filter(t => (t.data || '') <= fim).map(t => `Tratativa ${brData(t.data)}: ${t.texto}`), rs ? `Resolvido ${brData(c.res.data)}: ${c.res.texto}` : ''].filter(Boolean).join('\n')]; }), { headStyles: { fillColor: [192, 38, 27], textColor: 255 }, columnStyles: { 0: { cellWidth: 24 } } }); } }
   if (D.curva && D.curva.tot) { if (y > 190) { doc.addPage(); y = 14; } tit('Curva S · programado × executado'); try { doc.addImage(curvaPNG(D.curva), 'PNG', M, y, W - 2 * M, (W - 2 * M) * 0.4); y += (W - 2 * M) * 0.4 + 4; } catch (e) {} tab(['Semana', 'Programado (ativ.-dia)', 'Executado (equiv.)', 'Aderência'], D.curva.porSem.map(x => [x.rot, x.p, fmt(x.r, 1), x.p ? Math.round(x.r / x.p * 100) + '%' : '—'])); }
   if (y > 200) { doc.addPage(); y = 14; } tit('Panorama geral da obra'); y += 2;
   const cw = (W - 2 * M) / 2;
   D.pan.forEach((g, i) => { const cx = M + (i % 2) * cw, c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); if (i % 2 === 0 && i) y += 34; if (y > 262) { doc.addPage(); y = 14; } doc.setDrawColor(...c); doc.setLineWidth(1); doc.line(cx + 1, y, cx + cw - 2, y); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...c); doc.text(pdfTxt(g.nome), cx + 2, y + 5); doc.setTextColor(0); try { doc.addImage(roscaPNG(g.sit), 'PNG', cx + 2, y + 7, 20, 20); } catch (e) {} doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text([`${g.sit.ok} concluídos`, `${g.sit.and} em andamento`, `${g.sit.nini} não iniciados`, `${g.tot} no total`], cx + 25, y + 11); doc.setTextColor(90); doc.text(doc.splitTextToSize(pdfTxt(g.ex), cw - 6).slice(0, 2), cx + 2, y + 30); doc.setTextColor(0); });
-  y += 40; if (y > 280) { doc.addPage(); y = 14; } doc.setFontSize(9); doc.text(pdfTxt(`Pendências: ${D.pend.abertas} abertas · ${D.pend.novas} novas e ${D.pend.concl} concluídas ${D.semana ? 'na semana' : nd(D.p)}`), M, y);
+  y += 40; if (y > 280) { doc.addPage(); y = 14; } doc.setFontSize(9); 
   { const PF = D.semana ? D.semana.pw : D.p; pdfFotos(doc, fotosRDO(PF, atenDoPeriodo(PF)), () => doc.addPage()); }
   rodapePDF(doc);
   await entregar(doc.output('blob'), `RDO_EI_${OBRA.replace(/\W+/g, '')}_${D.semana ? D.semana.rot : arqP(D.p)}.pdf`, share);

@@ -1,4 +1,4 @@
-# Controle de Obra · Cluster 8 — versão 10.9
+# Controle de Obra · Cluster 8 — versão 10.11
 
 App web instalável (PWA) para controle de campo de:
 
@@ -178,6 +178,26 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 
 - **Data de início na etapa Em andamento:** ao marcar Em andamento, a etapa abre o campo "Data de início" (vem com hoje e pode ser trocada). O topo da etapa mostra "Em andamento · desde dd/mm/aaaa". Nas etapas com metros do dia, a data de início é a do primeiro lançamento.
 - No RDO, a etapa iniciada entra no dia da data de início, destacada como "(iniciada)". Assim, todo avanço tem data e pode ser lançado depois com o dia certo.
+
+## Novidades da versão 10.11
+
+- **Nova programação** com três opções: importar o Excel, colar o texto do e-mail da contratada ou lançar à mão.
+- **Colar texto do e-mail:** o app separa as atividades pelos "•", identifica principal e "se houver oportunidade", a meta (ex.: "meta de 400 metros"), a disciplina e o período. Na conferência você ajusta disciplina, prioridade, meta, vínculo com os controles do app e liga a chave "acompanhar no RDO". Avisa quando "aterramento" significa aterro (reaterro). Colar de novo o mesmo e-mail atualiza a programação.
+- **Lista de programações recebidas** (Excel, e-mail, manual), com semanas pendentes (com anotação) e opção de excluir uma programação inteira.
+- **Outras disciplinas (Civil, Mecânica):** podem ser acompanhadas no RDO, com realizado lançado à mão ou "Executado no dia". O Excel passa a trazer também essas atividades, desligadas por padrão.
+- **RDO:** seções "Atividades – E&I", "E&I executado fora da programação" e "Atividades – Civil"; programação base no cabeçalho; avanço da programação por disciplina (dia e acumulado); atividade com meta mostra o realizado no dia, % da meta e acumulado; oportunidades sem avanço numa linha só. O efetivo informado pela contratada não entra no RDO.
+
+## Novidades da versão 10.10
+
+- **Pendência marcada à parte:** cada etapa não concluída tem "⚠ Marcar pendência" (texto e data). Só as pendências marcadas e os testes reprovados vão para a lista de pendências e o RDO. Observações comuns não viram mais pendência. Marcar a etapa como Feito ou N/A encerra a pendência.
+- **RDO enxuto reorganizado:** abre com "Programado × executado" em três blocos sempre presentes (Programadas, Programadas não detalhadas, Não programadas), com "sem avanço" quando nada andou. O avanço de cada item aparece logo abaixo da atividade programada correspondente; o que não tem atividade vai para "Não programadas". Atividades mostram só o nome dado pela contratada. Depois vêm "Pendências em aberto" e, no fim, o panorama geral.
+- **Aviso de programação não importada** sempre que faltar a programação da semana.
+- **RDO detalhado:** os percentuais saíram do topo e foram para "Panorama geral da obra", depois dos avanços do dia.
+- **Curva S opcional no RDO do dia** (só a semana do dia ou desde a 1ª semana), até a data do relatório.
+- **Atendida acima do programado:** mostra "+N além do programado"; na aderência conta 100%.
+- **Reconhecimento automático na importação:** abertura de vala, forma, concretagem/envelopamento, reaterro de banco de dutos, caixas de passagem e "Montagem de instrumentos". Ao reimportar, atividades "lançado à mão" recebem a ligação; as trocadas à mão continuam como estão. Atividades em metros ligadas a uma etapa contam os metros lançados no dia.
+- **Montagem de instrumentos = instalação no local** (Feito ou Em andamento no dia), com as demais etapas listadas como "Pendente (a definir com a contratada)" no RDO, sem entrar na lista de pendências.
+- **Banco de dutos por disciplina:** se a semana tem a mesma atividade mais de uma vez com disciplinas diferentes, elétrica conta BD-EA e instrumentação conta BD-IG (+ BD-FO, se não houver atividade da fibra). Se aparece uma vez só, conta todos os bancos.
 
 ## Novidades da versão 10.9
 
