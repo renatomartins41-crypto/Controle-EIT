@@ -1,4 +1,4 @@
-# Controle de Obra · Cluster 8 — versão 10.15
+# Controle de Obra · Cluster 8 — versão 10.17
 
 App web instalável (PWA) para controle de campo de:
 
@@ -109,6 +109,19 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - As etapas e colunas são provisórias: serão ajustadas pelas planilhas de controle da obra.
 - O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
 - Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
+
+## Novidades da versão 10.17
+- PDF do RDO (enxuto e detalhado; dia, vários dias, período, geral e semanal) refeito no mesmo padrão do e-mail: cabeçalho, cores, setas, pontos coloridos, quadros de ponto de atenção (inclusive o quadro vermelho de gerais), pendências, Curva S, Panorama e Testes.
+- Pontos de atenção de atividade não programada aparecem sob a atividade; fundo do PDF branco.
+
+## Novidades da versão 10.16
+
+- **RDO de vários dias separado por dia** (opção "Separar as atividades por dia", ligada por padrão em Vários dias e Período): resumo do período, um bloco por dia com programado × executado e o que foi feito, e pendências, panorama e testes uma vez no fim.
+- **Cabeçalho de vários dias:** "Status das atividades de dd/mm a dd/mm/aaaa", "nos dias …", "da semana …" ou "Status geral até …".
+- **Etapas no RDO:** "Etapa concluída / Etapas concluídas" e "Etapa em andamento / Etapas em andamento"; observação logo abaixo da etapa (↳); etapa concluída em outro dia com "em dd/mm"; sem o destaque amarelo e sem "[no dia]" / "*".
+- **Nome do item sem repetição:** a descrição não repete a TAG nem o nome da obra (RDO e ficha).
+- **Pendência só quando existe:** na ficha, "+ Registrar pendência nesta etapa" fica dentro do detalhe da etapa; no RDO, a seção de pendências só aparece com pendência aberta.
+- Anotações automáticas do app (ex.: "via mensagem") não aparecem como observação no RDO.
 
 ## Novidades da versão 10.15
 

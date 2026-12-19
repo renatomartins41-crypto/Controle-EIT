@@ -245,7 +245,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.15';
+const VERSAO_APP = '10.17';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -572,7 +572,17 @@ function lerLogo(file) {
     img.src = url;
   });
 }
-function emailRDO(dia) {
+
+/* RDO detalhado de vários dias: cada dia com as suas atividades, e o fechamento (pendências, pontos de atenção, panorama, testes, fotos) uma vez só */
+function emailRDOx(dia) {
+  const ds = ehPer(dia) && (S.rdo || {}).porDia !== false ? diasP(dia) : null;
+  if (!ds || ds.length < 2) return emailRDO(dia);
+  const ban = d => `<h2 style="font-family:Segoe UI,Arial,Helvetica,sans-serif;font-size:17px;margin:30px 0 8px;color:#fff;background:#1e5aa8;padding:8px 12px">Atividades do dia ${esc(brData(d))} (${esc(new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' }))})</h2>`;
+  ADX = adxPara(dia);
+  return emailRDO(dia, 'cab') + ds.map(d => ban(d) + emailRDO(d, 'dia')).join('') + emailRDO(dia, 'fim');
+}
+function emailRDO(dia, parte) {
+  if (!parte) { ADX = adxPara(dia); }
   const ND = nd(dia), NDc = ND[0].toUpperCase() + ND.slice(1), DD = ehPer(dia) ? 'do período' : 'do dia';
   const F = 'font-family:Segoe UI,Arial,Helvetica,sans-serif;', P = `${F}font-size:13px;color:${COR.ink};`;
   const barra = (parts, h = 10) => `<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;background:#ecece8"><tr>${parts.filter(([w]) => w > 0).map(([w, c]) => `<td width="${w.toFixed(1)}%" style="height:${h}px;line-height:${h}px;font-size:1px;background:${c}">&nbsp;</td>`).join('')}${parts.reduce((s, [w]) => s + w, 0) < 99.5 ? `<td style="height:${h}px;line-height:${h}px;font-size:1px">&nbsp;</td>` : ''}</tr></table>`;
@@ -581,14 +591,17 @@ function emailRDO(dia) {
   const td = (t, x = '') => `<td style="${P}padding:6px 8px;border-bottom:1px solid ${COR.lin};vertical-align:middle;${x}">${t}</td>`;
   const tdn = (t, x = '') => td(t, 'text-align:right;white-space:nowrap;' + x);
   const h2 = (t, cor) => `<h2 style="${F}font-size:17px;margin:26px 0 8px;color:${cor || COR.ink};border-left:5px solid ${cor || COR.ink};padding-left:8px">${t}</h2>`;
-  let out = `<div style="${P}max-width:720px">
-  ${(() => { const L = logoRDO(), dt = ehPer(dia) ? esc(rotP(dia)) : `<b style="font-size:14px">${esc(rotDiaRDO(dia))}</b>${emitidoRDO(dia) ? '<br>' + esc(emitidoRDO(dia)) : ''}`;
+  let out = parte === 'dia' || parte === 'fim' ? '' : `<div style="${P}max-width:720px">
+  ${(() => { const L = logoRDO(), dt = `<b style="font-size:14px">${esc(rotStatus(dia))}</b>${emitidoRDO(dia) ? '<br>' + esc(emitidoRDO(dia)) : ''}`;
     return L ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-bottom:4px solid ${COR.ink}"><tr><td style="padding:8px 14px 10px 0;width:1%;white-space:nowrap"><img src="${L.src}" alt="Logo" width="${Math.round(L.w * 46 / L.h)}" height="46" style="display:block;height:46px;width:auto"></td><td style="padding:8px 0 10px"><span style="${F}font-size:18px;font-weight:700;color:${COR.ink}">RDO · Elétrica e Instrumentação · ${esc(OBRA)}</span><br><span style="${F}color:${COR.mut};font-size:13px">${dt}</span></td></tr></table>`
     : `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:${COR.ink}"><tr><td style="padding:14px 16px"><span style="${F}display:inline-block;background:#ffe600;color:${COR.ink};font-weight:700;font-size:13px;padding:2px 8px;border-radius:3px">E&amp;I</span>
   <span style="${F}color:#fff;font-size:18px;font-weight:700;padding-left:8px">RDO · Elétrica e Instrumentação · ${esc(OBRA)}</span><br><span style="${F}color:#cfcfc8;font-size:13px">${dt}</span></td></tr></table>`; })()}`;
+  if (parte === 'cab') return out;
+  const pontosTags = tags => tags.map(t => { const x = ADX.naTag(t, ADX.p, F); return x ? `<p style="${F}font-size:12.5px;font-weight:700;margin:10px 0 0">${esc(t)}</p>${x}` : ''; }).join('');
   /* Resumo */
   const MS = modsAtivos(), larg = Math.floor(100 / MS.length) + '%';
   const linhaM = (m, mt) => !mt ? '' : m === 'equip' ? `<b>${fm(mt.un)}</b> de ${fm(mt.prev)} un montadas (${fmt(pct(mt.un, mt.prev), 0)}%)${mt.unDia ? ` · <b>+${fm(mt.unDia)} un</b> ${ND}` : ''}` : m === 'cabos' ? `<b>${fm(mt.feito)}</b> de ${fm(mt.prev)} m lançados (${fmt(pct(mt.feito, mt.prev), 0)}%)${mt.dia ? ` · <b>+${fm(mt.dia)} m</b> ${ND}` : ''}` : `<b>${fm(mt.feito)} m</b> montados${mt.un ? ` · ${fm(mt.un)} un` : ''}${mt.prev ? ` de ${fm(mt.prev)} m previstos` : ''}${mt.dia || mt.unDia ? ` · <b>+${fm(mt.dia)} m${mt.unDia ? ` / +${fm(mt.unDia)} un` : ''}</b> ${ND}` : ''}`;
+  if (parte !== 'fim') {
   /* Programação × executado */
   const LP = progP(dia).filter(x => ehEI(x.r.ref.disc) && acompOn(x.r) && x.st !== 'prog'), FA = foraAutoP(dia), FM = foraManualP(dia);
   if (!LP.length && !FM.length) out += h2('Programação × executado (E&amp;I)') + `<p style="${F}font-size:13px;margin:0 0 8px;background:#fff8c5;border:1px solid #e9d985;padding:8px 10px">${semsDoPeriodo(dia).length ? `Nenhuma atividade de E&amp;I programada ${DD}.` : `Sem programação semanal importada: o avanço ${DD} foi registrado sem comparação com o programado.`}${FA.length ? '' : ' Sem avanço de atividades fora da programação.'}</p>`;
@@ -597,7 +610,7 @@ function emailRDO(dia) {
     out += h2('Programação × executado (E&amp;I)');
     if (LP.length) out += `${AP.n ? `<p style="${F}font-size:13px;margin:0 0 8px">Aderência ${DD}: <b style="color:${corA};font-size:16px">${Math.round(AP.pAtiv)}%</b> das atividades (${AP.ok} atendidas, ${AP.parc} parciais, ${AP.nao} não atendidas) · <b>${Math.round(AP.pQtd)}%</b> das quantidades programadas</p>` : ''}
     <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade programada')}${thn('Prog.')}${thn('Real')}${th('Un')}${th('Situação')}</tr>${LP.map(x => `<tr>${td(`${esc(x.r.ref.atividade)}<br><span style="font-size:11px;color:${COR.mut}">${esc(x.per ? [x.r.ref.desc, x.prio === 'O' ? 'se houver oportunidade' : 'atividade principal'].filter(Boolean).join(' · ') : [x.r.ref.pai, x.r.ref.disc].filter(Boolean).join(' · '))}</span>${(x.st === 'nao' || x.st === 'parc') && motP(x.r, dia) ? `<br><span style="font-size:12px;color:#8a1c12"><b>Motivo:</b> ${esc(motP(x.r, dia))}</span>` : ''}`)}${tdn(x.per ? (x.meta ? fm(x.meta) + '<br><span style="font-size:11px">meta</span>' : '—') : fm(x.prev))}${tdn(`<b>${fm(x.real)}</b>`)}${td(esc(x.r.ref.un))}${td(`<b style="color:${COR_A[x.st]}">${x.per ? esc(linhaAtiv(x).txt) : TXT_A[x.st]}</b>`, x.per ? '' : 'white-space:nowrap')}</tr>`).join('')}</table>`;
-    if (FA.length || FM.length) out += `<p style="${F}font-size:13px;font-weight:700;margin:12px 0 4px">Executado fora da programação</p><table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${[...FA.map(x => [x.l, `${fm(x.q)} ${x.un}`, 'controles do app']), ...FM.map(r => [r.ref.atividade, r.ref.qtd ? `${fm(nn(r.ref.qtd))} ${r.ref.un || ''}` : '', r.ref.obs || ''])].map(l => `<tr>${td(esc(l[0]))}${tdn(esc(l[1]))}${td(esc(l[2]), `font-size:12px;color:${COR.mut}`)}</tr>`).join('')}</table>`;
+    { const MXd = mesclaAv(dadosRDO(dia)); if (MXd.n) out += `<p style="${F}font-size:13px;font-weight:700;margin:14px 0 0">Atividades não programadas · ${MXd.n}</p>` + npEmailHTML(MXd, it => ADX.naTag(it.tag, ADX.p, F)); }
   }
   { const Dx = dadosRDO(dia);
     if ((Dx.av || []).length) out += `<p style="${F}font-size:13px;margin:10px 0 4px">${Dx.av.map(a => `Avanço <b>${esc(a.g)}</b> (programação): dia <b style="color:#1e5aa8">${fmt(a.dia, 1)}%</b> · acumulado <b style="color:#1e5aa8">${fmt(a.acum, 1)}%</b>`).join(' &nbsp;|&nbsp; ')}</p>`;
@@ -612,16 +625,18 @@ function emailRDO(dia) {
       const prod = []; for (const r of doMod('infra')) for (const x of meds(r)) if (noDia(x.data, dia)) prod.push([r, x]);
       if (prod.length) out += `<p style="${F}font-size:13px;font-weight:700;margin:6px 0 4px">Produção ${DD}</p><table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-bottom:10px"><tr>${th('Trecho')}${th('Tipo / dimensão / local')}${thn('Quantidade')}${th('Obs.')}</tr>${prod.map(([r, x]) => `<tr>${td(`<b>${esc(r.ref.tag)}</b>`, 'white-space:nowrap')}${td(esc(M.sub(r.ref)), `font-size:12px;color:${COR.mut}`)}${tdn(`${esc(fm(nn(x.qtd)))} ${esc(x.un || 'm')}`)}${td(esc(x.obs || ''))}</tr>`).join('')}</table>`;
     }
-    out += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Etapa')}${thn(ehPer(dia) ? 'Período' : 'Dia')}${thn('Acum.')}${thn('Prev.')}${thn('%')}${th(`Avanço <span style="font-weight:400">(■ ${ND})</span>`).replace('■', `<span style="color:#d4a800">■</span>`)}</tr>
-    ${s.et.map(x => `<tr>${td(esc(x.e.l), x.d ? 'font-weight:700' : '')}${tdn(x.d ? `<b>${x.d}</b>` : '–')}${tdn(x.ok)}${tdn(x.aplic)}${tdn(fmt(pct(x.ok, x.aplic), 0) + '%')}${td(barra([[pct(x.ok - x.d, x.aplic), COR[m]], [pct(x.d, x.aplic), COR.hoje]]), 'width:28%')}</tr>`).join('')}</table>`;
+    out += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Etapa')}${thn(ehPer(dia) ? 'Período' : 'Dia')}${thn('Acum.')}${thn('Prev.')}${thn('%')}${th('Avanço')}</tr>
+    ${s.et.map(x => `<tr>${td(esc(x.e.l), x.d ? 'font-weight:700' : '')}${tdn(x.d ? `<b>${x.d}</b>` : '–')}${tdn(x.ok)}${tdn(x.aplic)}${tdn(fmt(pct(x.ok, x.aplic), 0) + '%')}${td(barra([[pct(x.ok, x.aplic), COR[m]]]), 'width:28%')}</tr>`).join('')}</table>`;
     if (s.movDia.length) {
       const lim = 40;
       out += `<p style="${F}font-size:13px;font-weight:700;margin:14px 0 4px">Executado ${ND} · ${s.movDia.length} ${M.ums}</p>
       <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('TAG')}${th(m === 'cabos' ? 'DE → PARA' : 'Descrição')}${th(`Etapas ${ND}`)}${th('Situação')}</tr>
       ${s.movDia.slice(0, lim).map(v => `<tr>${td(`<b>${esc(v.r.ref.tag)}</b>`, 'white-space:nowrap')}${td(esc(m === 'cabos' ? `${v.r.ref.origem || '?'} → ${v.r.ref.destino || '?'}${v.r.ref.formacao ? ' · ' + v.r.ref.formacao : ''}` : m === 'infra' ? M.sub(v.r.ref) : (v.r.ref.tipo || '')), `font-size:12px;color:${COR.mut}`)}${td(esc(descMov(v)))}${td(v.st.k === 'ok' ? `<b style="color:${COR.ok}">Concluído</b>` : `${v.st.n}/${v.st.tot}`, 'white-space:nowrap')}</tr>`).join('')}</table>
-      ${s.movDia.length > lim ? `<p style="${F}font-size:12px;color:${COR.mut}">… e mais ${s.movDia.length - lim} ${M.ums}.</p>` : ''}`;
+      ${s.movDia.length > lim ? `<p style="${F}font-size:12px;color:${COR.mut}">… e mais ${s.movDia.length - lim} ${M.ums}.</p>` : ''}${pontosTags(s.movDia.slice(0, lim).map(v => v.r.ref.tag))}`;
     } else out += `<p style="${F}font-size:13px;color:${COR.mut};margin:10px 0 0">Sem avanço registrado ${ND}.</p>`;
   }
+  }
+  if (parte === 'dia') return out;
   /* Panorama geral e testes: rosca, como no Início (o que entra é escolhido na tela do RDO) */
   { const PG = panF(panGrupos()), PT = panF(panTestes(dia));
     if (PG.length) out += h2(`Panorama geral da obra · acumulado até ${brData(dia).slice(0, 5)}`) + cardsRoscaEmail(PG);
@@ -639,14 +654,18 @@ function emailRDO(dia) {
   const MR = MS.filter(m => m !== 'infra'), SR = MR.map(m => serie(m, dia)), mx = Math.max(1, ...SR[0].map((x, i) => SR.reduce((t, sr) => t + sr[i][1], 0)));
   out += `<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${SR[0].map(([d], i) => `<tr>${td(esc(diaCurto(d)), `white-space:nowrap;width:90px;${noDia(d, dia) ? 'font-weight:700' : ''}`)}${td(barra(MR.map((m, j) => [SR[j][i][1] / mx * 100, COR[m]]), 12))}${tdn(MR.map((m, j) => `<span style="color:${COR[m]}">${SR[j][i][1]}</span>`).join(' + '), 'width:90px')}</tr>`).join('')}</table>
   <p style="${F}font-size:12px;color:${COR.mut};margin:6px 0 0">${MR.map(m => `<span style="color:${COR[m]}">■</span> ${MODS[m].nome}`).join(' &nbsp; ')}</p>
-  ${atenBoxGeral(atenDoPeriodo(dia), dia, F, ehPer(dia) ? 'no período' : 'hoje', 0)}
+  ${ADX.orfHTML(ADX.p, F, n => `<p style="${F}font-size:13px;font-weight:700;margin:20px 0 0;border-left:5px solid #141414;padding-left:8px">Atividades não programadas · com ponto de atenção <span style="font-weight:400;color:${COR.mut}">· ${n}</span></p>`)}${atenBoxGeral(ADX.geral, ADX.p, F, ehPer(ADX.p) ? 'no período' : 'hoje', ADX.st.inline.size)}
   ${(n => n ? `<p style="margin:10px 0;font:13px Arial;color:#0f2a4a">📷 ${fotosLinha(n)}</p>` : '')((F2 => F2.ger.length + F2.at.length)(fotosRDO(dia, atenDoPeriodo(dia))))}
   <p style="${F}font-size:11px;color:${COR.mut};margin:22px 0 0;border-top:1px solid ${COR.lin};padding-top:8px">Gerado pelo app Controle de Obra · ${esc(OBRA)} · ${esc(new Date().toLocaleString('pt-BR'))}${S.cfg.user ? ' · ' + esc(S.cfg.user) : ''}</p></div>`;
   return out;
 }
 const hojeDe = ts => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+/* Observação de etapa sem as anotações automáticas do app */
+const limpaObs = o => String(o || '').split(/\s*·\s*/).filter(x => x && !/^(via mensagem|convertido|importado)/i.test(x)).join(' · ');
 /* Cabeçalho: o RDO é do dia das atividades (muitas vezes emitido no dia seguinte) */
 const rotDiaRDO = d => `Status das atividades do dia ${brData(d)} (${new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' })})`;
+const rotStatus = p => { if (!ehPer(p)) return rotDiaRDO(p); const ds = diasP(p); if (!ds) return `Status geral das atividades até ${brData(fimP(p))}`; const seq = ds.every((d, i) => !i || dataMenos(d, 1) === ds[i - 1]); return seq ? `Status das atividades de ${dm(ds[0])} a ${brData(ds[ds.length - 1])}` : `Status das atividades nos dias ${rotP(p)}`; };
+const rotStatusSem = W => `Status das atividades da semana ${W.rot} (${dm(W.dias[0])} a ${brData(W.dias[W.dias.length - 1])})`;
 const emitidoRDO = d => fimP(d) !== hoje() ? `Emitido em ${brData(hoje())}` : '';
 const assuntoRDO = dia => `RDO E&I - ${OBRA} - ${rotP(dia)}`;
 const assuntoRel = (dia, D) => D && D.semana ? `RDO semanal E&I - ${OBRA} - ${D.semana.rot} (${brData(D.semana.dias[0]).slice(0, 5)} a ${brData(D.semana.dias[D.semana.dias.length - 1])})` : assuntoRDO(dia);
@@ -709,14 +728,14 @@ const pdfTabTestes = (doc, g, y, M) => { doc.autoTable({ ...AT, startY: y, margi
 const panCfg = () => S.cfg.rdoPan || { modo: 'todos', sel: [] };
 const panOn = k => { const c = panCfg(); return c.modo === 'todos' || (c.modo === 'esc' && c.sel.includes(k)); };
 const panF = L => (L || []).filter(g => panOn(g.k));
-const linhasRosca = g => g.teste ? [[COR.ok, g.sit.ok, 'aprovados'], [COR.and, g.sit.and, 'em análise'], [COR.fail, g.sit.fail, 'reprovados'], ['#c9c9c3', g.sit.nini, 'a executar']] : g.etp ? [[COR.ok, g.sit.ok, 'etapas concluídas'], [COR.and, g.sit.and, 'em andamento'], ['#c9c9c3', g.sit.nini, 'não iniciadas']] : [[COR.ok, g.sit.ok, 'concluídos'], [COR.and, g.sit.and, 'em andamento'], ['#c9c9c3', g.sit.nini, 'não iniciados'], ...(g.sit.fail ? [[COR.fail, g.sit.fail, 'teste reprovado']] : [])];
+const linhasRosca = g => g.teste ? [[COR.ok, g.sit.ok, 'aprovados'], [COR.and, g.sit.and, 'em análise'], [COR.fail, g.sit.fail, 'reprovados'], ['#c9c9c3', g.sit.nini, 'a executar']] : g.etp ? [[COR.ok, g.sit.ok, g.sit.ok === 1 ? 'etapa concluída' : 'etapas concluídas'], [COR.and, g.sit.and, 'em andamento'], ['#c9c9c3', g.sit.nini, g.sit.nini === 1 ? 'não iniciada' : 'não iniciadas']] : [[COR.ok, g.sit.ok, g.sit.ok === 1 ? 'concluído' : 'concluídos'], [COR.and, g.sit.and, 'em andamento'], ['#c9c9c3', g.sit.nini, g.sit.nini === 1 ? 'não iniciado' : 'não iniciados'], ...(g.sit.fail ? [[COR.fail, g.sit.fail, 'teste reprovado']] : [])];
 function cardsRoscaEmail(L) {
   const F = 'font-family:Segoe UI,Arial,Helvetica,sans-serif;', MU = '#6b6b66', LIN = '#e3e3de';
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${L.map((g, i) => { const ult = i === L.length - 1 && L.length % 2; return `${i && i % 2 === 0 ? '</tr><tr>' : ''}<td width="${ult ? 100 : 50}%"${ult ? ' colspan="2"' : ''} style="vertical-align:top;padding:5px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid ${LIN};border-top:4px solid ${g.cor}"><tr><td style="${F}padding:10px 12px 4px;font-size:14px;font-weight:700;color:${g.cor}" colspan="2">${esc(g.nome)}</td></tr><tr><td style="padding:0 0 0 12px;width:92px"><img src="${roscaPNG(g.sit, 180, g.rot || 'concluído')}" width="88" height="88" alt="${Math.round(pct(g.sit.ok, g.tot))}% ${g.rot || 'concluído'}" style="display:block"></td><td style="${F}font-size:12px;line-height:1.7;padding:0 10px">${linhasRosca(g).map(([c, n, l]) => `<span style="color:${c}">■</span> <b>${n}</b> ${l}`).join('<br>')}<br><span style="color:${MU}">${g.tot} ${g.etp ? 'etapas' : 'no total'}</span></td></tr><tr><td colspan="2" style="${F}font-size:12px;padding:6px 12px 10px;border-top:1px solid ${LIN}">${esc(g.ex)}</td></tr></table></td>`; }).join('')}</tr></table>`;
 }
 function pdfRoscas(doc, L, y, M, W, novaPag) {
   const cw = (W - 2 * M) / 2;
-  L.forEach((g, i) => { const cx = M + (i % 2) * cw, c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); if (i % 2 === 0 && i) y += 34; if (y > 262) { y = novaPag(); } doc.setDrawColor(...c); doc.setLineWidth(1); doc.line(cx + 1, y, cx + cw - 2, y); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...c); doc.text(pdfTxt(g.nome), cx + 2, y + 5); doc.setTextColor(0); try { doc.addImage(roscaPNG(g.sit, 180, g.rot || 'concluído'), 'PNG', cx + 2, y + 7, 20, 20); } catch (e) {} doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text([...linhasRosca(g).map(([, n, l]) => `${n} ${l}`), `${g.tot} ${g.etp ? 'etapas' : 'no total'}`].map(pdfTxt), cx + 25, y + 11); doc.setTextColor(90); doc.text(doc.splitTextToSize(pdfTxt(g.ex), cw - 6).slice(0, 2), cx + 2, y + 32); doc.setTextColor(0); });
+  L.forEach((g, i) => { const cx = M + (i % 2) * cw, c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); if (i % 2 === 0 && i) y += 34; if (i % 2 === 0 && y > 236) { y = novaPag(); } doc.setDrawColor(...c); doc.setLineWidth(1); doc.line(cx + 1, y, cx + cw - 2, y); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...c); doc.text(pdfTxt(g.nome), cx + 2, y + 5); doc.setTextColor(0); try { doc.addImage(roscaPNG(g.sit, 180, g.rot || 'concluído'), 'PNG', cx + 2, y + 7, 20, 20); } catch (e) {} doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text([...linhasRosca(g).map(([, n, l]) => `${n} ${l}`), `${g.tot} ${g.etp ? 'etapas' : 'no total'}`].map(pdfTxt), cx + 25, y + 11); doc.setTextColor(90); doc.text(doc.splitTextToSize(pdfTxt(g.ex), cw - 6).slice(0, 2), cx + 2, y + 32); doc.setTextColor(0); });
   return y + 42;
 }
 /* Testes no mesmo formato do panorama: rosca (aprovado / em análise / reprovado / a executar) */
@@ -873,11 +892,12 @@ function etapaHTML(r, et, i, aberta) {
   }
   return `<div class="stp ${s === 'prog' ? 'emand' : s}" data-k="${et.k}"><div class="sh"><span class="sn">${i + 1}</span><span class="sl">${esc(rotE(et, r))}<small>${esc(SLAB[s])}${resumo ? ' · ' + esc(resumo) : ''}</small></span></div>${sug}${avT}
   <div class="seg" role="group" aria-label="${esc(rotE(et, r))}">${[['', 'Não iniciada'], ['prog', 'Em andamento'], ['ok', 'Feito'], ['na', 'N/A']].map(([v, l]) => `<button type="button" data-st="${v}" aria-pressed="${sel === v}"${pode('editar') ? '' : ' disabled'}>${l}</button>`).join('')}</div>
-  ${s !== 'ok' && s !== 'na' ? (e.pend ? `<div class="pdc">⚠ <b>Pendência:</b> ${esc(e.pend)} <span class="note">desde ${esc(brData(e.pendD || hojeDe(e.at || Date.now())))}</span>${pode('editar') ? ` · <button type="button" class="lnk" data-pnd="1">editar</button>` : ''}</div>` : pode('editar') ? `<button type="button" class="lnk pdl" data-pnd="1">⚠ Marcar pendência</button>` : '') : ''}
+  ${s !== 'ok' && s !== 'na' ? (e.pend ? `<div class="pdc">⚠ <b>Pendência:</b> ${esc(e.pend)} <span class="note">desde ${esc(brData(e.pendD || hojeDe(e.at || Date.now())))}</span>${pode('editar') ? ` · <button type="button" class="lnk" data-pnd="1">editar</button>` : ''}</div>` : '') : ''}
   ${et.dia && s !== 'na' ? `${s !== 'ok' ? '' : '<!--'}<form class="mdia" data-mdia="${et.k}"><input type="date" name="data" value="${dLanc()}" aria-label="Data"><input name="qtd" inputmode="decimal" placeholder="Metros do dia" aria-label="Metros feitos no dia" required><button class="btn sm pri" type="submit">+ Lançar</button></form>${s !== 'ok' ? '' : '-->'}
   ${medsEt(r, et.k).length ? `<p class="note mdh">${medsEt(r, et.k).map(x => `${brData(x.data).slice(0, 5)}: ${fm(nn(x.qtd))} m${pode('editar') ? ` <button type="button" class="lnk" data-delmed="${x.k}" aria-label="Apagar">✕</button>` : ''}`).join(' · ')}</p>` : ''}` : ''}
   <details ${aberta ? 'open' : ''}><summary>${e.st === 'prog' ? 'Data de início e observação' : e.st === 'ok' ? 'Data, ' + (extras ? (et.x || []).map(f => f.l.toLowerCase()).join(', ') + ' e ' : '') + 'observação' : extras ? (et.x || []).map(f => f.l).join(', ') + ' e observação' : e.obs ? 'Ver observação' : 'Adicionar observação'}</summary>
   <div class="fields">${e.st === 'ok' ? campo({ k: 'data', l: 'Data de execução', t: 'date' }, e.data) : e.st === 'prog' ? campo({ k: 'ini', l: 'Data de início', t: 'date' }, e.ini) : ''}${extras}${campo({ k: 'obs', l: 'Observação', t: 'txt' }, e.obs)}</div>
+  ${s !== 'ok' && s !== 'na' && !e.pend && pode('editar') ? `<button type="button" class="lnk" data-pnd="1" style="margin-top:6px">+ Registrar pendência nesta etapa</button>` : ''}
   ${e.at ? `<p class="stamp">Atualizado por ${esc(e.by || '—')} em ${esc(quando(e.at))}</p>` : ''}</details></div>`;
 }
 /* Pendência marcada na etapa: só ela vai para a lista de pendências e para o RDO */
@@ -901,7 +921,7 @@ function abrir(id, manter) {
   const topo = manter ? pane.scrollTop : 0;
   pane.innerHTML = `<div class="ph"><button class="btn sm" id="fechar" type="button" aria-label="Voltar">←</button><h2><span class="tag">${esc(r.ref.tag)}</span></h2><span class="chip ${st.k === 'ok' ? 'ok' : st.k === 'fail' ? 'fail' : st.ini ? 'and' : ''}">${st.k === 'ok' ? 'Concluído' : st.k === 'fail' ? 'Reprovado' : st.ini ? 'Em andamento' : 'Não iniciado'}</span></div>
   <div class="pb">
-  ${r.mod === 'cabos' ? `<div class="dexpara"><div><span>DE${r.ref.areaDe ? ' · ' + esc(r.ref.areaDe) : ''}</span><b>${esc(r.ref.origem || '—')}</b></div><i aria-hidden="true">→</i><div><span>PARA${r.ref.areaPara ? ' · ' + esc(r.ref.areaPara) : ''}</span><b>${esc(r.ref.destino || '—')}</b></div></div>${r.ref.formacao ? `<p class="lead" style="font-size:17px;margin-top:8px">${esc(r.ref.formacao)}</p>` : ''}` : `<p class="lead">${esc(M.sub(r.ref))}</p>`}
+  ${r.mod === 'cabos' ? `<div class="dexpara"><div><span>DE${r.ref.areaDe ? ' · ' + esc(r.ref.areaDe) : ''}</span><b>${esc(r.ref.origem || '—')}</b></div><i aria-hidden="true">→</i><div><span>PARA${r.ref.areaPara ? ' · ' + esc(r.ref.areaPara) : ''}</span><b>${esc(r.ref.destino || '—')}</b></div></div>${r.ref.formacao ? `<p class="lead" style="font-size:17px;margin-top:8px">${esc(r.ref.formacao)}</p>` : ''}` : `<p class="lead">${esc(String(M.sub(r.ref) || '').split(/\s*·\s*/).filter((x, i, A) => x && A.findIndex(y => norm(y) === norm(x)) === i && norm(x) !== norm(r.ref.tag) && norm(x) !== norm(OBRA)).join(' · '))}</p>`}
   <p class="sub" style="margin:6px 0 10px">${esc(M.sub2(r.ref))}</p>${atenNaFicha(r)}
   <div class="prog"><div class="trk"><i class="a" style="width:${pct(st.n, st.tot)}%"></i></div><span class="num">${st.n} de ${st.tot} etapas${st.na ? ` <span class="note">(${st.na} N/A não contam)</span>` : ''}</span></div>
   ${st.k !== 'ok' ? `<p class="note">Falta: ${esc(pendentes(r).map(e => cE(e, r)).join(', '))}</p>` : ''}
@@ -1244,7 +1264,7 @@ const opcional = m => m === 'infra' || m === 'equip';
 const modsAtivos = () => Object.keys(MODS).filter(m => !opcional(m) || doMod(m).length);
 function textoRDO(dia) {
   const ND = nd(dia), NDc = ND[0].toUpperCase() + ND.slice(1), DD = ehPer(dia) ? 'do período' : 'do dia';
-  const L = [`RDO - Elétrica e Instrumentação - ${OBRA}`, ehPer(dia) ? rotP(dia) : rotDiaRDO(dia), ...(emitidoRDO(dia) ? [emitidoRDO(dia)] : []), ''];
+  const L = [`RDO - Elétrica e Instrumentação - ${OBRA}`, rotStatus(dia), ...(emitidoRDO(dia) ? [emitidoRDO(dia)] : []), ''];
   const LP = progP(dia).filter(x => ehEI(x.r.ref.disc)), FM = foraManualP(dia), FA = foraAutoP(dia);
   if (LP.length || FM.length) { const AP = aderencia(LP); L.push('PROGRAMAÇÃO × EXECUTADO'); if (LP.length) { L.push(`Aderência: ${Math.round(AP.pAtiv)}% das atividades (${AP.ok} atendidas, ${AP.parc} parciais, ${AP.nao} não atendidas) · ${Math.round(AP.pQtd)}% das quantidades`); for (const x of LP) L.push(`- ${x.r.ref.atividade}: prog. ${fm(x.prev)} ${x.r.ref.un} · real ${fm(x.real)} ${x.r.ref.un} (${TXT_A[x.st]})${(x.st === 'nao' || x.st === 'parc') && motP(x.r, dia) ? ' · Motivo: ' + motP(x.r, dia) : ''}`); }
     if (FA.length || FM.length) { L.push('Fora da programação:'); for (const x of FA) L.push(`- ${x.l}: ${fm(x.q)} ${x.un}`); for (const r of FM) L.push(`- ${r.ref.atividade}${r.ref.qtd ? ': ' + fm(nn(r.ref.qtd)) + ' ' + (r.ref.un || '') : ''}`); } L.push(''); }
@@ -1347,16 +1367,17 @@ function vRel() {
   const ult = []; for (let i = 0; i < 14; i++) ult.push(dataMenos(h, i));
   const sel = new Set(R.dias), ss = semanas().slice().sort(), dsSem = R.modo === 'semana' && R.seg ? diasDaSemana(R.seg) : [];
   if (R.modo === 'semana') { if (R.inclDia === undefined) R.inclDia = true; if (R.curva === undefined) R.curva = true; if (!R.cm) R.cm = 'so'; if (!R.cSel) R.cSel = []; const vd = dsSem.filter(d => d <= h); if (!R.diaDet || !vd.includes(R.diaDet)) R.diaDet = vd[vd.length - 1] || ''; }
-  const segD = R.modo === 'dia' ? segunda(dia) : '', ssD = ss.filter(x => x <= segD), curvaDia = R.modo === 'dia' && R.curvaD && ssD.length ? (R.cmD === 'todas' ? ssD : ssD.includes(segD) ? [segD] : []) : [];
-  const D = R.enx ? dadosRDO(dia, R.modo === 'dia' ? (curvaDia.length ? { curva: curvaDia, curvaAte: dia } : {}) : R.modo === 'semana' && R.seg ? { seg: R.seg, diaDet: R.inclDia && R.diaDet ? dadosRDO(R.diaDet) : null, curva: R.curva ? (R.cm === 'todas' ? ss : R.cm === 'esc' ? (R.cSel.length ? R.cSel : [R.seg]) : [R.seg]) : null } : {}) : null;
+  const segD = R.modo === 'dia' ? segunda(dia) : (R.modo === 'varios' || R.modo === 'periodo') ? segunda(fimP(dia)) : '', ssD = ss.filter(x => x <= segD), curvaDia = (R.modo === 'dia' || R.modo === 'varios' || R.modo === 'periodo') && R.curvaD && ssD.length ? (R.cmD === 'todas' ? ssD : ssD.includes(segD) ? [segD] : []) : [];
+  const D = R.enx ? dadosRDO(dia, (R.modo === 'varios' || R.modo === 'periodo') ? { porDia: R.porDia !== false, ...(curvaDia.length ? { curva: curvaDia, curvaAte: fimP(dia) } : {}) } : R.modo === 'dia' ? (curvaDia.length ? { curva: curvaDia, curvaAte: dia } : {}) : R.modo === 'semana' && R.seg ? { seg: R.seg, diaDet: R.inclDia && R.diaDet ? dadosRDO(R.diaDet) : null, curva: R.curva ? (R.cm === 'todas' ? ss : R.cm === 'esc' ? (R.cSel.length ? R.cSel : [R.seg]) : [R.seg]) : null } : {}) : null;
   S.rdoD = D;
+  const curvaBloco = (R.modo === 'varios' || R.modo === 'periodo') && R.enx && ssD.length ? `<div style="margin-top:12px"><label class="chk"><input type="checkbox" id="rCurvaD"${R.curvaD ? ' checked' : ''}> <span><b>Incluir a Curva S</b><br><span class="note">Programado × executado acumulado até o último dia do relatório</span></span></label>${R.curvaD ? `<div class="seg" role="group" aria-label="Semanas na curva" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px">${[['so', 'Só a semana do relatório'], ['todas', 'Desde a 1ª semana']].map(([v, l]) => `<button type="button" data-cmd="${v}" aria-pressed="${(R.cmD || 'so') === v}">${l}</button>`).join('')}</div>` : ''}</div>` : '';
   const chipS = (on, attr, txt) => `<button type="button" class="chip" ${attr} aria-pressed="${on}" style="min-height:40px;font:inherit;font-size:14px;padding:6px 10px;cursor:pointer;${on ? 'background:#ffe600;color:#141414;border-color:#141414;font-weight:700' : 'background:none'}">${txt}</button>`;
   V.innerHTML = `<div class="h"><div><h1>Relatório para o RDO</h1><p class="sub">Avanço ${nd(dia)} (pela data informada em cada etapa) e avanço geral acumulado</p></div></div>
   <section class="card" style="margin-bottom:16px"><div class="seg" role="group" aria-label="Período do relatório" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr))">${[['dia', 'Dia'], ['varios', 'Vários dias'], ['periodo', 'Período'], ['semana', 'Semana'], ['geral', 'Geral (início até hoje)']].map(([v, l]) => `<button type="button" data-rm="${v}" aria-pressed="${R.modo === v}" style="padding:9px 2px;font-size:14px;line-height:1.15${v === 'geral' ? ';grid-column:span 2' : ''}">${l}</button>`).join('')}</div>
    <div style="margin-top:10px">${R.modo === 'dia' ? `<label class="fld" style="max-width:220px;margin:0"><span>Dia do relatório</span><input type="date" id="rDia" value="${esc(S.dia || h)}"></label>${R.enx && ssD.length ? `<label class="chk" style="margin-top:12px"><input type="checkbox" id="rCurvaD"${R.curvaD ? ' checked' : ''}> <span><b>Incluir a Curva S</b><br><span class="note">Programado × executado acumulado até o dia do relatório</span></span></label>${R.curvaD ? `<div class="seg" role="group" aria-label="Semanas na curva" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px">${[['so', 'Só a semana do dia'], ['todas', 'Desde a 1ª semana']].map(([v, l]) => `<button type="button" data-cmd="${v}" aria-pressed="${(R.cmD || 'so') === v}">${l}</button>`).join('')}</div>${!ssD.includes(segD) && R.cmD !== 'todas' ? `<p class="note" style="margin:6px 0 0">A semana deste dia não tem programação importada.</p>` : ''}` : ''}` : ''}`
     : R.modo === 'periodo' ? `<div class="row"><label class="fld" style="margin:0"><span>De</span><input type="date" id="rDe" value="${esc(R.de || segunda(h))}"></label><label class="fld" style="margin:0"><span>Até</span><input type="date" id="rAte" value="${esc(R.ate || h)}"></label></div>`
     : R.modo === 'varios' ? `<p class="note" style="margin:0 0 6px">Toque nos dias que entram no relatório (o número é a quantidade de lançamentos do dia).</p><div class="chips" style="justify-content:flex-start">${ult.map(d => `<button type="button" class="chip" data-rd="${d}" aria-pressed="${sel.has(d)}" style="min-height:40px;font:inherit;font-size:14px;padding:6px 10px;cursor:pointer;${sel.has(d) ? 'background:#ffe600;color:#141414;border-color:#141414;font-weight:700' : 'background:none'}">${esc(diaCurto(d))}${cont[d] ? ` · ${cont[d]}` : ''}</button>`).join('')}</div>
-      <div class="row" style="margin-top:8px"><label class="fld" style="margin:0"><span>Outro dia</span><input type="date" id="rMais"></label><button class="btn sm" type="button" id="rLimpa">Limpar seleção</button></div>`
+      <div class="row" style="margin-top:8px"><label class="fld" style="margin:0"><span>Outro dia</span><input type="date" id="rMais"></label><button class="btn sm" type="button" id="rLimpa">Limpar seleção</button></div>${R.enx ? `<label class="chk" style="margin-top:12px"><input type="checkbox" id="rPorDia"${R.porDia !== false ? ' checked' : ''}> <span><b>Separar as atividades por dia</b><br><span class="note">Programado × executado de cada dia; pendências, panorama e testes uma vez no fim</span></span></label>` : ''}`
     : R.modo === 'semana' ? (!ss.length ? `<p class="note" style="margin:0">Importe a programação semanal (Mais → Programação) para gerar o RDO da semana.</p>` : `<p class="note" style="margin:0 0 6px">Semana da programação importada</p><div class="chips" style="justify-content:flex-start">${ss.map(s => { const dd = diasDaSemana(s); return chipS(s === R.seg, `data-rs="${s}"`, `${esc(rotSem(s))}${dd.length ? ' · ' + brData(dd[0]).slice(0, 2) + ' a ' + brData(dd[dd.length - 1]).slice(0, 5) : ''}`); }).join('')}</div>
       <label class="chk" style="margin-top:12px"><input type="checkbox" id="rInclDia"${R.inclDia ? ' checked' : ''}> <span><b>Incluir as atividades do dia</b><br><span class="note">Parte 1 do RDO: detalhe do dia escolhido</span></span></label>
       ${R.inclDia ? `<div class="chips" style="justify-content:flex-start;margin:6px 0 0 30px">${dsSem.filter(d => d <= h).map(d => chipS(d === R.diaDet, `data-rdd="${d}"`, `${dSem(d)} ${brData(d).slice(0, 2)}`)).join('')}</div>` : ''}
@@ -1364,6 +1385,7 @@ function vRel() {
       ${R.curva ? `<p class="note" style="margin:8px 0 6px">Semanas na curva</p><div class="seg" role="group" aria-label="Semanas na curva" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr))">${[['so', 'Só a semana do relatório'], ['esc', 'Escolher semanas'], ['todas', 'Todas as semanas']].map(([v, l]) => `<button type="button" data-cm="${v}" aria-pressed="${R.cm === v}" style="padding:8px 2px;font-size:13px;line-height:1.15">${l}</button>`).join('')}</div>
       ${R.cm === 'esc' ? `<div class="chips" style="justify-content:flex-start;margin-top:8px">${ss.map(s => chipS(R.cSel.includes(s), `data-cs="${s}"`, esc(rotSem(s)))).join('')}</div>` : ''}<p class="note" style="margin:6px 0 0">Sábado e domingo entram quando a programação de fim de semana for importada.</p>` : ''}`)
     : `<p class="note" style="margin:0">Tudo o que foi executado desde o início até hoje, com o avanço acumulado.</p>`}</div>
+   ${curvaBloco}
    ${(() => { const c = panCfg(), L = [...panGrupos(), ...panTestes(dia)]; return `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--con)"><b>Avanço geral no RDO</b> <span class="note">(gráficos de rosca · vale para o enxuto e o detalhado)</span>
     <div class="seg" role="group" aria-label="Gráficos no RDO" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:8px">${[['todos', 'Todos'], ['esc', 'Escolher'], ['nenhum', 'Nenhum']].map(([v, l]) => `<button type="button" data-pm="${v}" aria-pressed="${c.modo === v}">${l}</button>`).join('')}</div>
     ${c.modo === 'esc' ? `<div class="chips" style="justify-content:flex-start;margin-top:8px">${L.map(g => chipS(c.sel.includes(g.k), `data-pk="${esc(g.k)}"`, `<i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${g.cor};margin-right:5px"></i>${esc(g.curto || g.nome)}`)).join('')}</div><p class="note" style="margin:6px 0 0">${c.sel.length ? c.sel.length + ' escolhido(s)' : 'Nenhum escolhido: o RDO sai sem gráficos'} · a escolha fica guardada para os próximos RDOs</p>` : c.modo === 'nenhum' ? '<p class="note" style="margin:6px 0 0">O RDO sai sem o panorama e sem os testes em rosca.</p>' : ''}</div>`; })()}
@@ -1373,7 +1395,7 @@ function vRel() {
   <section class="card" style="margin-top:16px"><h2 style="font-size:21px">E-mail para o gestor</h2><p class="sub">Toque em <b>Copiar para e-mail</b> e cole no corpo do e-mail: tabelas, cores e barras vão junto.</p>
    <div class="assunto"><span class="note">Assunto</span><b id="rAss">${esc(assuntoRel(dia, D))}</b><button class="btn sm" type="button" id="rAssC">Copiar</button></div>
    <div class="row" style="margin-top:12px"><button class="btn pri" type="button" id="rMail">Copiar para e-mail</button><button class="btn" type="button" id="rTxt">Copiar texto simples</button></div>
-   <div class="mailprev scroll" id="emailPrev">${D ? emailEnxuto(D) : emailRDO(dia)}</div></section>
+   <div class="mailprev scroll" id="emailPrev">${D ? emailEnxuto(D) : emailRDOx(dia)}</div></section>
   <section class="card" style="margin-top:16px"><h2 style="font-size:21px">Arquivos</h2><p class="sub">${D ? 'PDF no mesmo formato do e-mail. O Excel traz o detalhe completo de cada item.' : `PDF e Excel com resumo, avanço ${esc(nd(dia))} e o detalhe de cada item.`}</p>
    <div class="row" style="margin-top:12px"><button class="btn pri" type="button" data-g="pdf" data-s="1">Compartilhar PDF</button><button class="btn" type="button" data-g="pdf">Baixar PDF</button><button class="btn" type="button" data-g="xlsx" data-s="1">Excel</button></div>
    ${D ? '' : '<label class="chk"><input type="checkbox" id="rPend"> Incluir no PDF a lista de pendências por TAG</label>'}</section>
@@ -1396,12 +1418,13 @@ function vRel() {
   for (const b of V.querySelectorAll('[data-cmd]')) b.onclick = () => { R.cmD = b.dataset.cmd; vRel(); };
   for (const b of V.querySelectorAll('[data-rm]')) b.onclick = () => { R.modo = b.dataset.rm; if (R.modo === 'varios' && !R.dias.length) R.dias = [S.dia || h]; vRel(); };
   for (const b of V.querySelectorAll('[data-rd]')) b.onclick = () => { const d = b.dataset.rd; R.dias = R.dias.includes(d) ? R.dias.filter(x => x !== d) : [...R.dias, d]; vRel(); };
+  if ($('#rPorDia')) $('#rPorDia').onchange = e => { R.porDia = e.target.checked; vRel(); };
   if ($('#rMais')) $('#rMais').onchange = e => { const d = e.target.value; if (d && !R.dias.includes(d)) R.dias = [...R.dias, d]; vRel(); };
   if ($('#rLimpa')) $('#rLimpa').onclick = () => { R.dias = []; vRel(); };
   if ($('#rDe')) $('#rDe').onchange = e => { R.de = e.target.value; vRel(); };
   if ($('#rAte')) $('#rAte').onchange = e => { R.ate = e.target.value; vRel(); };
   ligaFotos(vRel);
-  $('#rMail').onclick = async () => { const ok = await copiarRico(D ? emailEnxuto(D) : emailRDO(dia), D ? textoEnxuto(D) : textoRDO(dia), $('#emailPrev')); toast(ok ? 'Copiado — cole no corpo do e-mail' : 'Selecionei o relatório: toque em Copiar no menu do aparelho', 4000); };
+  $('#rMail').onclick = async () => { const ok = await copiarRico(D ? emailEnxuto(D) : emailRDOx(dia), D ? textoEnxuto(D) : textoRDO(dia), $('#emailPrev')); toast(ok ? 'Copiado — cole no corpo do e-mail' : 'Selecionei o relatório: toque em Copiar no menu do aparelho', 4000); };
   $('#rAssC').onclick = async () => { try { await navigator.clipboard.writeText(assuntoRel(dia, D)); toast('Assunto copiado'); } catch (e) { toast('Não foi possível copiar'); } };
   $('#rTxt').onclick = async () => { const t = D ? textoEnxuto(D) : textoRDO(dia); try { await navigator.clipboard.writeText(t); toast('Texto copiado'); } catch (e) { const d = $('#rdoTxt').closest('details'); d.open = true; const sel = getSelection(), rg = document.createRange(); rg.selectNodeContents($('#rdoTxt')); sel.removeAllRanges(); sel.addRange(rg); toast('Texto selecionado — use Copiar do aparelho'); } };
   for (const b of V.querySelectorAll('[data-c]')) b.onclick = async () => { b.disabled = true; const t = b.textContent; b.textContent = 'Gerando…'; try { await gerarControle(b.dataset.c, !!b.dataset.s); } catch (e) { toast(e.message, 5000); } b.disabled = false; b.textContent = t; };
@@ -1610,18 +1633,38 @@ async function gerarXlsx(dia, share) {
 }
 const pdfTxt = v => String(v ?? '').replace(/→/g, '->').replace(/[–—]/g, '-').replace(/[^\x00-\xFF]/g, '');
 const T = a => a.map(l => l.map(pdfTxt));
-const AT = { styles: { fontSize: 8, cellPadding: 1.5, fillColor: [255, 255, 255] }, headStyles: { fillColor: [15, 42, 74], textColor: 255 }, alternateRowStyles: { fillColor: [246, 249, 253] }, margin: { left: 12, right: 12, top: 24 } };
+/* Tabelas no estilo do e-mail: cabeçalho cinza com linha preta, linhas finas, situação colorida */
+const AT_L = {
+  theme: 'plain',
+  styles: { fontSize: 8.5, cellPadding: { top: 2, bottom: 2, left: 1.6, right: 1.6 }, textColor: [20, 20, 20] },
+  headStyles: { fillColor: false, textColor: [107, 107, 102], fontStyle: 'bold', fontSize: 7.5 },
+  didParseCell: d => {
+    if (d.section !== 'body') return;
+    const h = d.table.head[0] && d.table.head[0].cells[d.column.index], hn = h ? String(h.raw || '') : '', t = String(d.cell.raw == null ? '' : d.cell.raw).split('\n')[0], neg = () => { d.cell.styles.fontStyle = 'bold'; };
+    if (hn === 'Situação') { const c = /^(Atendida|Conclu)/i.test(t) ? [31, 122, 58] : /^Parcial/i.test(t) ? [201, 138, 0] : /^(Não atend|Reprov)/i.test(t) ? [192, 38, 27] : null; if (c) { d.cell.styles.textColor = c; neg(); } }
+    else if (hn === 'Real') neg();
+    else if (hn === 'Prioridade') { const c = /^ALTA/.test(t) ? [192, 38, 27] : /^M.DIA/.test(t) ? [201, 138, 0] : /^INFO/.test(t) ? [37, 87, 214] : null; if (c) { d.cell.styles.textColor = c; neg(); } }
+  },
+  didDrawCell: d => {
+    const c = d.cell, y2 = c.y + c.height;
+    if (d.section === 'head') { d.doc.setDrawColor(20, 20, 20); d.doc.setLineWidth(0.5); }
+    else if (d.section === 'body') { d.doc.setDrawColor(227, 227, 222); d.doc.setLineWidth(0.2); }
+    else return;
+    d.doc.line(c.x, y2, c.x + c.width, y2);
+  }
+};
+const AT = { ...AT_L, margin: { left: 12, right: 12, top: 24 } };
 /* ---------- Visual dos PDFs: fundo azul-claro com a planta de processo como marca d'água ---------- */
 const PLANTA_SVG = c => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><g fill="${c}"><rect x="88" y="214" width="92" height="196" rx="46"/><rect x="200" y="270" width="80" height="140" rx="16"/><rect x="380" y="132" width="22" height="278"/><path d="M391 52 C420 86 414 108 391 124 C368 108 362 86 391 52 Z"/><rect x="60" y="410" width="392" height="20" rx="6"/></g><g fill="none" stroke="${c}" stroke-width="16" stroke-linejoin="round"><path d="M180 300 H200 M280 330 H380 M134 214 V176 H330 V330"/></g><circle cx="330" cy="246" r="20" fill="none" stroke="${c}" stroke-width="10"/></svg>`;
 let MARCA_PDF = null;
 function marcaPDF() {
   if (MARCA_PDF) return Promise.resolve(MARCA_PDF);
-  return new Promise(ok => { try { const im = new Image(); im.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = 600; c.getContext('2d').drawImage(im, 0, 0, 600, 600); MARCA_PDF = c.toDataURL('image/png'); } catch (e) { MARCA_PDF = ''; } ok(MARCA_PDF); }; im.onerror = () => ok(''); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(PLANTA_SVG('#d2e1f3')); } catch (e) { ok(''); } });
+  return new Promise(ok => { try { const im = new Image(); im.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = 600; const cx = c.getContext('2d'); cx.globalAlpha = 0.45; cx.drawImage(im, 0, 0, 600, 600); MARCA_PDF = c.toDataURL('image/png'); } catch (e) { MARCA_PDF = ''; } ok(MARCA_PDF); }; im.onerror = () => ok(''); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(PLANTA_SVG('#d2e1f3')); } catch (e) { ok(''); } });
 }
 /* Pinta o fundo e a marca d'água na página atual e em toda página nova (inclusive as que as tabelas criam) */
 async function fundoPDF(doc) {
   const mk = await marcaPDF();
-  const pinta = () => { const w = doc.internal.pageSize.getWidth(), h = doc.internal.pageSize.getHeight(); doc.setFillColor(238, 244, 251); doc.rect(0, 0, w, h, 'F'); if (mk) { const t = Math.min(w, h) * 0.72; try { doc.addImage(mk, 'PNG', (w - t) / 2, (h - t) / 2 + 6, t, t, 'marcaRDO'); } catch (e) {} } };
+  const pinta = () => { const w = doc.internal.pageSize.getWidth(), h = doc.internal.pageSize.getHeight(); if (mk) { const t = Math.min(w, h) * 0.72; try { doc.addImage(mk, 'PNG', (w - t) / 2, (h - t) / 2 + 6, t, t, 'marcaRDO'); } catch (e) {} } };
   pinta();
   const add = doc.addPage.bind(doc);
   doc.addPage = (...a) => { const r = add(...a); pinta(); return r; };
@@ -1636,7 +1679,7 @@ function pdfFotos(doc, F, novaPag) {
   const L = [...F.at, ...F.ger]; if (!L.length) return;
   const w = doc.internal.pageSize.getWidth(), M = 12, gw = (w - 2 * M - 6) / 2, bh = gw * 0.75;
   let i = 0, y = 0;
-  const pag = () => { novaPag(); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(15, 42, 74); doc.text('REGISTRO FOTOGRAFICO', M, y0()); doc.setTextColor(20); y = y0() + 5; };
+  const pag = () => { novaPag(); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(15, 42, 74); doc.text(pdfTxt('REGISTRO FOTOGRÁFICO'), M, y0()); doc.setTextColor(20); y = y0() + 5; };
   const y0 = () => 30;
   pag();
   L.forEach((f, k) => {
@@ -1648,30 +1691,83 @@ function pdfFotos(doc, F, novaPag) {
     if (f.aten) { const P = PRIO[f.aten.ref.prio] || PRIO['Média'], c = P[1].match(/\w\w/g).map(h => parseInt(h, 16)); doc.setFillColor(...c); doc.rect(x, y, 1.6, bh, 'F'); }
     doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.text(doc.splitTextToSize(pdfTxt(legFoto(f, k)), gw)[0] || '', x, y + bh + 4.5);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(90);
-    doc.text(pdfTxt(f.aten ? `Ponto de atencao · ${(f.aten.ref.tags || []).join(', ') || 'geral'} · ${brData(f.dia)}` : `Registro do dia · ${brData(f.dia)}`), x, y + bh + 8.5); doc.setTextColor(20);
+    doc.text(pdfTxt(f.aten ? `Ponto de atenção · ${(f.aten.ref.tags || []).join(', ') || 'geral'} · ${brData(f.dia)}` : `Registro do dia · ${brData(f.dia)}`), x, y + bh + 8.5); doc.setTextColor(20);
     i++;
   });
 }
 const fotosLinha = n => n ? `Registro fotográfico: ${n} foto${n === 1 ? '' : 's'} (ver PDF anexo)` : '';
 function cabecalho(doc, titulo) {
-  const w = doc.internal.pageSize.getWidth();
-  const L = logoRDO();
-  doc.setFillColor(15, 42, 74); doc.rect(0, 0, w, 18, 'F');
-  let xt = 32;
-  if (L) { const lh = 12, lw = Math.min(46, L.w * lh / L.h); doc.setFillColor(255, 255, 255); doc.rect(8, 2, lw + 6, 14, 'F'); try { doc.addImage(L.src, /jpeg/.test(L.src.slice(0, 20)) ? 'JPEG' : 'PNG', 11, 3, lw, lh); } catch (e) {} xt = lw + 20; }
-  else { doc.setFillColor(30, 90, 168); doc.rect(12, 5, 16, 8, 'F'); doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('E&I', 20, 10.5, { align: 'center' }); }
-  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(pdfTxt(titulo), xt, 11);
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text(pdfTxt(`${OBRA} · emitido ${new Date().toLocaleString('pt-BR')} · ${S.cfg.user || ''}`), w - 12, 11, { align: 'right' });
-  doc.setTextColor(20, 20, 20);
+  const w = doc.internal.pageSize.getWidth(), L = logoRDO();
+  let xt = 12;
+  if (L) { const lh = 11, lw = Math.min(40, L.w * lh / L.h); try { doc.addImage(L.src, /jpeg/.test(L.src.slice(0, 20)) ? 'JPEG' : 'PNG', 12, 5, lw, lh); } catch (e) {} xt = 12 + lw + 6; }
+  doc.setTextColor(20, 20, 20); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(pdfTxt(titulo), xt, 10);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(107, 107, 102); doc.text(pdfTxt(`${OBRA} · emitido em ${new Date().toLocaleString('pt-BR').slice(0, 17)}${S.cfg.user ? ' · ' + S.cfg.user : ''}`), xt, 15);
+  doc.setDrawColor(30, 90, 168); doc.setLineWidth(1); doc.line(12, 19, w - 12, 19); doc.setLineWidth(0.2); doc.setTextColor(20, 20, 20);
 }
-function titulo(doc, t, y) { doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(pdfTxt(t), 12, y); doc.setFont('helvetica', 'normal'); }
-async function gerarPdf(dia, comPend, share) {
+/* Peças do visual do e-mail em PDF */
+const rgbH = h => String(h).replace('#', '').match(/\w\w/g).map(x => parseInt(x, 16));
+const RGB_OK = [31, 122, 58], RGB_PARC = [201, 138, 0], RGB_NAO = [192, 38, 27];
+function pdfFaixa(doc, y, t, cor = [30, 90, 168]) {
+  doc.setFillColor(...cor); doc.rect(12, y - 5.5, 186, 8, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(255, 255, 255);
+  doc.text(pdfTxt(t), 15, y); doc.setTextColor(20, 20, 20); doc.setFont('helvetica', 'normal'); return y + 9;
+}
+function pdfSegs(doc, x, y, segs) { for (const g of segs) { doc.setFont('helvetica', g.b ? 'bold' : 'normal'); doc.setFontSize(g.fs || 9); doc.setTextColor(...(g.c || [20, 20, 20])); doc.text(pdfTxt(g.t), x, y); x += doc.getTextWidth(pdfTxt(g.t)) + (g.sp == null ? 1.2 : g.sp); } doc.setFont('helvetica', 'normal'); doc.setTextColor(20, 20, 20); return x; }
+function pdfKpi(doc, y, a) {
+  doc.setFillColor(243, 246, 251); doc.setDrawColor(210, 222, 238); doc.setLineWidth(0.2); doc.rect(12, y, 186, 15, 'FD');
+  pdfSegs(doc, 15, y + 4.5, [{ t: `AVANÇO ${a.g} · PROGRAMAÇÃO`.toUpperCase(), b: 1, fs: 7, c: [107, 107, 102] }]);
+  pdfSegs(doc, 15, y + 11.5, [{ t: 'dia', fs: 9 }, { t: fmt(a.dia, 1) + '%', b: 1, fs: 14, c: [37, 87, 214], sp: 5 }, { t: 'acumulado', fs: 9 }, { t: fmt(a.acum, 1) + '%', b: 1, fs: 14, c: [37, 87, 214] }]);
+  return y + 19;
+}
+function pdfAder(doc, y, A, rot, ctx) {
+  const c = A.pAtiv >= 80 ? RGB_OK : A.pAtiv >= 50 ? RGB_PARC : RGB_NAO;
+  doc.setFillColor(243, 243, 239); doc.rect(12, y, 186, 15, 'F');
+  pdfSegs(doc, 15, y + 5.5, [{ t: `Aderência à programação ${rot} ${ctx}:`, fs: 10 }, { t: Math.round(A.pAtiv) + '%', b: 1, fs: 13, c }]);
+  pdfSegs(doc, 15, y + 11.5, [{ t: `${A.n} atividade(s) programada(s):`, fs: 8.5 }, { t: `${A.ok} atendida(s)`, b: 1, fs: 8.5, c: RGB_OK, sp: 1 }, { t: '·', fs: 8.5 }, { t: `${A.parc} parcial(is)`, b: 1, fs: 8.5, c: RGB_PARC, sp: 1 }, { t: '·', fs: 8.5 }, { t: `${A.nao} não atendida(s)`, b: 1, fs: 8.5, c: RGB_NAO }]);
+  return y + 19;
+}
+function pdfResumo(doc, y, XS, nova) {
+  const tot = XS.reduce((o, X) => { const a = X.prog.ader; o.n += a.n; o.ok += a.ok; o.parc += a.parc; o.nao += a.nao; return o; }, { n: 0, ok: 0, parc: 0, nao: 0 }), lanc = XS.reduce((n, X) => n + X.grupos.reduce((m, g) => m + g.itens.length, 0), 0);
+  if (y > 250) y = nova();
+  doc.setFillColor(20, 20, 20); doc.rect(12, y - 4, 1.6, 5.5, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(20); doc.text('Resumo do período', 15, y); y += 6;
+  pdfSegs(doc, 12, y, tot.n ? [{ t: `${XS.length} dia(s) · ${tot.n} atividade(s) programada(s):` }, { t: `${tot.ok} atendida(s)`, b: 1, c: RGB_OK, sp: 1 }, { t: '·' }, { t: `${tot.parc} parcial(is)`, b: 1, c: RGB_PARC, sp: 1 }, { t: '·' }, { t: `${tot.nao} não atendida(s)`, b: 1, c: RGB_NAO, sp: 1 }, { t: `· ${lanc} lançamento(s)` }] : [{ t: `${XS.length} dia(s) · sem atividades programadas · ${lanc} lançamento(s) de itens` }]);
+  return y + 8;
+}
+function titulo(doc, t, y) { doc.setFont('helvetica', 'bold'); let fs = 12; doc.setFontSize(fs); const tx = pdfTxt(t); while (doc.getTextWidth(tx) > 186 && fs > 8) { fs -= 0.5; doc.setFontSize(fs); } doc.text(tx, 12, y); doc.setFont('helvetica', 'normal'); }
+
+/* Seções do RDO detalhado em PDF que o enxuto já tinha: programado × executado, atividades não programadas, pendências e pontos de atenção */
+function pdfSecDet(doc, D, y, nova, parte, AD) {
+  const M = 12, W = 210;
+  const tit = (t, cor = [20, 20, 20]) => { if (y > 262) y = nova(); doc.setFillColor(...cor); doc.rect(M, y - 4, 1.6, 5.5, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(20); doc.text(pdfTxt(t), M + 3, y); doc.setFont('helvetica', 'normal'); y += 3; };
+  const tab = (head, body, extra = {}) => { doc.autoTable({ ...AT, ...extra, startY: y, head: T([head]), body: T(body) }); y = doc.lastAutoTable.finalY + 6; };
+  const vaz = t => { if (y > 280) y = nova(); doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(110); doc.text(pdfTxt(t), M + 3, y + 1); doc.setTextColor(0); y += 7; };
+  const pr = D.prog, nd = D.p;
+  if (parte === 'prog') {
+    const ctx = ehPer(D.p) ? 'no período' : 'no dia';
+    tit('Programado × executado'); y += 3;
+    for (const a of (D.av || [])) { if (y > 258) y = nova(); y = pdfKpi(doc, y, a); }
+    if (pr.cron.length || pr.nd.length) {
+      if (pr.ader.n) { if (y > 258) y = nova(); y = pdfAder(doc, y, pr.ader, D.semRot, ctx); }
+      if (pr.motG) { doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(138, 28, 18); const ls = doc.splitTextToSize(pdfTxt('Motivo das não atendidas: ' + pr.motG), 184); doc.text(ls, M + 3, y); doc.setTextColor(0); y += ls.length * 4.5 + 3; }
+      const cel = x => x.l + (x.mot ? '\nMotivo: ' + x.mot : '');
+      tit(pr.email ? 'Atividade principal' : `Programadas ${D.semRot} · itens do cronograma`); if (pr.cron.length) tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.cron.map(x => [cel(x), x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev), fm(x.real), x.un, x.txt]), { columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' } } }); else vaz(`Nenhuma atividade de E&I programada ${ctx}.`);
+      tit(pr.email ? 'Se houver oportunidade' : `Programadas ${D.semRot} · não detalhadas no cronograma`); if (pr.nd.length) tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.nd.map(x => [cel(x), x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev), fm(x.real), x.un, x.txt]), { columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' } } }); else vaz(pr.email ? `Nenhuma atividade por oportunidade ${ctx}.` : `Nenhuma atividade não detalhada programada ${ctx}.`);
+    } else vaz(`Sem programação semanal importada ${ctx}: avanço registrado sem comparação com o programado.`);
+    const MX = mesclaAv(D); tit('Atividades não programadas' + (MX.n ? ` · ${MX.n}` : '')); if (MX.n) y = pdfNP(doc, MX, y, AT, M, W, AD ? (it, yy) => pdfAtenTag(doc, yy, AD, it.tag, nova, M, W) : null, nova); else vaz('Sem avanço de atividades fora da programação.');
+  } else {
+    const PL = D.pendL || []; if (PL.length) { tit(`Pendências em aberto · ${PL.length}`, [192, 38, 27]); tab(['TAG', 'Pendência', 'Desde'], PL.map(x => [x.tag, x.tit + (x.cat ? '\n' + x.cat : ''), brData(x.desde)])); }
+    if (AD) y = pdfAtenOrf(doc, y, AD, nova, M, W); const LA = AD ? AD.geral : atenDoPeriodo(D.p); if (AD && !LA.length && AD.st.inline.size) vaz(`${AD.st.inline.size} ponto(s) de atenção aparecem junto das atividades acima.`); if (LA.length) { y = pdfAtenGeral(doc, y, LA, AD ? AD.p : D.p, nova, AD ? AD.st.inline.size : 0, M, W); } if (0) { tab(['Prioridade', 'Ponto de atenção', 'Tratativas e resolução'], LA.map(r => { const c = atenInfo(r), fim = fimP(D.p), rs = c.res && c.res.data <= fim; return [(PRIO[r.ref.prio] || PRIO['Média'])[0] + (rs ? '\nRESOLVIDO' : ''), `${r.ref.titulo} (desde ${brData(c.data)})\n${r.ref.texto || ''}${(r.ref.tags || []).length ? '\nTAGs: ' + r.ref.tags.join(', ') : ''}`, [...c.trats.filter(t => (t.data || '') <= fim).map(t => `Tratativa ${brData(t.data)}: ${t.texto}`), rs ? `Resolvido ${brData(c.res.data)}: ${c.res.texto}` : ''].filter(Boolean).join('\n')]; }), { columnStyles: { 0: { cellWidth: 24 } } }); }
+    if (D.curva && D.curva.tot) { if (y > 190) y = nova(); tit('Curva S · programado × executado'); try { doc.addImage(curvaPNG(D.curva), 'PNG', M, y, W - 2 * M, (W - 2 * M) * 0.4); y += (W - 2 * M) * 0.4 + 4; } catch (e) {} tab(['Semana', 'Programado (ativ.-dia)', 'Executado (equiv.)', 'Aderência'], D.curva.porSem.map(x => [x.rot, x.p, fmt(x.r, 1), x.p ? Math.round(x.r / x.p * 100) + '%' : '—'])); }
+  }
+  return y;
+}
+async function gerarPdfAnt(dia, comPend, share) {
   const ND = nd(dia), NDc = ND[0].toUpperCase() + ND.slice(1), DD = ehPer(dia) ? 'do período' : 'do dia';
   await load('jspdf'); await load('autotable');
-  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), cab = ehPer(dia) ? `Relatório E&I - ${rotP(dia)}` : `RDO E&I - ${rotDiaRDO(dia)}${emitidoRDO(dia) ? ' · ' + emitidoRDO(dia) : ''}`;
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), cab = `RDO E&I - ${rotStatus(dia)}`;
   await fundoPDF(doc); cabecalho(doc, cab); let y = 28;
-  for (const m of modsAtivos()) {
-    const s = stats(m, dia), M = MODS[m];
+  const DX = dadosRDO(dia), ADp = adxPara(dia), novaPg = () => { doc.addPage(); cabecalho(doc, cab); return 28; };
+  const loopMods = (dd, ND, NDc) => { for (const m of modsAtivos()) {
+    const s = stats(m, dd), M = MODS[m];
     if (y > 230) { doc.addPage(); cabecalho(doc, cab); y = 28; }
     titulo(doc, `${M.nome} - ${s.conc} de ${s.total} concluídos (${fmt(pct(s.conc, s.total))}%) · ${s.pend} pendentes${s.mt ? (m === 'equip' ? ` · ${fm(s.mt.un)} de ${fm(s.mt.prev)} un` : ` · ${fm(s.mt.feito)} m${m === 'cabos' ? ` de ${fm(s.mt.prev)} m` : ''}${s.mt.dia ? ` (+${fm(s.mt.dia)} m ${ND})` : ''}`) : ''}`, y);
     doc.autoTable({ ...AT, startY: y + 3, head: T([['Etapa', `${NDc}`, 'Acumulado', 'Previsto', '% concluído']]), body: T([...s.et.map(x => [x.e.l, x.d || '', x.ok, x.aplic, fmt(pct(x.ok, x.aplic)) + '%']), ['Itens concluídos', s.concDia || '', s.conc, s.total, fmt(pct(s.conc, s.total)) + '%']]), columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } }, didParseCell: d => { if (d.section === 'body' && d.row.index === s.et.length) d.cell.styles.fontStyle = 'bold'; } });
@@ -1679,18 +1775,117 @@ async function gerarPdf(dia, comPend, share) {
     if (s.movDia.length) {
       doc.setFontSize(9); doc.text(pdfTxt(`Executado ${ND} (${s.movDia.length} ${M.ums}):`), 12, y);
       doc.autoTable({ ...AT, startY: y + 2, head: T([['TAG', m === 'cabos' ? 'DE -> PARA' : 'Descrição', `Etapas executadas ${ND}`, 'Situação']]), body: T(s.movDia.map(v => [v.r.ref.tag, M.sub(v.r.ref), descMov(v), v.st.k === 'ok' ? 'Concluído' : `${v.st.n}/${v.st.tot}`])) });
-      y = doc.lastAutoTable.finalY + 10;
+      y = doc.lastAutoTable.finalY + 6; for (const v of s.movDia) y = pdfAtenTag(doc, y, ADp, v.r.ref.tag, novaPg, 12, 210, 3, true); y += 4;
     } else { doc.setFontSize(9); doc.text(`Sem avanço registrado ${ND}.`, 12, y); y += 10; }
-  }
+  } };
+  const dsPD = ehPer(dia) && (S.rdo || {}).porDia !== false ? diasP(dia) : null;
+  if (dsPD && dsPD.length > 1) {
+    y = pdfResumo(doc, y, dsPD.map(d => dadosRDO(d)), novaPg);
+    for (const d of dsPD) {
+      if (y > 236) y = novaPg();
+      y = pdfFaixa(doc, y + 2, `Atividades do dia ${brData(d)} (${new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' })})`);
+      y = pdfSecDet(doc, dadosRDO(d), y, novaPg, 'prog', ADp); y += 4;
+      const ndx = nd(d); loopMods(d, ndx, ndx[0].toUpperCase() + ndx.slice(1)); y += 4;
+    }
+  } else { y = pdfSecDet(doc, DX, y, novaPg, 'prog', ADp); y += 4; loopMods(dia, ND, NDc); }
   if (comPend) for (const m of modsAtivos()) {
     const M = MODS[m], rs = doMod(m).filter(r => status(r).k !== 'ok').sort(porTag); if (!rs.length) continue;
     doc.addPage(); cabecalho(doc, `${M.nome} - pendências por TAG`);
     doc.autoTable({ ...AT, startY: 24, head: T([['TAG', m === 'cabos' ? 'DE -> PARA' : 'Descrição', 'Etapas', 'Falta', 'Observações']]), body: T(rs.map(r => { const st = status(r); return [r.ref.tag, M.sub(r.ref), `${st.n}/${st.tot}`, pendentes(r).map(e => cE(e, r)).join(', '), M.etapas.map(e => r.et[e.k] && r.et[e.k].obs ? `${e.c}: ${r.et[e.k].obs}` : '').filter(Boolean).join(' | ')]; })), columnStyles: { 2: { halign: 'right' } } });
   }
+  y = pdfSecDet(doc, DX, y, novaPg, 'fim', ADp);
   { const PG = panF(panGrupos()), PT = panF(panTestes(dia)), np = () => { doc.addPage(); cabecalho(doc, cab); return 28; };
     if (PG.length) { if (y > 200) y = np(); titulo(doc, `Panorama geral da obra · acumulado até ${brData(dia).slice(0, 5)}`, y); y = pdfRoscas(doc, PG, y + 4, 12, 210, np); }
     if (PT.length) { if (y > 200) y = np(); titulo(doc, 'Testes e calibrações', y); y = pdfRoscas(doc, PT, y + 4, 12, 210, np) - 6; y = pdfTabTestes(doc, PT[0], y, 12); } }
   pdfFotos(doc, fotosRDO(dia, atenDoPeriodo(dia)), () => { doc.addPage(); cabecalho(doc, cab); });
+  rodapePDF(doc);
+  await entregar(doc.output('blob'), `RDO_EI_${OBRA.replace(/\s+/g, '')}_${arqP(dia)}.pdf`, share);
+}
+
+
+const SEGS_B = (t, o = {}) => ({ t, b: 1, ...o });
+function pdfLinhaM(m, mt, ND) {
+  if (!mt) return null; const B = t => SEGS_B(t);
+  if (m === 'equip') return [B(fm(mt.un)), { t: ` de ${fm(mt.prev)} un montadas (${fmt(pct(mt.un, mt.prev), 0)}%)` }, ...(mt.unDia ? [{ t: ' · ' }, B(`+${fm(mt.unDia)} un`), { t: ' ' + ND }] : [])];
+  if (m === 'cabos') return [B(fm(mt.feito)), { t: ` de ${fm(mt.prev)} m lançados (${fmt(pct(mt.feito, mt.prev), 0)}%)` }, ...(mt.dia ? [{ t: ' · ' }, B(`+${fm(mt.dia)} m`), { t: ' ' + ND }] : [])];
+  return [B(`${fm(mt.feito)} m`), { t: ` montados${mt.un ? ` · ${fm(mt.un)} un` : ''}${mt.prev ? ` de ${fm(mt.prev)} m previstos` : ''}` }, ...(mt.dia || mt.unDia ? [{ t: ' · ' }, B(`+${fm(mt.dia)} m${mt.unDia ? ` / +${fm(mt.unDia)} un` : ''}`), { t: ' ' + ND }] : [])];
+}
+function pdfDiaDet(doc, y, dia, ADp, nova) {
+  const ND = nd(dia), DD = ehPer(dia) ? 'do período' : 'do dia', Dx = dadosRDO(dia), o = { x: 12, w: 186, nova };
+  const LP = progP(dia).filter(x => ehEI(x.r.ref.disc) && acompOn(x.r) && x.st !== 'prog'), FA = foraAutoP(dia), FM = foraManualP(dia), RED = [138, 28, 18];
+  if (!LP.length && !FM.length) {
+    y = pdfH2(doc, y, 'Programação × executado (E&I)', { nova });
+    y = pdfBox(doc, y - 3, { nova, bg: [255, 248, 197], bd: [233, 217, 133], lines: [{ segs: [{ t: (semsDoPeriodo(dia).length ? `Nenhuma atividade de E&I programada ${DD}.` : `Sem programação semanal importada: o avanço ${DD} foi registrado sem comparação com o programado.`) + (FA.length ? '' : ' Sem avanço de atividades fora da programação.') }] }] }) + 3;
+  }
+  if (LP.length || FM.length) {
+    const AP = aderencia(LP), corA = AP.pAtiv >= 80 ? RGB_OK : AP.pAtiv >= 50 ? RGB_PARC : RGB_NAO;
+    y = pdfH2(doc, y, 'Programação × executado (E&I)', { nova });
+    if (LP.length) {
+      if (AP.n) y = pdfLines(doc, y - 3, [{ segs: [{ t: `Aderência ${DD}: ` }, { t: Math.round(AP.pAtiv) + '%', b: 1, c: corA, fs: 11 }, { t: ` das atividades (${AP.ok} atendidas, ${AP.parc} parciais, ${AP.nao} não atendidas) · ` }, { t: Math.round(AP.pQtd) + '%', b: 1 }, { t: ' das quantidades programadas' }], gap: 1.5 }], { ...o, fs: 9 }) + 1;
+      else y -= 3;
+      y = pdfTable(doc, y, { nova, cols: [{ h: 'Atividade programada' }, { h: 'Prog.', a: 'r', w: 22 }, { h: 'Real', a: 'r', w: 20 }, { h: 'Un', w: 14 }, { h: 'Situação', w: 32 }], rows: LP.map(x => {
+        const sub = x.per ? [x.r.ref.desc, x.prio === 'O' ? 'se houver oportunidade' : 'atividade principal'].filter(Boolean).join(' · ') : [x.r.ref.pai, x.r.ref.disc].filter(Boolean).join(' · ');
+        const ls = [[{ t: x.r.ref.atividade }], [{ t: sub, c: C_MU, fs: 7.5 }]]; if ((x.st === 'nao' || x.st === 'parc') && motP(x.r, dia)) ls.push([{ t: 'Motivo:', b: 1, c: RED, fs: 8 }, { t: ' ' + motP(x.r, dia), c: RED, fs: 8 }]);
+        return { cells: [{ lines: ls }, x.per ? (x.meta ? { lines: [[{ t: fm(x.meta) }], [{ t: 'meta', c: C_MU, fs: 6.5 }]] } : '—') : fm(x.prev), { lines: [[{ t: fm(x.real), b: 1 }]] }, x.r.ref.un || '', { lines: [[{ t: x.per ? linhaAtiv(x).txt : TXT_A[x.st], b: 1, c: stCorP(x.st) }]] }] };
+      }), gap: 2 });
+    }
+    { const MXd = mesclaAv(Dx); if (MXd.n) { y = pdfLines(doc, y + 2, [{ segs: [{ t: `Atividades não programadas · ${MXd.n}`, b: 1, fs: 10 }] }], { ...o, fs: 10 }); y = pdfNP2(doc, MXd, y, ADp, nova); } }
+  }
+  if ((Dx.av || []).length) { const sg = []; Dx.av.forEach((a, i) => { if (i) sg.push({ t: '  |  ' }); sg.push({ t: 'Avanço ' }, { t: a.g, b: 1 }, { t: ' (programação): dia ' }, { t: fmt(a.dia, 1) + '%', b: 1, c: [30, 90, 168] }, { t: ' · acumulado ' }, { t: fmt(a.acum, 1) + '%', b: 1, c: [30, 90, 168] }); }); y = pdfLines(doc, y + 2, [{ segs: sg }], { ...o, fs: 9 }) + 2; }
+  doc_ = doc;
+  for (const G of Dx.outras || []) { y = pdfH2(doc, y, `Programação × executado (${G.g})`, { nova, cor: [122, 122, 114] }); y = pdfTable(doc, y - 3, { nova, cols: [{ h: 'Atividade programada' }, { h: 'Meta / Prog.', a: 'r', w: 24 }, { h: 'Real', a: 'r', w: 20 }, { h: 'Un', w: 14 }, { h: 'Situação', w: 32 }], rows: G.L.map(x => { const ls = [[{ t: x.l }]]; if (x.per) ls.push([{ t: x.prio === 'O' ? 'se houver oportunidade' : 'atividade principal', c: C_MU, fs: 7.5 }]); if (x.mot) ls.push([{ t: 'Motivo:', b: 1, c: RED, fs: 8 }, { t: ' ' + x.mot, c: RED, fs: 8 }]); return { cells: [{ lines: ls }, x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev), { lines: [[{ t: fm(x.real), b: 1 }]] }, x.un || '', { lines: [[{ t: x.txt, b: 1, c: stCorP(x.st) }]] }] }; }) }); }
+  if ((Dx.base || []).length) y = pdfNota(doc, y, `Programação base: ${Dx.base.join(' + ')}`, { nova, fs: 8 });
+  for (const m of modsAtivos()) {
+    const s = stats(m, dia), M = MODS[m], cm = rgbH(COR[m]);
+    y = pdfH2(doc, y, M.nome, { nova, cor: cm, cTexto: 1 });
+    const lm = pdfLinhaM(m, s.mt, ND); if (lm) y = pdfLines(doc, y - 3, [{ segs: lm, gap: 1 }], { ...o, fs: 9 }) + 1; else y -= 3;
+    if (m === 'infra') {
+      const prod = []; for (const r of doMod('infra')) for (const x of meds(r)) if (noDia(x.data, dia)) prod.push([r, x]);
+      if (prod.length) { y = pdfLines(doc, y, [{ segs: [{ t: `Produção ${DD}`, b: 1 }] }], { ...o, fs: 9 }) + 1; y = pdfTable(doc, y, { nova, cols: [{ h: 'Trecho', w: 34 }, { h: 'Tipo / dimensão / local' }, { h: 'Quantidade', a: 'r', w: 28 }, { h: 'Obs.', w: 40 }], rows: prod.map(([r, x]) => ({ cells: [{ lines: [[{ t: r.ref.tag, b: 1 }]] }, { lines: [[{ t: M.sub(r.ref), c: C_MU, fs: 8 }]] }, `${fm(nn(x.qtd))} ${x.un || 'm'}`, x.obs || ''] })) }); }
+    }
+    y = pdfTable(doc, y, { nova, cols: [{ h: 'Etapa' }, { h: ehPer(dia) ? 'Período' : 'Dia', a: 'r', w: 18 }, { h: 'Acum.', a: 'r', w: 17 }, { h: 'Prev.', a: 'r', w: 17 }, { h: '%', a: 'r', w: 15 }, { h: 'Avanço', w: 52 }], rows: s.et.map(x => ({ cells: [{ lines: [[{ t: x.e.l, b: !!x.d }]] }, { lines: [[{ t: x.d ? String(x.d) : '–', b: !!x.d }]] }, String(x.ok), String(x.aplic), fmt(pct(x.ok, x.aplic), 0) + '%', { bar: { p: pct(x.ok, x.aplic), cor: cm } }] })), gap: 2 });
+    if (s.movDia.length) {
+      const lim = 40;
+      y = pdfLines(doc, y + 1, [{ segs: [{ t: `Executado ${ND} · ${s.movDia.length} ${M.ums}`, b: 1 }] }], { ...o, fs: 9.5 }) + 1;
+      y = pdfTable(doc, y, { nova, cols: [{ h: 'TAG', w: 36 }, { h: m === 'cabos' ? 'DE → PARA' : 'Descrição', w: 62 }, { h: `Etapas ${ND}` }, { h: 'Situação', w: 20 }], rows: s.movDia.slice(0, lim).map(v => ({ cells: [{ lines: [[{ t: v.r.ref.tag, b: 1 }]] }, { lines: [rt(m === 'cabos' ? `${v.r.ref.origem || '?'} → ${v.r.ref.destino || '?'}${v.r.ref.formacao ? ' · ' + v.r.ref.formacao : ''}` : m === 'infra' ? M.sub(v.r.ref) : (v.r.ref.tipo || ''), { c: C_MU, fs: 8 })] }, descMov(v), { lines: [[v.st.k === 'ok' ? { t: 'Concluído', b: 1, c: RGB_OK } : { t: `${v.st.n}/${v.st.tot}` }]] }] })) });
+      if (s.movDia.length > lim) y = pdfNota(doc, y, `… e mais ${s.movDia.length - lim} ${M.ums}.`, { nova, fs: 8 });
+      for (const v of s.movDia.slice(0, lim)) y = pdfAtenTag(doc, y, ADp, v.r.ref.tag, nova, 12, 210, 3, true);
+    } else y = pdfNota(doc, y + 1, `Sem avanço registrado ${ND}.`, { nova, fs: 9, c: C_MU, gap: 3 });
+  }
+  return y;
+}
+async function gerarPdf(dia, comPend, share) {
+  const ND = nd(dia);
+  await load('jspdf'); await load('autotable');
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }); await fundoPDF(doc); doc_ = doc;
+  let y; const nova = () => { doc.addPage(); y = 14; return 14; };
+  const ADp = adxPara(dia); ADX = ADp;
+  y = pdfCab1(doc, { obra: OBRA }, `RDO · Elétrica e Instrumentação · ${OBRA}`, rotStatus(dia), emitidoRDO(dia), null, [20, 20, 20]);
+  const ds = ehPer(dia) && (S.rdo || {}).porDia !== false ? diasP(dia) : null;
+  if (ds && ds.length > 1) for (const d of ds) { if (y > 240) nova(); y = pdfFaixa(doc, y + 9, `Atividades do dia ${brData(d)} (${new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long' })})`); y = pdfDiaDet(doc, y, d, ADp, nova); }
+  else y = pdfDiaDet(doc, y, dia, ADp, nova);
+  if (comPend) for (const m of modsAtivos()) {
+    const M = MODS[m], rs = doMod(m).filter(r => status(r).k !== 'ok').sort(porTag); if (!rs.length) continue;
+    nova(); y = pdfH2(doc, y, `${M.nome} - pendências por TAG`, { nova }); y = pdfTable(doc, y - 3, { nova, cols: [{ h: 'TAG', w: 34 }, { h: m === 'cabos' ? 'DE → PARA' : 'Descrição', w: 48 }, { h: 'Etapas', a: 'r', w: 14 }, { h: 'Falta' }, { h: 'Observações', w: 42 }], rows: rs.map(r => { const st = status(r); return { cells: [{ lines: [[{ t: r.ref.tag, b: 1 }]] }, { lines: [rt(M.sub(r.ref), { c: C_MU, fs: 8 })] }, `${st.n}/${st.tot}`, pendentes(r).map(e => cE(e, r)).join(', '), M.etapas.map(e => r.et[e.k] && r.et[e.k].obs ? `${e.c}: ${r.et[e.k].obs}` : '').filter(Boolean).join(' | ')] }; }) }); }
+  /* fim: panorama, testes, pendências, ritmo, pontos de atenção */
+  { const PG = panF(panGrupos()), PT = panF(panTestes(dia));
+    if (PG.length) { y = pdfH2(doc, y, `Panorama geral da obra · acumulado até ${brData(dia).slice(0, 5)}`, { nova }); y = pdfRoscasE(doc, PG, y - 3, nova); }
+    if (PT.length) { y = pdfH2(doc, y, 'Testes e calibrações', { nova }); y = pdfRoscasE(doc, PT.map(g => ({ ...g, nome: 'Resultado geral' })), y - 3, nova); y = pdfTabTestesE(doc, PT[0], y, nova); } }
+  const RP = resumoP(dia);
+  if (RP.ps.length) {
+    y = pdfH2(doc, y, 'Pendências', { nova, cor: RGB_NAO, cTexto: 1 });
+    y = pdfLines(doc, y - 3, [{ segs: [{ t: `${RP.ab.length} abertas`, b: 1, c: RGB_NAO }, { t: ` (${PEND.prior.map(p => `${RP.porP[p]} ${p.toLowerCase()}`).join(', ')}) · ${RP.co.length} concluídas · ${ND}: ${RP.novas} novas e ${RP.fechadas} concluídas` }, ...(RP.atrasadas ? [{ t: ' · ' }, { t: `${RP.atrasadas} com prazo vencido`, b: 1, c: RGB_NAO }] : [])], gap: 1 }], { x: 12, w: 186, nova, fs: 9 }) + 1;
+    const lim = 25, ordP = p => PEND.prior.indexOf(p || 'Média'), ab = [...RP.ab].sort((a, b) => ordP(a.ref.prioridade) - ordP(b.ref.prioridade) || (a.ref.abertura || '').localeCompare(b.ref.abertura || ''));
+    if (ab.length) { y = pdfTable(doc, y, { nova, cols: [{ h: 'Prior.', w: 18 }, { h: 'Pendência' }, { h: 'TAG', w: 34 }, { h: 'Resp.', w: 24 }, { h: 'Dias', a: 'r', w: 12 }], rows: ab.slice(0, lim).map(r => ({ cells: [{ lines: [[{ t: r.ref.prioridade || 'Média', b: 1, c: rgbH(COR_P[r.ref.prioridade || 'Média']) }]] }, r.ref.titulo || '', { lines: [[{ t: r.ref.tag || '' }]] }, { lines: [[{ t: r.ref.responsavel || '', c: C_MU, fs: 8 }]] }, String(diasEntre(r.ref.abertura, fimP(dia)))] })) }); if (ab.length > lim) y = pdfNota(doc, y, `… e mais ${ab.length - lim} pendências abertas.`, { nova, fs: 8 }); }
+  }
+  y = pdfH2(doc, y, 'Ritmo dos últimos 7 dias · etapas concluídas por dia', { nova });
+  { const MS = modsAtivos(), MR = MS.filter(m => m !== 'infra'), SR = MR.map(m => serie(m, dia)), mx = Math.max(1, ...SR[0].map((x, i) => SR.reduce((t, sr) => t + sr[i][1], 0)));
+    y = pdfTable(doc, y - 3, { nova, noHead: 1, cols: [{ w: 30 }, { }, { a: 'r', w: 30 }], fs: 8.5, rows: SR[0].map(([d], i) => ({ cells: [{ lines: [[{ t: diaCurto(d), b: !!noDia(d, dia) }]] }, { bar: { parts: MR.map((m, j) => [SR[j][i][1] / mx * 100, rgbH(COR[m])]), h: 3.6 } }, { lines: [MR.flatMap((m, j) => [...(j ? [{ t: ' + ' }] : []), { t: String(SR[j][i][1]), c: rgbH(COR[m]) }])] }] })), gap: 1 });
+    { const sg = []; MR.forEach((m, j) => { if (j) sg.push({ t: '   ' }); sg.push({ ic: 'sq', c: rgbH(COR[m]), iw: 3 }, { t: ' ' + MODS[m].nome, c: C_MU }); }); y = pdfLines(doc, y, [{ segs: sg }], { x: 12, w: 186, nova, fs: 8 }) + 2; } }
+  y = pdfAtenOrf(doc, y, ADp, nova);
+  if (ADp.geral.length) y = pdfAtenGeral(doc, y, ADp.geral, ADp.p, nova, ADp.st.inline.size); else if (ADp.st.inline.size) y = pdfNota(doc, y, `${ADp.st.inline.size} ponto(s) de atenção aparecem junto das atividades acima.`, { nova, fs: 8 });
+  if (y > 276) y = nova(); doc.setDrawColor(...C_LIN); doc.line(12, y + 3, 198, y + 3); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...C_MU); doc.text(pdfTxt(`Gerado pelo app Controle de Obra · ${OBRA} · ${new Date().toLocaleString('pt-BR')}${S.cfg.user ? ' · ' + S.cfg.user : ''}`), 12, y + 7); doc.setTextColor(...C_INK);
+  pdfFotos(doc, fotosRDO(dia, atenDoPeriodo(dia)), () => { doc.addPage(); });
   rodapePDF(doc);
   await entregar(doc.output('blob'), `RDO_EI_${OBRA.replace(/\s+/g, '')}_${arqP(dia)}.pdf`, share);
 }
@@ -2825,17 +3020,441 @@ const tagCasa = (t, tagItem) => { const a = compacto(t), b = compacto(tagItem); 
 function atenDistrib(L, presentes) {
   const st = { shown: new Map(), inline: new Set() }, P = [...presentes];
   const casaT = (r, t) => (r.ref.tags || []).some(x => tagCasa(x, t));
-  const geral = L.filter(r => !(r.ref.tags || []).some(t => P.some(b => tagCasa(t, b))));
-  const naTag = (tag, p, F) => {
-    let h = '';
-    for (const r of L) if (!geral.includes(r) && casaT(r, tag)) {
-      if (!st.shown.has(r.id)) { st.shown.set(r.id, tag); st.inline.add(r.id); h += atenInline(r, p, F, (r.ref.tags || []).filter(t => !tagCasa(t, tag))); }
-      else h += `<div style="${F}margin-top:4px;font-size:12px;color:${(PRIO[r.ref.prio] || PRIO['Média'])[1]}"><b>⚠ Ponto de atenção:</b> ${esc(r.ref.titulo || '')} (detalhe em ${esc(st.shown.get(r.id))})</div>`;
+  const temTag = r => (r.ref.tags || []).length > 0, presente = r => (r.ref.tags || []).some(t => P.some(b => tagCasa(t, b)));
+  const geral = L.filter(r => !temTag(r)), orf = L.filter(r => temTag(r) && !presente(r));
+  const pick = tag => {
+    const o = [];
+    for (const r of L) if (!geral.includes(r) && !orf.includes(r) && casaT(r, tag)) {
+      if (!st.shown.has(r.id)) { st.shown.set(r.id, tag); st.inline.add(r.id); o.push({ r, first: true, outras: (r.ref.tags || []).filter(t => !tagCasa(t, tag)) }); }
+      else o.push({ r, first: false, from: st.shown.get(r.id) });
     }
+    return o;
+  };
+  const naTag = (tag, p, F) => pick(tag).map(x => x.first ? atenInline(x.r, p, F, x.outras) : `<div style="${F}margin-top:4px;font-size:12px;color:${(PRIO[x.r.ref.prio] || PRIO['Média'])[1]}"><b>⚠ Ponto de atenção:</b> ${esc(x.r.ref.titulo || '')} (detalhe em ${esc(x.from)})</div>`).join('');
+  const grupos = () => { const g = new Map(); for (const r of orf) { const k = r.ref.tags[0]; if (!g.has(k)) g.set(k, []); g.get(k).push(r); } return g; };
+  const orfHTML = (p, F, head) => {
+    if (!orf.length) return '';
+    let h = head(orf.length);
+    for (const [tag, rs] of grupos()) { h += `<p style="${F}font-size:13px;margin:12px 0 0;padding-bottom:3px;border-bottom:1px solid #e3e3de"><b>${esc(tag)}</b> <span style="font-size:12px;color:#6b6b66">· sem avanço no período</span></p>`; for (const r of rs) { st.inline.add(r.id); h += atenInline(r, p, F, (r.ref.tags || []).slice(1)); } }
     return h;
   };
-  return { geral, naTag, st };
+  return { geral, orf, pick, naTag, orfHTML, grupos, st };
 }
+function adPara(D) {
+  const Pp = D.semana ? D.semana.pw : D.p, pres = new Set();
+  const junta = X => { if (!X) return; for (const x of [...X.prog.cron, ...X.prog.nd]) if (x.tagApp) pres.add(compacto(x.tagApp)); for (const g of X.grupos || []) for (const i of g.itens) pres.add(compacto(i.tag)); };
+  if (D.semana) { junta(D.o.diaDet); junta({ prog: D.semana.prog, grupos: [] }); } else junta(D);
+  const AD = atenDistrib(atenDoPeriodo(Pp), pres); AD.p = Pp; return AD;
+}
+/* Detalhado: o que aparece no RDO é o que foi executado no período (módulos) e as atividades programadas */
+let ADX = null;
+function adxPara(dia) {
+  const X = dadosRDO(dia), pres = new Set();
+  for (const x of [...X.prog.cron, ...X.prog.nd]) if (x.tagApp) pres.add(compacto(x.tagApp));
+  for (const g of X.grupos || []) for (const i of g.itens) pres.add(compacto(i.tag));
+  for (const m of modsAtivos()) for (const v of stats(m, dia).movDia) pres.add(compacto(v.r.ref.tag));
+  const AD = atenDistrib(atenDoPeriodo(dia), pres); AD.p = dia; return AD;
+}
+
+/* PDF: quadro vermelho "Pontos de atenção", igual ao do e-mail */
+/* ================= PDF no estilo do e-mail (peças em comum) ================= */
+const C_INK = [20, 20, 20], C_MU = [107, 107, 102], C_SUB = [87, 87, 79], C_LIN = [227, 227, 222];
+const rt = (s, o = {}) => String(s == null ? '' : s).split(/(→|↳)/).filter(x => x !== '').map(p => p === '→' ? { ic: 'arr', ...o } : p === '↳' ? { ic: 'hook', ...o } : { t: p, ...o });
+const ICW = 3.6;
+function pdfIcon(doc, ic, x, y, c) {
+  c = c || C_INK; doc.setDrawColor(...c); doc.setFillColor(...c); doc.setLineWidth(0.25);
+  if (ic === 'arr') { doc.line(x + .4, y - 1, x + 2.9, y - 1); doc.line(x + 2.9, y - 1, x + 2.1, y - 1.8); doc.line(x + 2.9, y - 1, x + 2.1, y - .2); }
+  else if (ic === 'hook') { doc.line(x + .7, y - 2.5, x + .7, y - 1); doc.line(x + .7, y - 1, x + 3, y - 1); doc.line(x + 3, y - 1, x + 2.2, y - 1.8); doc.line(x + 3, y - 1, x + 2.2, y - .2); }
+  else if (ic === 'warn') { doc.triangle(x + .1, y - .1, x + 3.1, y - .1, x + 1.6, y - 2.9, 'F'); doc.setFillColor(255, 255, 255); doc.rect(x + 1.45, y - 2.0, .32, 1.1, 'F'); doc.rect(x + 1.45, y - .75, .32, .32, 'F'); }
+  else if (ic === 'redo') { doc.setLineWidth(.35); doc.circle(x + 1.6, y - 1.2, 1.1, 'S'); doc.triangle(x + 1.9, y - 2.8, x + 1.9, y - 1.6, x + 3.0, y - 2.2, 'F'); }
+  else if (ic === 'ok') { doc.setFillColor(...RGB_OK); doc.roundedRect(x, y - 3, 3.1, 3.1, .6, .6, 'F'); doc.setDrawColor(255, 255, 255); doc.setLineWidth(.4); doc.line(x + .7, y - 1.4, x + 1.4, y - .7); doc.line(x + 1.4, y - .7, x + 2.5, y - 2.3); }
+  else if (ic === 'dot') { doc.circle(x + 1.5, y - 1.1, 1.1, 'F'); }
+  else if (ic === 'chk') { doc.setLineWidth(.45); doc.line(x + .3, y - 1.3, x + 1.2, y - .4); doc.line(x + 1.2, y - .4, x + 2.8, y - 2.4); }
+  else if (ic === 'circ') { doc.setLineWidth(.3); doc.circle(x + 1.5, y - 1.1, .9, 'S'); }
+  else if (ic === 'sq') { doc.rect(x, y - 2.5, 2.4, 2.4, 'F'); }
+  doc.setDrawColor(20, 20, 20); doc.setLineWidth(0.2);
+}
+function segsLines(doc, segs, mw, fs) {
+  const toks = [];
+  for (const g of segs) { if (g.ic || g.pl) { toks.push(g); continue; } for (const p of String(g.t).split(/(\s+)/)) if (p !== '') toks.push({ ...g, t: p }); }
+  const L = [[]]; let w = 0;
+  for (const k of toks) {
+    let kw; if (k.pl) { doc.setFont('helvetica', 'bold'); doc.setFontSize(7); kw = doc.getTextWidth(pdfTxt(k.pl)) + 3.8; } else if (k.ic) kw = k.iw || ICW; else { doc.setFont('helvetica', k.b ? 'bold' : 'normal'); doc.setFontSize(k.fs || fs); kw = doc.getTextWidth(pdfTxt(k.t)); }
+    const sp = !k.ic && !k.pl && /^\s+$/.test(k.t);
+    if (!sp && w + kw > mw && w > 0) { L.push([]); w = 0; }
+    if (sp && w === 0) continue;
+    L[L.length - 1].push({ ...k, kw }); w += kw;
+  }
+  return L;
+}
+function segsDraw(doc, x, y, line, fs) {
+  for (const k of line) { if (k.pl) { doc.setFillColor(...k.bg); doc.roundedRect(x + .6, y - 3.1, k.kw - 1.2, 4, 2, 2, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.setTextColor(...k.c); doc.text(pdfTxt(k.pl), x + 2.3, y - .2); } else if (k.ic) pdfIcon(doc, k.ic, x, y, k.c); else { doc.setFont('helvetica', k.b ? 'bold' : 'normal'); doc.setFontSize(k.fs || fs); doc.setTextColor(...(k.c || C_INK)); doc.text(pdfTxt(k.t), x, y); } x += k.kw; }
+  doc.setTextColor(...C_INK); doc.setFont('helvetica', 'normal'); return x;
+}
+const lhOf = fs => fs * 0.3528 * 1.32;
+/* linhas: [{ segs, ind, gap }]; y = topo; devolve o novo y */
+function pdfLines(doc, y, linhas, o) {
+  const fs = o.fs || 8.5, lh = lhOf(fs);
+  for (const l of linhas) { const ls = segsLines(doc, l.segs, o.w - (l.ind || 0), fs); for (const ln of ls) { if (y + lh > 284) y = o.nova(); segsDraw(doc, o.x + (l.ind || 0), y + lh * 0.76, ln, fs); y += lh; } if (l.gap) y += l.gap; }
+  return y;
+}
+function pdfH2(doc, y, t, o) {
+  if (y > 250) y = o.nova();
+  y += 4; const cor = o.cor || C_INK;
+  doc.setFillColor(...cor); doc.rect(12, y, 1.5, 6.6, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(13.5); doc.setTextColor(...(o.cTexto ? cor : C_INK)); doc.text(pdfTxt(t), 15.5, y + 5); doc.setTextColor(...C_INK); doc.setFont('helvetica', 'normal');
+  return y + 10;
+}
+function pdfH3(doc, y, t, n, o) {
+  if (y > 266) y = o.nova();
+  y += 3; doc.setFillColor(...(o.cor || C_INK)); doc.rect(12, y, 1.5, 5.4, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(...C_INK);
+  const tt = pdfTxt(t); doc.text(tt, 15.5, y + 4.2); const w = doc.getTextWidth(tt);
+  if (n !== '' && n != null) { doc.setFont('helvetica', 'normal'); doc.setTextColor(...C_MU); doc.text(pdfTxt(' · ' + n), 15.5 + w, y + 4.2); }
+  doc.setTextColor(...C_INK); return y + 8.8;
+}
+function pdfNota(doc, y, t, o = {}) { const fs = o.fs || 8, ls = doc.splitTextToSize(pdfTxt(t), 186); doc.setFont('helvetica', 'normal'); doc.setFontSize(fs); doc.setTextColor(...(o.c || C_MU)); for (const l of ls) { if (y > 282) y = o.nova(); doc.text(l, 12, y + 3); y += 3.6; } doc.setTextColor(...C_INK); return y + (o.gap == null ? 2 : o.gap); }
+/* Tabela no estilo do e-mail.
+   cols: [{ h, w, a:'r' }], rows: [{ cells:[ texto | { lines:[segs], bar:{p,cor}, bold, c } ], after:(y)=>y, bg }] */
+function pdfTable(doc, y, o) {
+  const M = 12, tw = 186, fs = o.fs || 8.5, pad = 1.9, cols = o.cols;
+  const fixed = cols.reduce((n, c) => n + (c.w || 0), 0), flex = cols.filter(c => !c.w).length, fw = flex ? (tw - fixed) / flex : 0, ws = cols.map(c => c.w || fw), xs = []; let ax = M; ws.forEach((w, i) => { xs[i] = ax; ax += w; });
+  const head = () => {
+    if (o.noHead) return; const hh = 6.6; doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(...C_MU);
+    cols.forEach((c, i) => { if (!c.h) return; const ln = segsLines(doc, rt(c.h, { b: 1, c: C_MU, fs: 7.5 }), ws[i], 7.5)[0] || [], wl = ln.reduce((n, k) => n + k.kw, 0); segsDraw(doc, c.a === 'r' ? xs[i] + ws[i] - pad - wl : xs[i] + pad, y + 4.4, ln, 7.5); });
+    doc.setTextColor(...C_INK); doc.setDrawColor(...C_INK); doc.setLineWidth(0.5); doc.line(M, y + hh, M + tw, y + hh); doc.setLineWidth(0.2); y += hh;
+  };
+  const norm = (c, i) => { const k = typeof c === 'object' && c ? c : { lines: String(c == null ? '' : c).split('\n').map(t => [{ t }]) }; if (!k.lines) k.lines = [[{ t: '' }]]; return k; };
+  const medir = (r) => { let h = 0; const cs = r.cells.map((c0, i) => { const c = norm(c0, i), a = cols[i].a === 'r'; const ls = []; for (const sgs of c.lines) { const base = sgs.map(g => ({ ...g, b: g.b == null ? (c.bold || false) : g.b, c: g.c || c.c })); for (const ln of segsLines(doc, base, ws[i] - 2 * pad, fs)) ls.push(ln); } const lh = lhOf(fs); const ch = Math.max(c.bar ? 3.4 : 0, ls.length * lh) + 2 * pad; if (ch > h) h = ch; return { c, ls, a }; }); return { h, cs }; };
+  if (o.rows.length) { const h0 = medir(o.rows[0]).h; if (y + (o.noHead ? 0 : 6.6) + h0 > 282) y = o.nova(); }
+  head();
+  for (const r of o.rows) {
+    const { h, cs } = medir(r);
+    if (y + h > 282) { y = o.nova(); head(); }
+    if (r.bg) { doc.setFillColor(...r.bg); doc.rect(M, y, tw, h, 'F'); }
+    cs.forEach(({ c, ls, a }, i) => {
+      if (c.bar && c.bar.parts) { const bw = ws[i] - 2 * pad, bh = c.bar.h || 3; doc.setFillColor(236, 236, 232); doc.rect(xs[i] + pad, y + h / 2 - bh / 2, bw, bh, 'F'); let bx = xs[i] + pad; for (const [pp, cc] of c.bar.parts) { if (pp <= 0) continue; const w1 = bw * Math.min(100, pp) / 100; doc.setFillColor(...cc); doc.rect(bx, y + h / 2 - bh / 2, w1, bh, 'F'); bx += w1; } return; }
+      if (c.bar) { const bw = ws[i] - 2 * pad; doc.setFillColor(236, 236, 232); doc.rect(xs[i] + pad, y + h / 2 - 1.5, bw, 3, 'F'); if (c.bar.p > 0) { doc.setFillColor(...c.bar.cor); doc.rect(xs[i] + pad, y + h / 2 - 1.5, Math.max(0.6, bw * Math.min(100, c.bar.p) / 100), 3, 'F'); } return; }
+      const lh = lhOf(fs), rb = cs.some(z => z.c.bar); let yy = y + pad + (c.mid || rb ? Math.max(0, (h - 2 * pad - ls.length * lh) / 2) : 0);
+      for (const ln of ls) { const wl = ln.reduce((n, k) => n + k.kw, 0); segsDraw(doc, a ? xs[i] + ws[i] - pad - wl : xs[i] + pad, yy + lh * 0.76, ln, fs); yy += lh; }
+    });
+    doc.setDrawColor(...C_LIN); doc.setLineWidth(0.2); doc.line(M, y + h, M + tw, y + h); y += h;
+    if (r.after) y = r.after(y);
+  }
+  return y + (o.gap == null ? 3 : o.gap);
+}
+function pdfBox(doc, y, o) { // caixa com texto: o = { bg, bd, lines:[{segs,ind,gap}], bar, pad }
+  const pad = o.pad || 3, w = o.w || 186, x = o.x || 12, fs = o.fs || 8.5, lh = lhOf(fs); let n = 0;
+  const pre = o.lines.map(l => ({ ...l, ls: segsLines(doc, l.segs, w - 2 * pad - (l.ind || 0) - (o.bar ? 2 : 0), fs) })); for (const l of pre) n += l.ls.length * lh + (l.gap || 0);
+  const h = n + 2 * pad - 1; if (y + h > 284) y = o.nova();
+  if (o.bg) { doc.setFillColor(...o.bg); doc.rect(x, y, w, h, 'F'); }
+  if (o.bd) { doc.setDrawColor(...o.bd); doc.setLineWidth(o.lw || .3); doc.rect(x, y, w, h, 'S'); }
+  if (o.bar) { doc.setFillColor(...o.bar); doc.rect(x, y, 1.4, h, 'F'); }
+  let yy = y + pad - .3; for (const l of pre) { for (const ln of l.ls) { segsDraw(doc, x + pad + (o.bar ? 2 : 0) + (l.ind || 0), yy + lh * .76, ln, fs); yy += lh; } yy += l.gap || 0; }
+  doc.setLineWidth(.2); doc.setDrawColor(20, 20, 20); return y + h;
+}
+function pdfFaixaD(doc, y, t, o) { if (y > 246) y = o.nova(); return pdfFaixa(doc, y + 2, t); }
+function pdfKpi2(doc, y, a, nota, nova) {
+  if (y > 255) y = nova();
+  doc.setFillColor(243, 246, 251); doc.setDrawColor(223, 230, 242); doc.setLineWidth(0.2); doc.rect(12, y, 186, 15, 'FD');
+  pdfSegs(doc, 15, y + 4.6, [{ t: `AVANÇO ${a.g.toUpperCase()} · PROGRAMAÇÃO`, b: 1, fs: 7, c: C_MU }]);
+  pdfSegs(doc, 15, y + 11.6, [{ t: 'dia', fs: 9 }, { t: fmt(a.dia, 1) + '%', b: 1, fs: 14, c: [30, 90, 168], sp: 4 }, { t: 'acumulado', fs: 9 }, { t: fmt(a.acum, 1) + '%', b: 1, fs: 14, c: [30, 90, 168] }]);
+  y += 17.5; if (nota) y = pdfNota(doc, y, nota, { nova, gap: 2 }); return y;
+}
+/* Ponto de atenção sob a atividade: igual ao quadro do e-mail */
+function pdfAtenBox2(doc, y, r, p, nova, outras, x0 = 12, ind = 0) {
+  const P = PRIO[r.ref.prio] || PRIO['Média'], c = atenCorpo(r, p, ''), inf = atenInfo(r), fim = fimP(p), pc = rgbH(P[1]), bg = rgbH(P[2]);
+  const fs = 8.5, lh = lhOf(fs), X = x0 + ind, W = 198 - X, tw = W - 9;
+  const pill = (t, cor) => ({ pill: t, cor }); // desenhado manualmente
+  const L = [];
+  const hdr = [{ ic: 'warn', c: pc }, { t: ' PONTO DE ATENÇÃO ', b: 1, c: pc }, { pl: P[0], cor: pc }, ...(c.resolv ? [{ pl: 'RESOLVIDO', cor: RGB_OK }] : []), { t: ' ' + (r.ref.titulo || ''), b: 1 }];
+  L.push({ k: 'h', segs: hdr });
+  if (r.ref.texto) L.push({ k: 't', segs: [{ t: r.ref.texto }] });
+  for (const t of inf.trats.filter(t => (t.data || '') <= fim)) L.push({ k: 'b', cor: [37, 87, 214], bg: [236, 242, 255], ic: 'redo', rot: `Tratativa · ${brData(t.data).slice(0, 5)}`, tx: t.texto || '' });
+  if (c.resolv) L.push({ k: 'b', cor: RGB_OK, bg: [230, 244, 234], ic: 'ok', rot: `Resolvido · ${brData(inf.res.data).slice(0, 5)}`, tx: inf.res.texto || '' });
+  const rod = [c.resolv ? '' : c.dias ? `desde ${brData(c.data).slice(0, 5)} (${c.dias} dia${c.dias === 1 ? '' : 's'})` : brData(c.data).slice(0, 5), (outras || []).length ? `também afeta ${outras.join(', ')}` : ''].filter(Boolean).join(' · ');
+  // altura
+  let h = 5; const meds = L.map(l => {
+    if (l.k === 'h') { const ls = segsLines(doc, l.segs.map(g => g.pl ? { t: g.pl + '   ', b: 1, fs: 7 } : g), tw, fs); return { l, ls, h: ls.length * lh }; }
+    if (l.k === 't') { const ls = segsLines(doc, l.segs, tw, fs); return { l, ls, h: ls.length * lh + .6 }; }
+    const ls = segsLines(doc, [{ t: l.tx }], tw - 6, fs); return { l, ls, h: lh + ls.length * lh + 3.2 };
+  });
+  for (const m of meds) h += m.h; if (rod) h += 4.2;
+  if (y + h > 284) y = nova();
+  doc.setFillColor(...bg); doc.setDrawColor(...pc); doc.setLineWidth(.4); doc.roundedRect(X, y, W, h, 1.2, 1.2, 'FD'); doc.setFillColor(...pc); doc.rect(X, y + .8, 1.6, h - 1.6, 'F');
+  let yy = y + 3;
+  for (const m of meds) {
+    const l = m.l;
+    if (l.k === 'h') { let xx = X + 4.2; const yb = yy + lh * .76; for (const g of l.segs) { if (g.ic) { pdfIcon(doc, g.ic, xx, yb, g.c); xx += 3.6; } else if (g.pl) { doc.setFont('helvetica', 'bold'); doc.setFontSize(7); const pw = doc.getTextWidth(pdfTxt(g.pl)) + 3.6; doc.setFillColor(...g.cor); doc.roundedRect(xx, yb - 3.3, pw, 4.2, 2.1, 2.1, 'F'); doc.setTextColor(255, 255, 255); doc.text(pdfTxt(g.pl), xx + 1.8, yb - .1); doc.setTextColor(...C_INK); xx += pw + 1.4; } else { doc.setFont('helvetica', g.b ? 'bold' : 'normal'); doc.setFontSize(fs); doc.setTextColor(...(g.c || C_INK)); doc.text(pdfTxt(g.t), xx, yb); xx += doc.getTextWidth(pdfTxt(g.t)); } } doc.setTextColor(...C_INK); yy += lh; }
+    else if (l.k === 't') { for (const ln of m.ls) { segsDraw(doc, X + 4.2, yy + lh * .76, ln, fs); yy += lh; } yy += .6; }
+    else { const bh = m.h - 1; doc.setFillColor(...l.bg); doc.rect(X + 4.2, yy, tw, bh, 'F'); doc.setFillColor(...l.cor); doc.rect(X + 4.2, yy, .9, bh, 'F'); pdfIcon(doc, l.ic, X + 6.5, yy + lh * .76 + 1.1, l.cor); doc.setFont('helvetica', 'bold'); doc.setFontSize(fs); doc.setTextColor(...l.cor); doc.text(pdfTxt(l.rot), X + 10.6, yy + lh * .76 + 1.1); doc.setTextColor(...C_INK); let y2 = yy + lh + 1.2; for (const ln of m.ls) { segsDraw(doc, X + 6.5, y2 + lh * .76, ln, fs); y2 += lh; } yy += m.h; }
+  }
+  if (rod) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...C_SUB); doc.text(pdfTxt(rod), X + 4.2, yy + 1.6); doc.setTextColor(...C_INK); }
+  doc.setLineWidth(.2); doc.setDrawColor(20, 20, 20); return y + h + 3;
+}
+/* ---- itens: lista de atividades não programadas e cartão de item (como no e-mail) ---- */
+const segsDe = (t, o = {}) => rt(t, o);
+function npSegs(l) { // linha de npLinhas(it,'↳')
+  if (l.startsWith('↳')) return { ind: 5, segs: [{ ic: 'hook', c: C_SUB }, { t: ' ' + l.slice(1).trim(), c: C_SUB }] };
+  const m = l.match(/^(Etapas? (?:concluídas?|em andamento)|Pendência|Cabo):(.*)$/);
+  return { ind: 0, segs: m ? [{ t: m[1] + ':', c: C_SUB }, ...rt(m[2], { c: C_SUB })] : rt(l, { c: C_SUB }) };
+}
+function pdfNP2(doc, MX, y, AD, nova) {
+  const o = { x: 12, w: 186, nova };
+  for (const g of MX.np) {
+    if (y > 258) y = nova();
+    y += 3; doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...C_INK); const nm = pdfTxt(g.nome); doc.text(nm, 12, y + 3.4);
+    const w0 = doc.getTextWidth(nm); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...C_MU); doc.text(pdfTxt(` · ${g.itens.length} ${g.itens.length === 1 ? 'item' : 'itens'}${g.ref ? ' · ref. ' + g.ref : ''}`), 12 + w0, y + 3.4);
+    doc.setDrawColor(...C_LIN); doc.setLineWidth(.2); doc.line(12, y + 5.2, 198, y + 5.2); y += 6.5; doc.setTextColor(...C_INK);
+    for (const it of g.itens) {
+      if (y > 270) y = nova();
+      y = pdfLines(doc, y + 1.2, [{ segs: [{ t: it.tag, b: 1, fs: 9.5 }, ...(it.desc ? rt(' · ' + it.desc, { c: C_MU, fs: 8 }) : [])] }], o);
+      y = pdfLines(doc, y, npLinhas(it, '↳').map(npSegs), o);
+      if (AD) y = pdfAtenTag(doc, y + .5, AD, it.tag, nova, 12, 210, 0);
+    }
+  }
+  if (MX.man.length) {
+    y += 3; doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...C_INK); doc.text('Lançamentos manuais', 12, y + 3.4); doc.setDrawColor(...C_LIN); doc.line(12, y + 5.2, 198, y + 5.2); y += 6.5;
+    for (const x of MX.man) y = pdfLines(doc, y + 1.2, [{ segs: [{ t: x.l, b: 1, fs: 9.5 }, { t: ` · ${x.q} ${x.un || ''}${x.sub ? ' · ' + x.sub : ''}`, c: C_MU, fs: 8 }] }], o);
+  }
+  return y + 2;
+}
+function pdfCardIt(doc, y, it, cor, ref, rest, AD, nova) {
+  const fs = 8.5, X = 16, w = 178, lh = lhOf(fs), conc = it.conc.map(x => x.l).join(', ');
+  const L = [{ segs: [{ t: it.tag, b: 1, fs: 9.5 }, ...rt((it.desc ? ' · ' + it.desc : '') + ((ref ? it.pref : it.refI) ? ' · ref. ' + (ref ? it.pref : it.refI) : ''), { c: C_MU, fs: 7.5 })], w: w - 26 }];
+  if (conc || !(it.andam || []).length) L.push({ segs: [{ t: it.conc.length > 1 ? 'Etapas concluídas:' : 'Etapa concluída:', b: 1, c: RGB_OK }, { t: ' ' + (conc || '—') }], gap: .4 });
+  for (const x of it.conc.filter(x => x.obs)) L.push({ ind: 5, segs: [{ ic: 'hook', c: C_SUB }, { t: ` ${x.l}: ${x.obs}`, c: C_SUB }] });
+  if ((it.andam || []).length) {
+    L.push({ segs: [{ t: it.andam.length > 1 ? 'Etapas em andamento:' : 'Etapa em andamento:', b: 1, c: [154, 106, 0] }], gap: .3 });
+    for (const x of it.andam) { L.push({ ind: 3, segs: [{ ic: 'dot', c: C_INK, iw: 4.4 }, { t: x.l }, ...(x.ini ? [{ t: ' desde ' + brData(x.ini).slice(0, 5), c: C_MU, fs: 7.5 }] : [])] }); if (x.obs) L.push({ ind: 8, segs: [{ ic: 'hook', c: C_SUB }, { t: ' ' + x.obs, c: C_SUB }] }); }
+  }
+  if (it.pend.length) L.push({ segs: [{ ic: 'warn', c: RGB_NAO }, { t: ' Pendência:', b: 1, c: RGB_NAO }, { t: ' ' + it.pend.join('; ') }] });
+  if (it.cabo) L.push({ segs: [{ t: 'Cabo:', b: 1, c: C_SUB, fs: 8 }, { t: ' ' + it.cabo, c: C_SUB, fs: 8 }] });
+  if (rest && it.rest.length) L.push({ segs: [{ t: 'Pendente (a definir com a contratada):', b: 1, c: C_MU, fs: 8 }, { t: ' ' + it.rest.join(', '), c: C_MU, fs: 8 }] });
+  let h = 3.4; for (const l of L) h += segsLines(doc, l.segs, (l.w || w) - (l.ind || 0), fs).length * lh + (l.gap || 0);
+  if (y + h > 282) y = nova();
+  doc.setFillColor(...cor); doc.rect(X, y, 1.1, h, 'F'); doc.setDrawColor(...C_LIN); doc.setLineWidth(.2); doc.line(X + 1.1, y + h, 198, y + h);
+  const ok = it.ok; doc.setFont('helvetica', ok ? 'bold' : 'normal'); doc.setFontSize(8); doc.setTextColor(...(ok ? RGB_OK : C_MU)); doc.text(pdfTxt(it.st), 197, y + 4.7, { align: 'right' }); doc.setTextColor(...C_INK);
+  pdfLines(doc, y + 1.8, L.map(l => ({ ...l, segs: l.segs })), { x: X + 4, w: w - 4, nova: () => y, fs });
+  y += h + 1; if (AD) y = pdfAtenTag(doc, y, AD, it.tag, nova, 12, 210, 8); return y + 2;
+}
+/* Pontos de atenção: referência curta, orfãos e quadro geral */
+function pdfAtenTag(doc, y, AD, tag, nova, M = 12, W = 210, ind = 3, rotulo = false) {
+  if (!AD) return y;
+  const pk = AD.pick(tag); if (!pk.length) return y;
+  if (rotulo) { if (y > 270) y = nova(); doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...C_INK); doc.text(pdfTxt(tag), M + ind, y + 3); y += 4.6; }
+  for (const x of pk) {
+    if (x.first) y = pdfAtenBox2(doc, y + 1, x.r, AD.p, nova, x.outras, M, ind);
+    else { const cor = rgbH((PRIO[x.r.ref.prio] || PRIO['Média'])[1]); y = pdfLines(doc, y + 1, [{ segs: [{ ic: 'warn', c: cor }, { t: ' Ponto de atenção:', b: 1, c: cor }, { t: ` ${x.r.ref.titulo || ''} (detalhe em ${x.from})`, c: cor }] }], { x: M + ind, w: 186 - ind, nova, fs: 8.5 }) + 1; }
+  }
+  return y;
+}
+function pdfAtenOrf(doc, y, AD, nova) {
+  if (!AD || !AD.orf.length) return y;
+  y = pdfH3(doc, y, 'Atividades não programadas · com ponto de atenção', AD.orf.length, { nova });
+  for (const [tag, rs] of AD.grupos()) {
+    if (y > 262) y = nova();
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...C_INK); const tt = pdfTxt(tag); doc.text(tt, 12, y + 3.4); const w0 = doc.getTextWidth(tt); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...C_MU); doc.text('· sem avanço no período', 12 + w0 + 1.4, y + 3.4); doc.setTextColor(...C_INK);
+    doc.setDrawColor(...C_LIN); doc.line(12, y + 5.2, 198, y + 5.2); y += 6.2;
+    for (const r of rs) { AD.st.inline.add(r.id); y = pdfAtenBox2(doc, y + 1, r, AD.p, nova, (r.ref.tags || []).slice(1), 12, 0); }
+  }
+  return y;
+}
+function pdfAtenGeral(doc, y, L, p, nova, nInline) {
+  const fim = fimP(p), x = 12, w = 186, RED = [192, 38, 27];
+  const ab = L.filter(r => !(atenInfo(r).res && atenInfo(r).res.data <= fim)).length, rs = L.length - ab;
+  const cab = () => { doc.setFillColor(...RED); doc.rect(x, y, w, 9.4, 'F'); pdfIcon(doc, 'warn', x + 3.5, y + 6.8, [255, 255, 255]); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(255, 255, 255); const t = pdfTxt(`PONTOS DE ATENÇÃO${nInline ? ' GERAIS' : ''}`); doc.text(t, x + 8, y + 6.4); const w1 = doc.getTextWidth(t); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(255, 217, 212); doc.text(pdfTxt(` · ${[ab ? `${ab} em aberto` : '', rs ? `${rs} resolvido(s) ${ehPer(p) ? 'no período' : 'hoje'}` : ''].filter(Boolean).join(' · ')}`), x + 8 + w1, y + 6.4); doc.setTextColor(...C_INK); y += 9.4; };
+  const lados = (y0, h) => { doc.setDrawColor(...RED); doc.setLineWidth(.6); doc.line(x, y0, x, y0 + h); doc.line(x + w, y0, x + w, y0 + h); };
+  const base = () => { doc.setDrawColor(...RED); doc.setLineWidth(.6); doc.line(x, y, x + w, y); };
+  if (y > 244) y = nova();
+  y += 3; cab();
+  L.forEach((r, k) => {
+    const P = PRIO[r.ref.prio] || PRIO['Média'], c = atenInfo(r), cc = atenCorpo(r, p, ''), pc = rgbH(P[1]), fs = 8.5, lh = lhOf(fs), tw = w - 10;
+    const quando = cc.resolv ? `${brData(cc.data).slice(0, 5)} a ${brData(cc.res.data).slice(0, 5)} (${cc.dias} dia${cc.dias === 1 ? '' : 's'})` : cc.dias ? `desde ${brData(cc.data).slice(0, 5)} (${cc.dias} dia${cc.dias === 1 ? '' : 's'})` : brData(cc.data).slice(0, 5);
+    const tx = segsLines(doc, [{ t: r.ref.texto || '' }], tw, fs), bl = [];
+    for (const t of c.trats.filter(t => (t.data || '') <= fim)) bl.push({ cor: [37, 87, 214], bg: [236, 242, 255], ic: 'redo', rot: `Tratativa · ${brData(t.data).slice(0, 5)}`, ls: segsLines(doc, [{ t: t.texto || '' }], tw - 5, fs) });
+    if (cc.resolv) bl.push({ cor: RGB_OK, bg: [230, 244, 234], ic: 'ok', rot: `Resolvido · ${brData(cc.res.data).slice(0, 5)}`, ls: segsLines(doc, [{ t: cc.res.texto || '' }], tw - 5, fs) });
+    const h = 8.5 + tx.length * lh + (tx.length ? 1 : 0) + bl.reduce((n, b) => n + lh + b.ls.length * lh + 3, 0) + 2;
+    let quebra = false; if (y + h > 282) { base(); y = nova(); quebra = true; }
+    doc.setFillColor(255, 245, 243); doc.rect(x, y, w, h, 'F'); lados(y, h); if (quebra) base();
+    if (k && !quebra) { doc.setDrawColor(240, 201, 196); doc.setLineWidth(.25); doc.line(x + 4, y, x + w - 4, y); }
+    let yy = y + 5.6, xx = x + 5;
+    const pill = (t, cor) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(7); const pw = doc.getTextWidth(t) + 4; doc.setFillColor(...cor); doc.roundedRect(xx, yy - 3.4, pw, 4.6, 2.3, 2.3, 'F'); doc.setTextColor(255, 255, 255); doc.text(t, xx + 2, yy); xx += pw + 1.6; };
+    pill(pdfTxt(P[0]), pc); if (cc.resolv) pill('RESOLVIDO', RGB_OK);
+    doc.setTextColor(...C_INK); doc.setFont('helvetica', 'bold'); doc.setFontSize(10); const tt = pdfTxt(r.ref.titulo || ''); doc.text(tt, xx, yy); xx += doc.getTextWidth(tt) + 1.5;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...C_MU); doc.text(pdfTxt('· ' + quando), xx, yy); doc.setTextColor(...C_INK);
+    yy += 2.6; for (const ln of tx) { segsDraw(doc, x + 5, yy + lh * .76, ln, fs); yy += lh; } if (tx.length) yy += 1;
+    for (const b of bl) { const bh = lh + b.ls.length * lh + 2.4; doc.setFillColor(...b.bg); doc.rect(x + 5, yy, tw, bh, 'F'); doc.setFillColor(...b.cor); doc.rect(x + 5, yy, .9, bh, 'F'); pdfIcon(doc, b.ic, x + 7.4, yy + lh * .76 + .9, b.cor); doc.setFont('helvetica', 'bold'); doc.setFontSize(fs); doc.setTextColor(...b.cor); doc.text(pdfTxt(b.rot), x + 11.6, yy + lh * .76 + .9); doc.setTextColor(...C_INK); let y2 = yy + lh + 1; for (const ln of b.ls) { segsDraw(doc, x + 7.4, y2 + lh * .76, ln, fs); y2 += lh; } yy += bh + 2.2; }
+    y += h;
+  });
+  base(); y += 3; doc.setLineWidth(.2); doc.setDrawColor(20, 20, 20);
+  if (nInline) y = pdfNota(doc, y, `Os pontos ligados a TAGs com atividade neste RDO aparecem junto da atividade (${nInline}).`, { nova, fs: 7.5 });
+  return y + 2;
+}
+/* Panorama / testes no estilo do e-mail */
+function pdfRoscasE(doc, L, y, nova) {
+  const cw = 93, fs = 8.5, lh = lhOf(fs);
+  for (let i = 0; i < L.length; i += 2) {
+    const par = L.slice(i, i + 2), full = par.length === 1;
+    const ww = full ? 186 : cw - 1.5, fl = par.map(g => segsLines(doc, exSegs(g.ex), ww - 6, 8.5).length), hF = Math.max(...fl) * lh + 4.4, hC = 8.8 + 26 + hF;
+    if (y + hC > 284) y = nova();
+    par.forEach((g, k) => {
+      const x = 12 + k * cw, cor = rgbH(g.cor), w = full ? 186 : cw - 1.5;
+      doc.setDrawColor(...C_LIN); doc.setLineWidth(.25); doc.rect(x, y, w, hC, 'S'); doc.setFillColor(...cor); doc.rect(x, y, w, 1.1, 'F');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...cor); doc.text(pdfTxt(g.nome), x + 4, y + 6.8); doc.setTextColor(...C_INK);
+      try { doc.addImage(roscaPNG(g.sit, 180, g.rot || 'concluído'), 'PNG', x + 3, y + 9, 23, 23); } catch (e) {}
+      let yl = y + 13.2; for (const [c, n, l] of linhasRosca(g)) { pdfIcon(doc, 'sq', x + 29, yl + .4, rgbH(c)); doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.text(String(n), x + 32.4, yl); const nw = doc.getTextWidth(String(n)); doc.setFont('helvetica', 'normal'); doc.text(pdfTxt(' ' + l), x + 32.4 + nw, yl); yl += 3.9; }
+      doc.setFontSize(8.5); doc.setTextColor(...C_MU); doc.text(pdfTxt(`${g.tot} ${g.etp ? 'etapas' : 'no total'}`), x + 29, yl); doc.setTextColor(...C_INK);
+      const yf = y + 8.8 + 26; doc.setDrawColor(...C_LIN); doc.line(x, yf, x + w, yf);
+      const ls = segsLines(doc, exSegs(g.ex), w - 6, 8.5); ls.forEach((ln, j) => segsDraw(doc, x + 3, yf + 3.8 + j * lh, ln, 8.5));
+    });
+    y += hC + 2.5;
+  }
+  return y;
+}
+function pdfTabTestesE(doc, g, y, nova) {
+  const co = c => rgbH(c);
+  return pdfTable(doc, y, { nova, cols: [{ h: 'Teste' }, { h: 'Aprov.', a: 'r', w: 20 }, { h: 'Em análise', a: 'r', w: 24 }, { h: 'Reprov.', a: 'r', w: 20 }, { h: 'A executar', a: 'r', w: 24 }, { h: '%', a: 'r', w: 16 }], rows: g.T.map(t => ({ cells: [t.l, { lines: [[{ t: String(t.aprov), c: co(COR.ok) }]] }, { lines: [[{ t: String(t.anal), c: co(COR.and) }]] }, { lines: [[{ t: t.reprov ? String(t.reprov) : '–', c: co(COR.fail), b: !!t.reprov }]] }, String(t.pend), Math.round(pct(t.aprov, t.tot)) + '%'] })) });
+}
+function pdfCurvaE(doc, y, C, nova) {
+  const ult = [...C.pts].reverse().find(x => x.pR != null), pr = ult ? ult.pR : 0;
+  y = pdfH2(doc, y, 'Curva S · programado × executado', { nova });
+  y = pdfLines(doc, y - 3, [{ segs: [{ t: C.porSem.map(x => x.rot).join(', ') + ': executado ' }, { t: Math.round(pr) + '%', b: 1, c: [37, 87, 214] }, { t: ` do programado (${C.tot} atividades-dia programadas)` }] }], { x: 12, w: 186, nova, fs: 9 }) + 1;
+  const h = 186 * 0.4; if (y + h > 280) y = nova();
+  try { doc.addImage(curvaPNG(C), 'PNG', 12, y, 186, h); doc.setDrawColor(...C_LIN); doc.rect(12, y, 186, h, 'S'); } catch (e) {} y += h + 2;
+  doc.setDrawColor(37, 87, 214); doc.setLineWidth(.6); doc.line(12, y + 2, 15.5, y + 2); doc.setDrawColor(154, 154, 147); doc.setLineDash([1, .8], 0); doc.line(70, y + 2, 73.5, y + 2); doc.setLineDash([]); doc.setLineWidth(.2); doc.setDrawColor(20, 20, 20);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...C_MU); doc.text('Executado acumulado', 17, y + 3); doc.text('Programado acumulado (soma do programado por dia)', 75, y + 3); doc.setTextColor(...C_INK); y += 5.5;
+  y = pdfTable(doc, y, { nova, cols: [{ h: 'Semana' }, { h: 'Programado (ativ.-dia)', a: 'r' }, { h: 'Executado (equiv.)', a: 'r' }, { h: 'Aderência', a: 'r' }], rows: C.porSem.map(x => ({ cells: [{ lines: [[{ t: x.rot, b: 1 }]] }, String(x.p), fmt(x.r, 1), { lines: [[{ t: x.p ? Math.round(x.r / x.p * 100) + '%' : '—', b: 1 }]] }] })), gap: 1 });
+  return pdfNota(doc, y, 'Cada atividade programada em um dia vale 1 ponto; o executado vale a fração atendida (ex.: 3 de 4 m = 0,75).', { nova, fs: 7.5 });
+}
+function pdfPendE(doc, y, L, nova) {
+  const PC = { 'Alta': RGB_NAO, 'Média': RGB_PARC, 'Baixa': C_MU };
+  y = pdfH2(doc, y, `Pendências em aberto · ${L.length}`, { nova, cor: RGB_NAO });
+  return pdfTable(doc, y - 3, { nova, cols: [{ h: 'TAG', w: 38 }, { h: 'Pendência' }, { h: 'Desde', w: 24 }], rows: L.map(x => ({ cells: [{ lines: [[{ t: x.tag || '—', b: 1 }]] }, { lines: [[{ ic: 'dot', c: PC[x.prio] || C_MU, iw: 3.4 }, { t: x.tit }], ...(x.cat ? [[{ t: x.cat, c: C_MU, fs: 7.5 }]] : [])] }, brData(x.desde)] })) });
+}
+const exSegs = t => String(t || '').split(/(✓|○)/).filter(x => x !== '').map(p => p === '✓' ? { ic: 'chk', c: RGB_OK, iw: 3.4 } : p === '○' ? { ic: 'circ', c: C_MU, iw: 3.4 } : { t: p });
+const stCorP = st => st === 'ok' ? RGB_OK : st === 'parc' ? RGB_PARC : st === 'nao' ? RGB_NAO : C_MU;
+/* Linhas das tabelas de programação (iguais às do e-mail) */
+function pdfProgRows(L, sem, MX, AD, nova) {
+  return L.map(x => {
+    const mot = [155, 28, 18], act = [[{ t: x.l }, ...(x.per ? [x.prio === 'O' ? { pl: 'Oport.', bg: [255, 243, 196], c: [122, 92, 0] } : { pl: 'Princ.', bg: [253, 227, 214], c: [168, 70, 28] }] : [])]];
+    if (x.mot) act.push([{ t: 'Motivo:', b: 1, c: [138, 28, 18], fs: 8 }, { t: ' ' + x.mot, c: [138, 28, 18], fs: 8 }]);
+    const prog = x.per ? (x.meta ? { lines: [[{ t: fm(x.meta) }], [{ t: 'meta do período', c: C_MU, fs: 6.5 }]] } : '—') : fm(x.prev);
+    return { cells: [{ lines: act }, prog, { lines: [[{ t: fm(x.real), b: 1 }]] }, x.un || '', { lines: [[{ t: x.txt, b: 1, c: stCorP(x.st) }]] }],
+      after: y => { if (x.tagApp) y = pdfAtenTag(doc_, y, AD, x.tagApp, nova, 12, 210, 3); if (MX && MX.by.has(x.i)) for (const o of MX.by.get(x.i)) y = pdfCardIt(doc_, y + 1, o.it, rgbH(o.g.cor), true, x.fonte === 'mont:instr', AD, nova); return y; } };
+  });
+}
+let doc_ = null;
+function pdfTabProg(doc, y, L0, sem, MX, AD, nova) {
+  doc_ = doc; const cmp = x => x.per && x.prio === 'O' && x.st === 'nao', L = L0.filter(x => !cmp(x)), K = L0.filter(cmp);
+  if (L.length) y = pdfTable(doc, y, { nova, cols: [{ h: 'Atividade' }, { h: sem ? 'Prog. sem.' : 'Prog.', a: 'r', w: 24 }, { h: sem ? 'Real sem.' : 'Real', a: 'r', w: 20 }, { h: 'Un', w: 14 }, { h: 'Situação', w: 30 }], rows: pdfProgRows(L, sem, MX, AD, nova), gap: 2 });
+  if (K.length) y = pdfLines(doc, y + 1, [{ segs: [{ t: `Oportunidades sem avanço (${K.length}):`, b: 1, c: C_MU }, { t: ' ' + K.map(x => x.l + (x.mot ? ' — ' + x.mot : '')).join(' · '), c: C_MU }] }], { x: 12, w: 186, nova, fs: 8.5 }) + 2;
+  return y;
+}
+function pdfTabFora(doc, y, L, nova) {
+  return pdfTable(doc, y, { nova, cols: [{ h: 'Atividade' }, { h: 'Real', a: 'r', w: 22 }, { h: 'Un', w: 16 }, { h: 'Origem', w: 40 }], rows: L.map(x => ({ cells: [{ lines: [[{ t: x.l }], ...(x.sub ? [[{ t: x.sub, c: C_MU, fs: 7.5 }]] : [])] }, { lines: [[{ t: String(x.q), b: 1 }]] }, x.un || '', { lines: [[{ t: x.origem || '', c: C_MU }]] }] })) });
+}
+/* Programado × executado de um dia (idêntico ao blocoAtiv do e-mail enxuto) */
+function pdfBlocoAtiv(doc, y, X, ctx, D, AD, nova, sem) {
+  doc_ = doc; const pr = X.prog, rot = X.semRot || D.semRot, MX = mesclaAv(X), semAv = L => L.length && L.every(x => !(nn(x.real) > 0)) ? ' · sem avanço' : '';
+  const vaz = t => pdfNota(doc, y, t, { nova, fs: 9, c: C_MU, gap: 3 });
+  const nF = MX ? MX.n : X.fora.length, fora = () => MX ? pdfNP2(doc, MX, y, AD, nova) : pdfTabFora(doc, y, X.fora, nova);
+  if ((X.outras || []).length) y = pdfH2(doc, y, 'ATIVIDADES – E&I', { nova, cor: [30, 90, 168], cTexto: 1 }) - 3;
+  if (pr.cron.length || pr.nd.length) {
+    if (!sem && pr.ader.n) { if (y > 258) y = nova(); y = pdfAder(doc, y + 1, pr.ader, pr.email ? 'da contratada' : rot, ctx); }
+    if (pr.motG) y = pdfLines(doc, y, [{ segs: [{ t: 'Motivo das não atendidas:', b: 1, c: [138, 28, 18] }, { t: ' ' + pr.motG, c: [138, 28, 18] }] }], { x: 12, w: 186, nova, fs: 9 }) + 2;
+    y = pdfH3(doc, y, pr.email ? 'Atividade principal' : `Programadas ${rot} · itens do cronograma`, pr.cron.length + semAv(pr.cron), { nova });
+    y = pr.cron.length ? pdfTabProg(doc, y, pr.cron, sem, MX, AD, nova) : vaz(`Nenhuma atividade de E&I programada ${ctx}.`);
+    y = pdfH3(doc, y, pr.email ? 'Se houver oportunidade' : `Programadas ${rot} · não detalhadas no cronograma`, pr.nd.length + semAv(pr.nd), { nova });
+    y = pr.nd.length ? pdfTabProg(doc, y, pr.nd, sem, MX, AD, nova) : vaz(pr.email ? `Nenhuma atividade de E&I por oportunidade ${ctx}.` : `Nenhuma atividade não detalhada programada ${ctx}.`);
+    y = pdfH3(doc, y, 'Atividades não programadas', nF, { nova });
+    y = nF ? fora() : vaz('Sem avanço de atividades fora da programação.');
+  } else {
+    y = pdfBox(doc, y + 2, { nova, bg: [255, 248, 197], bd: [233, 217, 133], lines: [{ segs: [{ t: `Programação semanal não importada para ${sem ? 'esta semana' : ehPer(X.p || D.p) ? 'este período' : 'este dia'}.`, b: 1 }, { t: ' O avanço abaixo foi registrado sem comparação com o programado.' }] }] }) + 2;
+    y = pdfH3(doc, y, 'E&I executado (sem programação)', nF, { nova });
+    y = nF ? fora() : vaz(`Nenhum avanço registrado ${sem ? 'na semana' : nd(X.p || D.p)}.`);
+  }
+  return y;
+}
+function pdfOutras(doc, y, X, AD, nova) {
+  for (const G of X.outras || []) {
+    y = pdfH2(doc, y, `ATIVIDADES – ${G.g}`.toUpperCase(), { nova, cor: [122, 122, 114], cTexto: 1 }) - 3;
+    if (G.ader.n) y = pdfLines(doc, y, [{ segs: [{ t: `${G.ader.ok} atendida(s) · ${G.ader.parc} parcial(is) · ${G.ader.nao} não atendida(s)`, c: C_MU }] }], { x: 12, w: 186, nova, fs: 9 }) + 1;
+    y = pdfTabProg(doc, y, G.L, false, null, AD, nova);
+  }
+  return y;
+}
+/* Cabeçalho da 1ª página, igual ao do e-mail */
+function pdfCab1(doc, D, titulo, sub, emit, linha3, linhaCor) {
+  const lg = logoRDO(), M = 12; let y = 12;
+  if (lg) { try { const h = 14, w = h * lg.w / lg.h; doc.addImage(lg.src, lg.src.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG', M, y - 2, w, h); } catch (e) {} }
+  const x0 = lg ? M + 30 : M; let yy = y + 3.2;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(13.5); doc.setTextColor(...C_INK); doc.text(pdfTxt(titulo), x0, yy); yy += 5.4;
+  doc.setFontSize(10.5); doc.text(pdfTxt(sub), x0, yy); yy += 4.4;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...C_MU);
+  if (emit) { doc.text(pdfTxt(emit), x0, yy); yy += 4; }
+  if (linha3 && linha3.length) { let xx = x0; doc.setFontSize(8.8); doc.setTextColor(87, 87, 79); linha3.forEach((s, i) => { if (i) { doc.setFont('helvetica', 'normal'); doc.text(' · ', xx, yy); xx += doc.getTextWidth(' · '); } for (const [t, b] of s) { doc.setFont('helvetica', b ? 'bold' : 'normal'); doc.text(pdfTxt(t), xx, yy); xx += doc.getTextWidth(pdfTxt(t)); } }); yy += 4; }
+  doc.setTextColor(...C_INK); doc.setFont('helvetica', 'normal');
+  const yl = Math.max(yy, 26) + .5; doc.setDrawColor(...(linhaCor || [30, 90, 168])); doc.setLineWidth(1.1); doc.line(M, yl, 198, yl); doc.setLineWidth(.2); doc.setDrawColor(20, 20, 20);
+  return yl + 4;
+}
+function pdfRodapeApp(doc, y, D, nova) {
+  if (y > 276) y = nova(); doc.setDrawColor(...C_LIN); doc.line(12, y + 3, 198, y + 3); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...C_MU);
+  doc.text(pdfTxt(`Gerado pelo app Controle de Obra · ${D.obra} · ${S.cfg.user || ''}`), 12, y + 7); doc.setTextColor(...C_INK); return y + 9;
+}
+function pdfBase(D) { return [D.cliente ? [['Cliente: '], [D.cliente, 1]] : null, D.contratada ? [['Execução: '], [D.contratada, 1]] : null, (D.base || []).length ? [['Programação base: ' + D.base.join(' + ')]] : null].filter(Boolean).map(s => s.map(([t, b]) => [t, b])); }
+/* Fim comum: pendências, pontos de atenção, curva S, panorama, testes */
+function pdfFimComum(doc, y, D, AD, nova) {
+  const Pp = D.semana ? D.semana.pw : D.p;
+  if ((D.pendL || []).length) y = pdfPendE(doc, y, D.pendL, nova);
+  y = pdfAtenOrf(doc, y, AD, nova);
+  { const LA = AD.geral; if (LA.length) y = pdfAtenGeral(doc, y, LA, AD.p, nova, AD.st.inline.size); else if (AD.st.inline.size) y = pdfNota(doc, y, `${AD.st.inline.size} ponto(s) de atenção aparecem junto das atividades acima.`, { nova, fs: 8 }); }
+  if (D.curva && D.curva.tot) y = pdfCurvaE(doc, y, D.curva, nova);
+  { const PG = panF(D.pan), PT = panF(D.tst);
+    if (PG.length) { if (D.semana) { if (y > 240) y = nova(); y = pdfFaixa(doc, y + 9, `${D.o.diaDet ? 'Parte 3 · ' : ''}Panorama geral da obra · acumulado até ${brData(hoje())}`, [87, 87, 79]) - 6; } else y = pdfH2(doc, y, `Panorama geral da obra · acumulado até ${brData(fimP(D.p)).slice(0, 5)}`, { nova }) - 3; y = pdfRoscasE(doc, PG, y, nova); }
+    if (PT.length) { y = pdfH2(doc, y, 'Testes e calibrações', { nova }); y = pdfRoscasE(doc, PT.map(g => ({ ...g, nome: 'Resultado geral' })), y - 3, nova); y = pdfTabTestesE(doc, PT[0], y, nova); } }
+  return y;
+}
+async function pdfEnxuto(D, share) {
+  await load('jspdf'); await load('autotable');
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }); await fundoPDF(doc); doc_ = doc;
+  const AD = adPara(D); let y;
+  const nova = () => { doc.addPage(); y = 14; return 14; };
+  y = pdfCab1(doc, D, `${D.semana ? 'RDO semanal' : 'RDO'} · Elétrica e Instrumentação · ${D.obra}`, D.semana ? rotStatusSem(D.semana) : rotStatus(D.p), emitidoRDO(D.p), pdfBase(D));
+  const kpi = (X, k) => { for (const a of X.av || []) { if (y > 258) nova(); y = pdfKpi(doc, y, a); } if ((X.av || []).length && !k) y = pdfNota(doc, y - 2, 'Executado ÷ programado no período (atividades com quantidade ou meta; oportunidades não entram).', { nova, fs: 7.5, gap: 2 }); };
+  if (D.semana) {
+    if (D.o.diaDet) { const Dd = D.o.diaDet; y = pdfFaixa(doc, y + 5, `Parte 1 · Atividades do dia · ${new Date(Dd.p + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}`); y = pdfBlocoAtiv(doc, y, Dd, 'no dia', D, AD, nova, false); }
+    const W = D.semana, A = W.prog.ader;
+    if (y > 236) nova(); y = pdfFaixa(doc, y + 9, `${D.o.diaDet ? 'Parte 2 · ' : ''}Avanço da semana ${W.rot} · ${brData(W.dias[0]).slice(0, 5)} a ${brData(W.dias[W.dias.length - 1])}`, [37, 87, 214]);
+    if (W.porDia.length) {
+      const h = Math.max(24, 9 + W.porDia.length * 5.2); if (y + h > 282) y = nova();
+      doc.setFillColor(243, 243, 239); doc.rect(12, y, 186, h, 'F');
+      const cA = A.pAtiv >= 80 ? RGB_OK : A.pAtiv >= 50 ? RGB_PARC : RGB_NAO;
+      pdfSegs(doc, 15, y + 6, [{ t: `Aderência à programação ${W.rot}`, fs: 9.5 }]);
+      pdfSegs(doc, 15, y + 15, [{ t: A.n ? Math.round(A.pAtiv) + '%' : '—', b: 1, fs: 22, c: cA }]);
+      pdfSegs(doc, 15, y + 20.5, [{ t: `${A.n} atividade(s) na semana`, fs: 8 }]);
+      pdfSegs(doc, 15, y + 24.5, [{ t: `${A.ok} atendida(s)`, b: 1, fs: 8, c: RGB_OK, sp: 1 }, { t: '·', fs: 8 }, { t: `${A.parc} parcial(is)`, b: 1, fs: 8, c: RGB_PARC, sp: 1 }, { t: '·', fs: 8 }, { t: `${A.nao} não atendida(s)`, b: 1, fs: 8, c: RGB_NAO }]);
+      pdfSegs(doc, 84, y + 5.5, [{ t: 'Aderência por dia', b: 1, fs: 8 }]);
+      W.porDia.forEach((x, i) => { const v = x.a.n ? Math.round(x.a.pAtiv) : 0, c = v >= 80 ? RGB_OK : v >= 50 ? RGB_PARC : RGB_NAO, yy = y + 10.5 + i * 5.2; pdfSegs(doc, 84, yy, [{ t: `${dSem(x.d)} ${brData(x.d).slice(0, 5)}`, fs: 8 }]); doc.setFillColor(227, 227, 222); doc.rect(108, yy - 3, 69, 3.4, 'F'); if (v) { doc.setFillColor(...c); doc.rect(108, yy - 3, 69 * v / 100, 3.4, 'F'); } pdfSegs(doc, 181, yy, [{ t: x.a.n ? v + '%' : '—', b: 1, fs: 8 }]); });
+      y += h + 2;
+    }
+    y = pdfBlocoAtiv(doc, y, { prog: W.prog, fora: W.fora, p: W.pw }, 'na semana', D, AD, nova, true);
+    if (W.grupos.length) {
+      y = pdfH2(doc, y, 'Avanço por atividade na semana', { nova });
+      y = pdfTable(doc, y - 3, { nova, cols: [{ h: 'Atividade', w: 52 }, { h: 'Itens com avanço', a: 'r', w: 30 }, { h: 'Concluídos', a: 'r', w: 24 }, { h: 'Produção da semana' }], rows: W.grupos.map(g => ({ cells: [{ lines: [[{ t: g.nome, b: 1, c: rgbH(g.cor) }]] }, String(g.itens.length), String(g.conc), { lines: [[{ t: [g.prodM ? `${fm(g.prodM)} m ${g.k === 'cabos' ? 'lançados' : 'montados'}` : '', g.prodU ? `${fm(g.prodU)} un` : '', g.itens.reduce((n, i) => n + i.conc.filter(c => c.hoje).length, 0) + ' etapa(s) concluída(s)'].filter(Boolean).join(' · '), fs: 8 }]] }] })) });
+      y = pdfNota(doc, y, D.o.diaDet ? 'O detalhe Concluído / Pendente de cada TAG está na Parte 1 e no app.' : 'O detalhe de cada TAG está no app.', { nova, fs: 7.5 });
+    }
+  } else if (D.porDia) {
+    y = pdfResumo(doc, y, D.porDia, nova);
+    D.porDia.forEach((X, k) => { if (y > 240) nova(); y = pdfFaixa(doc, y + 9, rotDiaRDO(X.p).replace('Status das atividades do dia', 'Atividades do dia')); kpi(X, k); y = pdfBlocoAtiv(doc, y, X, 'no dia', D, AD, nova, false); y = pdfOutras(doc, y, X, AD, nova); });
+  } else {
+    y = pdfH2(doc, y, 'Programado × executado', { nova }); kpi(D, 0); y = pdfBlocoAtiv(doc, y, D, nd(D.p), D, AD, nova, false); y = pdfOutras(doc, y, D, AD, nova);
+  }
+  y = pdfFimComum(doc, y, D, AD, nova);
+  y = pdfRodapeApp(doc, y, D, nova);
+  { const PF = D.semana ? D.semana.pw : D.p; pdfFotos(doc, fotosRDO(PF, atenDoPeriodo(PF)), () => doc.addPage()); }
+  rodapePDF(doc);
+  await entregar(doc.output('blob'), `RDO_EI_${OBRA.replace(/\W+/g, '')}_${D.semana ? D.semana.rot : arqP(D.p)}.pdf`, share);
+}
+
 /* Texto simples */
 function atenTexto(L, p) {
   if (!L.length) return [];
@@ -2914,12 +3533,13 @@ async function addFotos(files, ref, dia) {
 function fotosHTML(ref, titulo, nota) {
   const L = fotosDe(ref);
   return `<div class="card fts" style="margin-top:12px"><b style="font-size:18px">${titulo}</b>${nota ? `<p class="note" style="margin:4px 0 8px">${nota}</p>` : ''}<label class="btn pri" style="cursor:pointer;width:100%">📷 Tirar foto ou escolher da galeria<input type="file" accept="image/*" multiple hidden data-fref="${esc(ref)}"></label>
-  ${L.length ? `<div class="ftg">${L.map((f, i) => `<figure class="ftc"><img src="${f.src}" alt="Foto ${i + 1}"><figcaption><textarea class="inp" rows="3" data-fleg="${f.id}" placeholder="Legenda (opcional)">${esc(f.leg)}</textarea><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px"><label class="chk" style="margin:0;font-size:13px"><input type="checkbox" data-frdo="${f.id}"${f.rdo ? ' checked' : ''}> No RDO</label><button class="btn sm del" type="button" data-fdel="${f.id}" aria-label="Apagar foto">🗑</button></div></figcaption></figure>`).join('')}</div>` : '<p class="note" style="margin:8px 0 0">Nenhuma foto ainda. As fotos ficam só neste aparelho e entram no PDF do RDO.</p>'}</div>`;
+  ${L.length ? `<div class="ftg">${L.map((f, i) => `<figure class="ftc"><img src="${f.src}" alt="Foto ${i + 1}"><figcaption><textarea class="inp" rows="3" data-fleg="${f.id}" placeholder="Legenda (opcional)">${esc(f.leg)}</textarea><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px"><label class="chk" style="margin:0;font-size:13px"><input type="checkbox" data-frdo="${f.id}"${f.rdo ? ' checked' : ''}> No RDO</label>${f.ref.startsWith('aten:') ? `<label class="fld" style="margin:0;font-size:12px"><span>Dia no RDO</span><input type="date" data-fdia="${f.id}" value="${esc(f.dia)}"></label>` : ''}<button class="btn sm del" type="button" data-fdel="${f.id}" aria-label="Apagar foto">🗑</button></div></figcaption></figure>`).join('')}</div>` : '<p class="note" style="margin:8px 0 0">Nenhuma foto ainda. As fotos ficam só neste aparelho e entram no PDF do RDO.</p>'}</div>`;
 }
 function ligaFotos(redraw) {
   for (const inp of document.querySelectorAll('[data-fref]')) inp.onchange = async () => { const fs = [...inp.files]; if (!fs.length) return; toast('Preparando fotos…'); const ref = inp.dataset.fref, dia = ref.startsWith('rdo:') ? ref.slice(4) : hoje(); const n = await addFotos(fs, ref, dia); toast(n + ' foto(s) adicionada(s)'); redraw(); };
   const acha = id => S.fotos.find(f => f.id === id);
   for (const x of document.querySelectorAll('[data-fleg]')) x.onchange = () => { const f = acha(x.dataset.fleg); if (f) { f.leg = x.value.trim(); fdb.put(f); } };
+  for (const x of document.querySelectorAll('[data-fdia]')) x.onchange = () => { const f = acha(x.dataset.fdia); if (f && x.value) { f.dia = x.value; fdb.put(f); } };
   for (const x of document.querySelectorAll('[data-frdo]')) x.onchange = () => { const f = acha(x.dataset.frdo); if (f) { f.rdo = x.checked; fdb.put(f); } };
   for (const x of document.querySelectorAll('[data-fdel]')) x.onclick = () => confirmar('Apagar esta foto deste aparelho?', 'Apagar', async () => { S.fotos = S.fotos.filter(f => f.id !== x.dataset.fdel); await fdb.del(x.dataset.fdel); redraw(); });
 }
@@ -3083,6 +3703,48 @@ function avancoProg(d) {
   return ['E&I', 'Civil', 'Mecânica'].filter(g => G.has(g)).map(g => { const o = G.get(g); return { g, dia: pct(o.dia, o.meta), acum: pct(o.acum, o.meta) }; });
 }
 /* ---------- Monta todos os dados do RDO ---------- */
+
+/* ===== Atividades não programadas: linhas de cada item (e-mail e PDF) ===== */
+const npLinhas = (it, seta) => { const o = []; const dd = x => x.ini ? ` (desde ${brData(x.ini).slice(0, 5)})` : '';
+  if (it.conc.length) { o.push((it.conc.length > 1 ? 'Etapas concluídas: ' : 'Etapa concluída: ') + it.conc.map(x => x.l).join(', ')); for (const x of it.conc) if (x.obs) o.push(seta + ' ' + x.l + ': ' + x.obs); }
+  const an = it.andam || [];
+  if (an.length === 1) { o.push('Etapa em andamento: ' + an[0].l + dd(an[0])); if (an[0].obs) o.push(seta + ' ' + an[0].obs); }
+  else if (an.length > 1) { o.push('Etapas em andamento:'); for (const x of an) { o.push('- ' + x.l + dd(x)); if (x.obs) o.push(seta + ' ' + x.obs); } }
+  if (it.pend.length) o.push('Pendência: ' + it.pend.join('; '));
+  if (it.cabo) o.push('Cabo: ' + it.cabo);
+  return o; };
+function npEmailHTML(MX, extra) {
+  const F = 'font-family:Segoe UI,Arial,Helvetica,sans-serif;', P = `${F}font-size:13px;color:#141414;`, MU = '#6b6b66', LIN = '#e3e3de';
+  const dv = (t, ind) => `<div style="${P}margin:1px 0 0 ${ind ? 14 : 0}px;color:#57574f">${esc(t)}</div>`;
+  const lin = it => npLinhas(it, '↳').map(t => dv(t, t.startsWith('↳'))).join('');
+  const il = it => `<div style="${P}margin:7px 0 0"><b>${esc(it.tag)}</b>${it.desc ? ` <span style="font-size:12px;color:${MU}">· ${esc(it.desc)}</span>` : ''}</div>${lin(it)}${extra ? extra(it) : ''}`;
+  let h = MX.np.map(g => `<p style="${F}font-size:13px;font-weight:700;color:#141414;margin:14px 0 2px;padding-bottom:3px;border-bottom:1px solid ${LIN}">${esc(g.nome)} <span style="font-weight:400;font-size:12px;color:${MU}">· ${g.itens.length} ${g.itens.length === 1 ? 'item' : 'itens'}${g.ref ? ' · ref. ' + esc(g.ref) : ''}</span></p>${g.itens.map(il).join('')}`).join('');
+  if (MX.man.length) h += `<p style="${F}font-size:13px;font-weight:700;color:#141414;margin:14px 0 2px;padding-bottom:3px;border-bottom:1px solid ${LIN}">Lançamentos manuais</p>` + MX.man.map(x => `<div style="${P}margin:7px 0 0"><b>${esc(x.l)}</b> <span style="font-size:12px;color:${MU}">· ${esc(String(x.q))} ${esc(x.un || '')}${x.sub ? ' · ' + esc(x.sub) : ''}</span></div>`).join('');
+  return h;
+}
+function pdfNP(doc, MX, y, AT, M = 12, W = 210, extra, nova) {
+  const np = () => { if (nova) return nova(); doc.addPage(); return 14; };
+  const lin = it => npLinhas(it, '>');
+  y += 5;
+  for (const g of MX.np) {
+    if (y > 262) { y = np(); }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(20); doc.text(pdfTxt(g.nome), M + 1, y);
+    const wN = doc.getTextWidth(pdfTxt(g.nome)); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(110); doc.text(pdfTxt(` · ${g.itens.length} ${g.itens.length === 1 ? 'item' : 'itens'}${g.ref ? ' · ref. ' + g.ref : ''}`), M + 1 + wN, y);
+    doc.setDrawColor(200); doc.setLineWidth(0.2); doc.line(M, y + 1.6, W - M, y + 1.6); y += 6;
+    for (const it of g.itens) {
+      if (y > 272) { y = np(); }
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(20); doc.text(pdfTxt(it.tag), M + 3, y);
+      const wT = doc.getTextWidth(pdfTxt(it.tag)); if (it.desc) { doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(110); doc.text(pdfTxt(' · ' + it.desc), M + 3 + wT, y); } y += 4.2;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(70);
+      for (const s of lin(it)) { const ls = doc.splitTextToSize(pdfTxt(s), W - 2 * M - 12); for (const l of ls) { if (y > 280) { y = np(); } doc.text(l, M + (s.startsWith('>') ? 9 : 6), y); y += 3.8; } }
+      y += 1.8; if (extra) y = extra(it, y);
+    }
+    y += 2;
+  }
+  doc.setTextColor(0); y += 2;
+  if (MX.man.length) { doc.autoTable({ ...AT, startY: y, head: T([['Lançamento manual', 'Real', 'Un', 'Origem']]), body: T(MX.man.map(x => [x.l + '\n' + (x.sub || ''), x.q, x.un, x.origem])) }); y = doc.lastAutoTable.finalY + 6; }
+  return y;
+}
 function dadosRDO(p, o = {}) {
   const sems = semsDoPeriodo(p), semRot = sems.map(rotSem).join(', ');
   const ob = (S.recs.get('cfg:obra') || {}).ref || {};
@@ -3095,6 +3757,7 @@ function dadosRDO(p, o = {}) {
   { const LO = progOut(p); D.outras = ['Civil', 'Mecânica'].map(g => { const L = LO.filter(x => discGrupo(x.r.ref.disc) === g); return { g, ader: aderencia(L), L: L.map(x => { const o = linhaAtiv(x); o.mot = o.st === 'nao' || o.st === 'parc' ? motP(x.r, p) : ''; return o; }) }; }).filter(G => G.L.length); }
   { const W = progsDoP(p); D.base = W.map(rotBase); D.efetivo = W.filter(w => w.ref.efetivo && w.ref.efetivo.resumo).map(w => w.ref.efetivo); }
   D.av = ehPer(p) ? [] : avancoProg(p);
+  if (o.porDia && ehPer(p) && diasP(p) && diasP(p).length <= 14) D.porDia = diasP(p).map(d => dadosRDO(d, {}));
   { const fal = [...D.prog.cron, ...D.prog.nd].filter(x => x.st === 'nao' || x.st === 'parc'), m0 = fal.length > 1 && fal[0].mot && fal.every(x => x.mot === fal[0].mot) ? fal[0].mot : ''; D.prog.motG = m0; if (m0) for (const x of fal) x.mot = ''; }
   /* Avanço por atividade e não programadas */
   const progTags = new Set(LP.filter(x => (x.r.ref.fonte || '').startsWith('tag:')).map(x => x.r.ref.fonte.slice(4)));
@@ -3104,7 +3767,7 @@ function dadosRDO(p, o = {}) {
     for (const r of doGrupo(g).sort(porTag)) {
       const mv = movItem(r, p); if (!mv) continue;
       const st = status(r), E = ets(r);
-      let concl = E.filter(e => estado(e, r.et[e.k]) === 'ok').map(e => { const x = r.et[e.k]; let l = curtoE(e, r); if (e.k === 'lanc' && nn(x.comp || r.ref.comp)) l += ` (${fm(nn(x.comp || r.ref.comp))} m)`; if (e.teste && x.cert) l += ` (${r.mod === 'instr' && e.k === 'calib' ? 'cert.' : 'rel.'} ${x.cert})`; if (x.data && !noDia(x.data, p)) l += ` (${brData(x.data).slice(0, 5)})`; return { l, hoje: noDia(x.data, p), k0: e.k, obs: noDia(x.data, p) ? String(x.obs || '').trim() : '' }; });
+      let concl = E.filter(e => estado(e, r.et[e.k]) === 'ok').map(e => { const x = r.et[e.k]; let l = curtoE(e, r); if (e.k === 'lanc' && nn(x.comp || r.ref.comp)) l += ` (${fm(nn(x.comp || r.ref.comp))} m)`; if (e.teste && x.cert) l += ` (${r.mod === 'instr' && e.k === 'calib' ? 'cert.' : 'rel.'} ${x.cert})`; if (x.data && !noDia(x.data, p)) l += ` em ${brData(x.data).slice(0, 5)}`; return { l, hoje: noDia(x.data, p), k0: e.k, obs: noDia(x.data, p) ? limpaObs(x.obs) : '' }; });
       const pv = prevM(r), dEt = new Set((mv.mse || []).map(x => x.e));
       concl = concl.filter(e => !dEt.has(e.k0));
       const andam = [];
@@ -3112,13 +3775,12 @@ function dadosRDO(p, o = {}) {
       const pend = [];
       for (const e of E.filter(e => !feita(estado(e, r.et[e.k])))) { const s2 = estado(e, r.et[e.k]), t = e.dia ? somaEt(r, e.k) : 0;
         if (dEt.has(e.k)) continue;
-        if (s2 === 'prog' || t) { const hj = s2 === 'prog' && noDia((r.et[e.k] || {}).ini, p); const xe = r.et[e.k] || {}; andam.push({ l: curtoE(e, r) + (t ? ` (${fm(t)}${pv ? ' de ' + fm(pv) : ''} m)` : hj ? ' (iniciada)' : ''), hoje: hj, obs: String(xe.obs || '').trim(), ini: s2 === 'prog' && !hj ? xe.ini || '' : '' }); continue; }
+        if (s2 === 'prog' || t) { const hj = s2 === 'prog' && noDia((r.et[e.k] || {}).ini, p); const xe = r.et[e.k] || {}; andam.push({ l: curtoE(e, r) + (t ? ` (${fm(t)}${pv ? ' de ' + fm(pv) : ''} m)` : hj ? ' (iniciada)' : ''), hoje: hj, obs: limpaObs(xe.obs), ini: s2 === 'prog' && !hj ? xe.ini || '' : '' }); continue; }
         const xp = r.et[e.k] || {}; if (s2 === 'fail') pend.push(curtoE(e, r) + ' (reprovado)'); else if (xp.pend) pend.push(curtoE(e, r) + ': ' + xp.pend); }
       let stTxt = st.k === 'ok' ? 'Concluído' : `${st.n} de ${st.tot} etapas`;
       if (mv.ms.length) {
         const q = mv.ms.reduce((s, x) => s + nn(x.qtd), 0), un = mv.ms[0].un === 'un' ? 'un' : 'm', tot = metrosItem(r), prev = r.mod === 'equip' ? nn(r.ref.qtd) : nn(r.ref.comp), feito = un === 'un' ? tot.u : tot.m;
         concl.push({ l: `produção +${fm(q)} ${un}${prev ? ` (${fm(feito)} de ${fm(prev)})` : ''}`, hoje: true });
-        if (prev && feito < prev - 1e-9 && st.k !== 'ok') pend.unshift(`${fm(prev - feito)} ${un}`);
         if (prev && st.k !== 'ok') stTxt = `${fm(feito)} de ${fm(prev)} ${un}`;
         if (un === 'un') prodU += q; else prodM += q;
       }
@@ -3130,9 +3792,11 @@ function dadosRDO(p, o = {}) {
       let cabo = '';
       if (r.mod === 'instr') {
         const cs = cabosDoInstr(r);
-        cabo = cs.map(c => { const sc = status(c); if (sc.k === 'ok') return ''; const pc = juntaPontas(pendentes(c).map(e => ({ l: curtoE(e, c) }))).map(x => x.l); const nl = !feita(estado(MODS.cabos.etapas[0], c.et.lanc)); return (cs.length > 1 ? c.ref.tag + ': ' : '') + (nl ? 'não lançado' : 'falta ' + pc.join(', ')); }).filter(Boolean).join(' · ');
+        const lc = cs.filter(c => status(c).k !== 'ok').map(c => ({ t: c.ref.tag, nl: !feita(estado(MODS.cabos.etapas[0], c.et.lanc)), pc: juntaPontas(pendentes(c).map(e => ({ l: curtoE(e, c) }))).map(x => x.l) }));
+        const nlc = lc.filter(x => x.nl), fz = lc.filter(x => !x.nl), uni = [...new Set(fz.flatMap(x => x.pc))];
+        cabo = [nlc.length ? `${nlc.map(x => x.t).join(', ')}: não lançado` : '', fz.length ? `${fz.map(x => x.t).join(', ')}: lançado, ${uni.length > 3 ? `faltam ${uni.length} etapas (${uni.slice(0, 2).join(', ')}…)` : 'falta ' + uni.join(', ')}` : ''].filter(Boolean).join(' · ');
       }
-      const desc = r.mod === 'cabos' ? [`${r.ref.origem || '?'} → ${r.ref.destino || '?'}`, nn(r.ref.comp) ? fm(nn(r.ref.comp)) + ' m' : ''].filter(Boolean).join(' · ') : r.mod === 'instr' ? (r.ref.tipo || '').toLowerCase() : r.mod === 'infra' ? [r.ref.tipo, r.ref.dimensao].filter(Boolean).join(' ').toLowerCase() : (r.ref.descricao || r.ref.tipo || '');
+      const desc = r.mod === 'cabos' ? [`${r.ref.origem || '?'} → ${r.ref.destino || '?'}`, nn(r.ref.comp) ? fm(nn(r.ref.comp)) + ' m' : ''].filter(Boolean).join(' · ') : r.mod === 'instr' ? (r.ref.tipo || '').toLowerCase() : r.mod === 'infra' ? [r.ref.tipo, r.ref.dimensao].filter(Boolean).join(' ').toLowerCase() : String(r.ref.descricao || r.ref.tipo || '').split(/\s*·\s*/).filter(x => x && norm(x) !== norm(r.ref.tag) && norm(x) !== norm(OBRA)).join(' · ');
       const programado = progTags.has(r.id) || cobertoPor(r, mv, fontes, p);
       itens.push({ tag: r.ref.tag, desc, pref: refProj(r), conc: concl, andam, pend: st.k === 'ok' ? [] : pendJ, cabo, st: stTxt, ok: st.k === 'ok', prog: progTags.has(r.id), id: r.id, pi: LP.findIndex(x => cobertoPor(r, mv, [fonteEf(x.r)], p)), rest: r.mod === 'instr' ? E.filter(e => e.k !== 'local' && !feita(estado(e, r.et[e.k]))).map(e => curtoE(e, r)) : [] });
       if (!programado) {
@@ -3225,39 +3889,39 @@ function emailEnxuto(D) {
   const tabFora = L => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade')}${th('Real', 1)}${th('Un')}${th('Origem')}</tr>${L.map(x => `<tr>${td(esc(x.l) + sub(x.sub))}${td('<b>' + esc(x.q) + '</b>', 'text-align:right')}${td(esc(x.un))}${td(esc(x.origem), `color:${MU}`)}</tr>`).join('')}</table>`;
   const ader = (A, rot, ctx) => { const c = A.pAtiv >= 80 ? OKc : A.pAtiv >= 50 ? PA : NAc; return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f3f3ef"><tr><td style="${P}padding:10px 12px">Aderência à programação ${rot === "da contratada" ? "da contratada" : "semanal " + esc(rot)} ${ctx}: <b style="color:${c};font-size:18px">${Math.round(A.pAtiv)}%</b><br><span style="font-size:12px">${A.n} atividade(s) programada(s): <b style="color:${OKc}">${A.ok} atendida(s)</b> · <b style="color:${PA}">${A.parc} parcial(is)</b> · <b style="color:${NAc}">${A.nao} não atendida(s)</b></span></td></tr></table>`; };
   const cardIt = (it, cor, ref, rest) => {
-        const conc = it.conc.map(x => x.hoje ? `<b style="background:#fff3a6;padding:0 3px">${esc(x.l)}</b>` : esc(x.l)).join(', ');
+        const conc = it.conc.map(x => esc(x.l)).join(', ');
         return `<tr><td style="${P}border-left:4px solid ${cor};padding:8px 10px;border-bottom:1px solid ${LIN};line-height:1.45"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="${P}"><b>${esc(it.tag)}</b> <span style="font-size:11px;color:${MU}">${it.desc ? '· ' + esc(it.desc) : ''}${(ref ? it.pref : it.refI) ? ' · ref. ' + esc(ref ? it.pref : it.refI) : ''}</span></td><td style="${F}text-align:right;white-space:nowrap;font-size:12px;${it.ok ? `color:${OKc};font-weight:700` : `color:${MU}`}">${esc(it.st)}</td></tr></table>
-        ${conc || !(it.andam || []).length ? `<div style="${P}margin-top:3px"><b style="color:${OKc}">Concluído:</b> ${conc || '—'}</div>` : ''}${(it.andam || []).length ? `<div style="${P}margin-top:2px"><b style="color:#9a6a00">Em andamento:</b></div><table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:1px 0 2px 10px">${it.andam.map(x => `<tr><td style="${P}padding:1px 8px 1px 0;vertical-align:top;white-space:nowrap">• ${x.hoje ? `<b style="background:#fff3a6;padding:0 3px">${esc(x.l)}</b>` : esc(x.l)}${x.ini ? ` <span style="color:${MU};font-size:12px">(desde ${brData(x.ini).slice(0, 5)})</span>` : ''}</td><td style="${P}padding:1px 0;vertical-align:top;color:#57574f">${x.obs ? '— ' + esc(x.obs) : ''}</td></tr>`).join('')}</table>` : ''}${it.conc.some(x => x.obs) ? `<div style="${P}margin-top:2px;color:#57574f">${it.conc.filter(x => x.obs).map(x => `<b>Obs. ${esc(x.l)}:</b> ${esc(x.obs)}`).join('<br>')}</div>` : ''}${it.pend.length ? `<div style="${P}margin-top:2px"><b style="color:${NAc}">⚠ Pendência:</b> ${esc(it.pend.join('; '))}</div>` : ''}${it.cabo ? `<div style="${F}font-size:12px;color:#57574f;margin-top:2px"><b>Cabo:</b> ${esc(it.cabo)}</div>` : ''}${rest && it.rest.length ? `<div style="${F}font-size:12px;color:${MU};margin-top:2px"><b>Pendente (a definir com a contratada):</b> ${esc(it.rest.join(', '))}</div>` : ''}${AD.naTag(it.tag, Pp, F)}</td></tr>`;
+        ${conc || !(it.andam || []).length ? `<div style="${P}margin-top:3px"><b style="color:${OKc}">${it.conc.length > 1 ? 'Etapas concluídas' : 'Etapa concluída'}:</b> ${conc || '—'}</div>${it.conc.some(x => x.obs) ? it.conc.filter(x => x.obs).map(x => `<div style="${P}margin:0 0 0 14px;font-size:13px;color:#57574f">↳ <i>${esc(x.l)}:</i> ${esc(x.obs)}</div>`).join('') : ''}` : ''}${(it.andam || []).length ? `<div style="${P}margin-top:3px"><b style="color:#9a6a00">${it.andam.length > 1 ? 'Etapas em andamento' : 'Etapa em andamento'}:</b></div>${it.andam.map(x => `<div style="${P}margin:2px 0 0 10px">• ${esc(x.l)}${x.ini ? ` <span style="color:${MU};font-size:12px">desde ${brData(x.ini).slice(0, 5)}</span>` : ''}${x.obs ? `<div style="margin:0 0 0 14px;font-size:13px;color:#57574f">↳ ${esc(x.obs)}</div>` : ''}</div>`).join('')}` : ''}${it.pend.length ? `<div style="${P}margin-top:2px"><b style="color:${NAc}">⚠ Pendência:</b> ${esc(it.pend.join('; '))}</div>` : ''}${it.cabo ? `<div style="${F}font-size:12px;color:#57574f;margin-top:2px"><b>Cabo:</b> ${esc(it.cabo)}</div>` : ''}${rest && it.rest.length ? `<div style="${F}font-size:12px;color:${MU};margin-top:2px"><b>Pendente (a definir com a contratada):</b> ${esc(it.rest.join(', '))}</div>` : ''}${AD.naTag(it.tag, Pp, F)}</td></tr>`;
   };
+
   const blocoAtiv = (X, ctx, sem) => {
-    const pr = X.prog, rot = D.semRot, MX = mesclaAv(X);
+    const pr = X.prog, rot = (X.semRot || D.semRot), MX = mesclaAv(X);
     let h = '';
     const vaz = t => `<p style="${P}color:${MU};margin:2px 0 8px">${t}</p>`;
     const semAv = L => L.length && L.every(x => !(nn(x.real) > 0)) ? ' · sem avanço' : '';
-    const npHTML = () => MX.np.map(g => `<p style="${F}font-size:14px;font-weight:700;color:${g.cor};margin:12px 0 4px">${g.nome} <span style="font-size:12px;font-weight:400;color:${MU}">· ${g.itens.length} ${g.itens.length === 1 ? 'item' : 'itens'}</span></p>${g.ref ? `<p style="${F}font-size:12px;color:${MU};margin:0 0 4px">Projeto de referência: <b>${esc(g.ref)}</b></p>` : ''}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${g.itens.map(it => cardIt(it, g.cor)).join('')}</table>`).join('') + (MX.man.length ? tabFora(MX.man) : '');
+    const npHTML = () => npEmailHTML(MX, it => AD.naTag(it.tag, Pp, F)) || MX.np.map(g => `<p style="${F}font-size:14px;font-weight:700;color:${g.cor};margin:12px 0 4px">${g.nome} <span style="font-size:12px;font-weight:400;color:${MU}">· ${g.itens.length} ${g.itens.length === 1 ? 'item' : 'itens'}</span></p>${g.ref ? `<p style="${F}font-size:12px;color:${MU};margin:0 0 4px">Projeto de referência: <b>${esc(g.ref)}</b></p>` : ''}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${g.itens.map(it => cardIt(it, g.cor)).join('')}</table>`).join('') + (MX.man.length ? tabFora(MX.man) : '');
     const nF = MX ? MX.n : X.fora.length, foraH = () => MX ? npHTML() : tabFora(X.fora);
-    if (!sem && (D.outras || []).length) h += secT('Atividades – E&amp;I', '#1e5aa8');
-    if (!sem && MX && MX.n + MX.by.size) h += `<p style="${F}font-size:12px;color:${MU};margin:0 0 8px"><b style="background:#fff3a6;padding:0 3px;color:#141414">Destacado</b> = feito ${nd(D.p)}</p>`;
+    if (!sem && ((X.outras || []) || []).length) h += secT('Atividades – E&amp;I', '#1e5aa8');
     if (pr.cron.length || pr.nd.length) {
       if (!sem && pr.ader.n) h += ader(pr.ader, pr.email ? 'da contratada' : rot, ctx);
       if (pr.motG) h += `<p style="${P}margin:8px 0 0;color:#8a1c12"><b>Motivo das não atendidas:</b> ${esc(pr.motG)}</p>`;
       h += h3(pr.email ? 'Atividade principal' : `Programadas ${esc(rot)} · itens do cronograma`, pr.cron.length + semAv(pr.cron)) + (pr.cron.length ? tabProg(pr.cron, sem, MX) : vaz(`Nenhuma atividade de E&amp;I programada ${ctx}.`));
       h += h3(pr.email ? 'Se houver oportunidade' : `Programadas ${esc(rot)} · não detalhadas no cronograma`, pr.nd.length + semAv(pr.nd)) + (pr.nd.length ? tabProg(pr.nd, sem, MX) : vaz(pr.email ? `Nenhuma atividade de E&amp;I por oportunidade ${ctx}.` : `Nenhuma atividade não detalhada programada ${ctx}.`));
-      h += h3('E&amp;I executado fora da programação', nF) + (nF ? foraH() : vaz('Sem avanço de atividades fora da programação.'));
+      h += h3('Atividades não programadas', nF) + (nF ? foraH() : vaz('Sem avanço de atividades fora da programação.'));
     } else {
-      h += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#fff8c5;border:1px solid #e9d985"><tr><td style="${P}padding:10px 12px"><b>Programação semanal não importada para ${sem ? 'esta semana' : ehPer(D.p) ? 'este período' : 'este dia'}.</b> O avanço abaixo foi registrado sem comparação com o programado.</td></tr></table>`;
-      h += h3('E&amp;I executado (sem programação)', nF) + (nF ? foraH() : vaz(`Nenhum avanço registrado ${sem ? 'na semana' : nd(D.p)}.`));
+      h += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#fff8c5;border:1px solid #e9d985"><tr><td style="${P}padding:10px 12px"><b>Programação semanal não importada para ${sem ? 'esta semana' : ehPer((X.p || D.p)) ? 'este período' : 'este dia'}.</b> O avanço abaixo foi registrado sem comparação com o programado.</td></tr></table>`;
+      h += h3('E&amp;I executado (sem programação)', nF) + (nF ? foraH() : vaz(`Nenhum avanço registrado ${sem ? 'na semana' : nd((X.p || D.p))}.`));
     }
     return h;
   };
-  const outrasHTML = () => (D.outras || []).map(G => secT(`Atividades – ${esc(G.g)}`, '#7a7a72') + (G.ader.n ? `<p style="${P}margin:0 0 4px;color:${MU}">${G.ader.ok} atendida(s) · ${G.ader.parc} parcial(is) · ${G.ader.nao} não atendida(s)</p>` : '') + tabProg(G.L, false, null)).join('');
+  const outrasHTML = (X = D) => (X.outras || []).map(G => secT(`Atividades – ${esc(G.g)}`, '#7a7a72') + (G.ader.n ? `<p style="${P}margin:0 0 4px;color:${MU}">${G.ader.ok} atendida(s) · ${G.ader.parc} parcial(is) · ${G.ader.nao} não atendida(s)</p>` : '') + tabProg(G.L, false, null)).join('');
   const efetivoHTML = () => (D.efetivo || []).length ? h3('Efetivo informado pela contratada', esc(D.efetivo.map(e => e.resumo).join(' + '))) + D.efetivo.map(e => `<p style="${P}margin:0 0 4px;color:#57574f">${e.linhas.map(esc).join('<br>')}</p>`).join('') : '';
-  const kpiAv = () => (D.av || []).length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 10px"><tr>${D.av.map(a => `<td style="${F}padding:10px 12px;background:#f3f6fb;border:1px solid #dfe6f2;vertical-align:top"><div style="font-size:11px;font-weight:700;color:${MU};letter-spacing:.04em">AVANÇO ${esc(a.g.toUpperCase())} · PROGRAMAÇÃO</div><div style="font-size:13px;margin-top:2px">dia <b style="font-size:20px;color:#1e5aa8">${fmt(a.dia, 1)}%</b> &nbsp; acumulado <b style="font-size:20px;color:#1e5aa8">${fmt(a.acum, 1)}%</b></div></td>`).join('<td style="width:8px"></td>')}</tr></table><p style="${F}font-size:11px;color:${MU};margin:-4px 0 8px">Executado ÷ programado no período (atividades com quantidade ou meta; oportunidades não entram).</p>` : '';
-  const pendBox = () => { const L = D.pendL || []; if (!L.length) return h2('Pendências', NAc) + `<p style="${P}color:${MU};margin:0">Nenhuma pendência em aberto.</p>`; const PC = { 'Alta': NAc, 'Média': PA, 'Baixa': MU };
+  const kpiAv = (X = D) => (X.av || []).length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 10px"><tr>${X.av.map(a => `<td style="${F}padding:10px 12px;background:#f3f6fb;border:1px solid #dfe6f2;vertical-align:top"><div style="font-size:11px;font-weight:700;color:${MU};letter-spacing:.04em">AVANÇO ${esc(a.g.toUpperCase())} · PROGRAMAÇÃO</div><div style="font-size:13px;margin-top:2px">dia <b style="font-size:20px;color:#1e5aa8">${fmt(a.dia, 1)}%</b> &nbsp; acumulado <b style="font-size:20px;color:#1e5aa8">${fmt(a.acum, 1)}%</b></div></td>`).join('<td style="width:8px"></td>')}</tr></table><p style="${F}font-size:11px;color:${MU};margin:-4px 0 8px">Executado ÷ programado no período (atividades com quantidade ou meta; oportunidades não entram).</p>` : '';
+  const pendBox = () => { const L = D.pendL || []; if (!L.length) return ''; const PC = { 'Alta': NAc, 'Média': PA, 'Baixa': MU };
     return h2(`Pendências em aberto · ${L.length}`, NAc) + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('TAG')}${th('Pendência')}${th('Desde')}</tr>${L.map(x => `<tr>${td('<b>' + esc(x.tag) + '</b>', 'white-space:nowrap')}${td(`<span style="color:${PC[x.prio] || MU};font-weight:700">●</span> ${esc(x.tit)}${x.cat ? sub(x.cat) : ''}`)}${td(esc(brData(x.desde)), 'white-space:nowrap')}</tr>`).join('')}</table>`; };
   const av = X => {
     if (!X.grupos.length) return '';
-    let h = h2('Avanço por atividade') + `<p style="${F}font-size:12px;color:${MU};margin:0 0 4px"><b style="background:#fff3a6;padding:0 3px;color:#141414">Destacado</b> = feito ${nd(D.p)}${X.grupos.some(g => g.itens.some(i => i.prog)) ? ` · <span style="font-size:11px;font-weight:700;color:#2557d6;border:1px solid #2557d6;border-radius:9px;padding:0 6px">Programado ${esc(D.semRot)}</span> = item que estava na programação` : ''}</p>`;
+    let h = h2('Avanço por atividade') + (X.grupos.some(g => g.itens.some(i => i.prog)) ? `<p style="${F}font-size:12px;color:${MU};margin:0 0 4px"><span style="font-size:11px;font-weight:700;color:#2557d6;border:1px solid #2557d6;border-radius:9px;padding:0 6px">Programado ${esc(D.semRot)}</span> = item que estava na programação</p>` : '');
     for (const g of X.grupos) {
       const res = [`${g.itens.length} ${g.itens.length === 1 ? (g.ums === 'itens' ? 'item' : g.ums.replace(/s$/, '')) : g.ums} com avanço`, g.conc ? `${g.conc} concluído(s)` : '', g.prodM ? `${fm(g.prodM)} m ${g.k === 'cabos' ? 'lançados' : 'montados'}` : '', g.prodU ? `${fm(g.prodU)} un` : ''].filter(Boolean).join(' · ');
       h += `<p style="${F}font-size:15px;font-weight:700;color:${g.cor};margin:16px 0 4px">${g.nome} <span style="font-size:12px;font-weight:400;color:${MU}">· ${res}</span></p>${g.ref ? `<p style="${F}font-size:12px;color:${MU};margin:0 0 4px">Projeto de referência: <b>${esc(g.ref)}</b></p>` : ''}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-top:2px solid ${g.cor}">`;
@@ -3268,7 +3932,7 @@ function emailEnxuto(D) {
   };
   const lg = logoRDO();
   let html = `<div style="${P}max-width:720px">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-bottom:4px solid #1e5aa8"><tr>${lg ? `<td style="width:1%;padding:6px 14px 10px 0;vertical-align:middle"><img src="${lg.src}" alt="" height="46" style="height:46px;width:auto;display:block"></td>` : ''}<td style="${F}padding:6px 0 10px;vertical-align:middle"><div style="font-size:18px;font-weight:700">${D.semana ? 'RDO semanal' : 'RDO'} · Elétrica e Instrumentação · ${esc(D.obra)}</div><div style="font-size:13px;color:${MU}">${D.semana ? esc(`Semana ${D.semana.rot} · ${brData(D.semana.dias[0]).slice(0, 5)} a ${brData(D.semana.dias[D.semana.dias.length - 1])}`) : ehPer(D.p) ? esc(D.rot) : `<b style="font-size:14px;color:#141414">${esc(rotDiaRDO(D.p))}</b>${emitidoRDO(D.p) ? '<br>' + esc(emitidoRDO(D.p)) : ''}`}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-bottom:4px solid #1e5aa8"><tr>${lg ? `<td style="width:1%;padding:6px 14px 10px 0;vertical-align:middle"><img src="${lg.src}" alt="" height="46" style="height:46px;width:auto;display:block"></td>` : ''}<td style="${F}padding:6px 0 10px;vertical-align:middle"><div style="font-size:18px;font-weight:700">${D.semana ? 'RDO semanal' : 'RDO'} · Elétrica e Instrumentação · ${esc(D.obra)}</div><div style="font-size:13px;color:${MU}"><b style="font-size:14px;color:#141414">${esc(D.semana ? rotStatusSem(D.semana) : rotStatus(D.p))}</b>${emitidoRDO(D.p) ? '<br>' + esc(emitidoRDO(D.p)) : ''}</div>
   ${D.cliente || D.contratada || (D.base || []).length ? `<div style="font-size:12.5px;color:#57574f;margin-top:2px">${[D.cliente ? `Cliente: <b>${esc(D.cliente)}</b>` : '', D.contratada ? `Execução: <b>${esc(D.contratada)}</b>` : '', (D.base || []).length ? `Programação base: ${esc(D.base.join(' + '))}` : ''].filter(Boolean).join(' · ')}</div>` : ''}</td></tr></table>`;
   if (D.semana) {
     if (D.o.diaDet) { const Dd = D.o.diaDet; html += faixa('Parte 1 · Atividades do dia', new Date(Dd.p + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })) + blocoAtiv(Dd, 'no dia', false); }
@@ -3277,8 +3941,13 @@ function emailEnxuto(D) {
     if (W.porDia.length) html += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f3f3ef;margin-top:10px"><tr><td style="${P}padding:12px;vertical-align:top;width:40%">Aderência à programação ${esc(W.rot)}<br><b style="font-size:30px;color:${A.pAtiv >= 80 ? OKc : A.pAtiv >= 50 ? PA : NAc}">${A.n ? Math.round(A.pAtiv) + '%' : '—'}</b><br><span style="font-size:12px">${A.n} atividade(s) na semana<br><b style="color:${OKc}">${A.ok} atendida(s)</b> · <b style="color:${PA}">${A.parc} parcial(is)</b> · <b style="color:${NAc}">${A.nao} não atendida(s)</b></span></td><td style="${P}padding:12px;vertical-align:top"><div style="font-size:12px;font-weight:700;margin-bottom:4px">Aderência por dia</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${W.porDia.map(x => { const v = x.a.n ? Math.round(x.a.pAtiv) : 0, c = v >= 80 ? OKc : v >= 50 ? PA : NAc; return `<tr><td style="${F}font-size:12px;padding:3px 8px 3px 0;white-space:nowrap;width:64px">${dSem(x.d)} ${brData(x.d).slice(0, 5)}</td><td style="padding:3px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#e3e3de"><tr>${v ? `<td width="${v}%" style="height:12px;font-size:1px;background:${c}">&nbsp;</td>` : ''}<td style="height:12px;font-size:1px">&nbsp;</td></tr></table></td><td style="${F}font-size:12px;font-weight:700;padding-left:8px;width:40px;text-align:right">${x.a.n ? v + '%' : '—'}</td></tr>`; }).join('')}</table></td></tr></table>`;
     html += blocoAtiv({ prog: W.prog, fora: W.fora, p: W.pw }, 'na semana', true);
     if (W.grupos.length) html += h2('Avanço por atividade na semana') + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${th('Atividade')}${th('Itens com avanço', 1)}${th('Concluídos', 1)}${th('Produção da semana')}</tr>${W.grupos.map(g => `<tr>${td(`<b style="color:${g.cor}">${g.nome}</b>`, `border-left:4px solid ${g.cor}`)}${td(g.itens.length, 'text-align:right')}${td(g.conc, 'text-align:right')}${td([g.prodM ? `${fm(g.prodM)} m ${g.k === 'cabos' ? 'lançados' : 'montados'}` : '', g.prodU ? `${fm(g.prodU)} un` : '', g.itens.reduce((s, i) => s + i.conc.filter(c => c.hoje).length, 0) + ' etapa(s) concluída(s)'].filter(Boolean).join(' · '), 'font-size:12px')}</tr>`).join('')}</table><p style="${F}font-size:11px;color:${MU};margin:6px 0 0">${D.o.diaDet ? 'O detalhe Concluído / Pendente de cada TAG está na Parte 1 e no app.' : 'O detalhe de cada TAG está no app.'}</p>`;
+  } else if (D.porDia) {
+    const A = aderencia([]), tot = D.porDia.reduce((o, X) => { const a = X.prog.ader; o.n += a.n; o.ok += a.ok; o.parc += a.parc; o.nao += a.nao; return o; }, { n: 0, ok: 0, parc: 0, nao: 0 });
+    html += h2('Resumo do período') + `<p style="${P}margin:0 0 6px">${D.porDia.length} dia(s) · ${tot.n ? `${tot.n} atividade(s) programada(s): <b style="color:${OKc}">${tot.ok} atendida(s)</b> · <b style="color:${PA}">${tot.parc} parcial(is)</b> · <b style="color:${NAc}">${tot.nao} não atendida(s)</b>` : 'sem atividades programadas'} · ${D.porDia.reduce((n, X) => n + X.grupos.reduce((m, g) => m + g.itens.length, 0), 0)} lançamento(s) de itens</p>`;
+    D.porDia.forEach((X, k) => { let h = kpiAv(X) + blocoAtiv(X, 'no dia', false) + outrasHTML(X); if (k) h = h.replace(/<p[^>]*>Executado ÷ programado[^<]*<\/p>/, ''); html += `<p style="${F}font-size:17px;font-weight:700;color:#fff;background:#1e5aa8;padding:7px 12px;margin:22px 0 8px;border-radius:4px">${esc(rotDiaRDO(X.p).replace('Status das atividades do dia', 'Atividades do dia'))}</p>` + h; });
   } else html += h2('Programado × executado') + kpiAv() + blocoAtiv(D, nd(D.p), false) + outrasHTML();
   html += pendBox();
+  html += AD.orfHTML(Pp, F, n => h3('Atividades não programadas · com ponto de atenção', n));
   html += atenBoxGeral(AD.geral, Pp, F, D.semana ? 'na semana' : ehPer(D.p) ? 'no período' : 'hoje', AD.st.inline.size);
   html += (n => n ? `<p style="margin:10px 0;font:13px Arial;color:#0f2a4a">📷 ${fotosLinha(n)}</p>` : '')((F2 => F2.ger.length + F2.at.length)(fotosRDO(Pp, atenDoPeriodo(Pp))))
   if (D.curva && D.curva.tot) {
@@ -3295,30 +3964,30 @@ function emailEnxuto(D) {
 /* ---------- Texto simples (WhatsApp) ---------- */
 function textoEnxuto(D) {
   const L = [], nd2 = nd(D.p);
-  L.push(`${D.semana ? 'RDO SEMANAL' : 'RDO'} - Elétrica e Instrumentação - ${D.obra}${D.semana || ehPer(D.p) ? ' - ' + (D.semana ? D.semana.rot : D.rot) : ''}`); if (!D.semana && !ehPer(D.p)) { L.push(rotDiaRDO(D.p)); if (emitidoRDO(D.p)) L.push(emitidoRDO(D.p)); }
+  L.push(`${D.semana ? 'RDO SEMANAL' : 'RDO'} - Elétrica e Instrumentação - ${D.obra}`); L.push(D.semana ? rotStatusSem(D.semana) : rotStatus(D.p)); if (emitidoRDO(D.p)) L.push(emitidoRDO(D.p));
   if (D.cliente || D.contratada) L.push([D.cliente ? 'Cliente: ' + D.cliente : '', D.contratada ? 'Execução: ' + D.contratada : ''].filter(Boolean).join(' | '));
   if ((D.base || []).length) L.push('Programação base: ' + D.base.join(' + '));
-  const itL = (it, ind, ref) => { L.push(`${ind}* ${it.tag} (${it.st})${(ref ? it.pref : it.refI) ? ' · ref. ' + (ref ? it.pref : it.refI) : ''}`); if (it.conc.length) L.push(`${ind}  Concluído: ${it.conc.map(c => c.l + (c.hoje ? ' [no dia]' : '')).join(', ')}`); for (const c of it.conc.filter(c => c.obs)) L.push(`${ind}    Obs. ${c.l}: ${c.obs}`); if ((it.andam || []).length) { L.push(`${ind}  Em andamento:`); for (const c of it.andam) L.push(`${ind}    - ${c.l}${c.hoje ? ' [no dia]' : ''}${c.ini ? ` (desde ${brData(c.ini).slice(0, 5)})` : ''}${c.obs ? ' — ' + c.obs : ''}`); } if (it.pend.length) L.push(`${ind}  ⚠ Pendência: ${it.pend.join('; ')}`); if (it.cabo) L.push(`${ind}  Cabo: ${it.cabo}`); };
+  const itL = (it, ind, ref) => { L.push(`${ind}* ${it.tag} (${it.st})${(ref ? it.pref : it.refI) ? ' · ref. ' + (ref ? it.pref : it.refI) : ''}`); if (it.conc.length) L.push(`${ind}  ${it.conc.length > 1 ? 'Etapas concluídas' : 'Etapa concluída'}: ${it.conc.map(c => c.l).join(', ')}`); for (const c of it.conc.filter(c => c.obs)) L.push(`${ind}    > ${c.l}: ${c.obs}`); if ((it.andam || []).length) { L.push(`${ind}  ${it.andam.length > 1 ? 'Etapas em andamento' : 'Etapa em andamento'}:`); for (const c of it.andam) { L.push(`${ind}    - ${c.l}${c.ini ? ` (desde ${brData(c.ini).slice(0, 5)})` : ''}`); if (c.obs) L.push(`${ind}      > ${c.obs}`); } } if (it.pend.length) L.push(`${ind}  ⚠ Pendência: ${it.pend.join('; ')}`); if (it.cabo) L.push(`${ind}  Cabo: ${it.cabo}`); };
   const ativ = (X, ctx, sem) => {
     const pr = X.prog, MX = mesclaAv(X), semAv = A => A.length && A.every(x => !(nn(x.real) > 0)) ? ' - SEM AVANÇO' : '';
     const lin = x => { if (x.per && x.prio === 'O' && x.st === 'nao') return; L.push(x.per ? `- ${x.l} [${x.prio === 'O' ? 'oportunidade' : 'principal'}]: ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}` : `- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}`); if (MX && MX.by.has(x.i)) for (const o of MX.by.get(x.i)) { itL(o.it, '   ', true); if (x.fonte === 'mont:instr' && o.it.rest.length) L.push(`     Pendente (a definir com a contratada): ${o.it.rest.join(', ')}`); } };
     const foraL = vz => { if (MX) { if (!MX.n) return L.push(vz); for (const g of MX.np) { L.push(`${g.nome}${g.ref ? ' (ref. ' + g.ref + ')' : ''}`); for (const it of g.itens) itL(it, ''); } for (const x of MX.man) L.push(`- ${x.l}: ${x.q} ${x.un} (${x.sub})`); } else if (X.fora.length) for (const x of X.fora) L.push(`- ${x.l}: ${x.q} ${x.un} (${x.sub})`); else L.push(vz); };
     const opK = A => { const K = A.filter(x => x.per && x.prio === 'O' && x.st === 'nao'); if (K.length) L.push(`- Oportunidades sem avanço (${K.length}): ${K.map(x => x.l + (x.mot ? ' — ' + x.mot : '')).join(' · ')}`); };
     L.push('', 'PROGRAMADO X EXECUTADO');
-    if (!sem) for (const a of D.av || []) L.push(`Avanço ${a.g} (programação): dia ${fmt(a.dia, 1)}% · acumulado ${fmt(a.acum, 1)}%`);
-    if (!sem && (D.outras || []).length) L.push('', 'ATIVIDADES - E&I');
+    if (!sem) for (const a of (X.av || []) || []) L.push(`Avanço ${a.g} (programação): dia ${fmt(a.dia, 1)}% · acumulado ${fmt(a.acum, 1)}%`);
+    if (!sem && ((X.outras || []) || []).length) L.push('', 'ATIVIDADES - E&I');
     if (pr.cron.length || pr.nd.length) {
-      if (!sem && pr.ader.n) L.push(`Aderência à programação ${pr.email ? 'da contratada' : D.semRot} ${ctx}: ${Math.round(pr.ader.pAtiv)}% (${pr.ader.ok} atendidas, ${pr.ader.parc} parciais, ${pr.ader.nao} não atendidas)`);
+      if (!sem && pr.ader.n) L.push(`Aderência à programação ${pr.email ? 'da contratada' : (X.semRot || D.semRot)} ${ctx}: ${Math.round(pr.ader.pAtiv)}% (${pr.ader.ok} atendidas, ${pr.ader.parc} parciais, ${pr.ader.nao} não atendidas)`);
       if (pr.motG) L.push(`Motivo das não atendidas: ${pr.motG}`);
-      L.push('', pr.email ? `Atividade principal${semAv(pr.cron)}` : `Programadas ${D.semRot} - itens do cronograma${semAv(pr.cron)}`); if (pr.cron.length) { for (const x of pr.cron) lin(x); opK(pr.cron); } else L.push(`- nenhuma atividade de E&I programada ${ctx}`);
-      L.push('', pr.email ? `Se houver oportunidade${semAv(pr.nd)}` : `Programadas ${D.semRot} - não detalhadas no cronograma${semAv(pr.nd)}`); if (pr.nd.length) { for (const x of pr.nd) lin(x); opK(pr.nd); } else L.push(`- nenhuma ${ctx}`);
-      L.push('', 'E&I executado fora da programação'); foraL('- sem avanço de atividades fora da programação');
+      L.push('', pr.email ? `Atividade principal${semAv(pr.cron)}` : `Programadas ${(X.semRot || D.semRot)} - itens do cronograma${semAv(pr.cron)}`); if (pr.cron.length) { for (const x of pr.cron) lin(x); opK(pr.cron); } else L.push(`- nenhuma atividade de E&I programada ${ctx}`);
+      L.push('', pr.email ? `Se houver oportunidade${semAv(pr.nd)}` : `Programadas ${(X.semRot || D.semRot)} - não detalhadas no cronograma${semAv(pr.nd)}`); if (pr.nd.length) { for (const x of pr.nd) lin(x); opK(pr.nd); } else L.push(`- nenhuma ${ctx}`);
+      L.push('', 'Atividades não programadas'); foraL('- sem avanço de atividades fora da programação');
     } else {
       L.push(`Sem programação semanal importada ${sem ? 'para esta semana' : ctx}: avanço registrado sem comparação com o programado.`);
       foraL(`- nenhum avanço registrado ${sem ? 'na semana' : ctx}`);
     }
   };
-  const av = X => { for (const g of X.grupos) { L.push('', g.nome.toUpperCase()); if (g.ref) L.push(`Projeto de referência: ${g.ref}`); for (const it of g.itens) { L.push(`* ${it.tag} (${it.st})${it.refI ? ' · ref. ' + it.refI : ''}`, `  Concluído: ${it.conc.map(c => c.l + (c.hoje ? ' [no dia]' : '')).join(', ') || '—'}`); if ((it.andam || []).length) L.push(`  Em andamento: ${it.andam.map(c => c.l + (c.hoje ? ' [no dia]' : '')).join(', ')}`); if (it.pend.length) L.push(`  ⚠ Pendência: ${it.pend.join('; ')}`); if (it.cabo) L.push(`  Cabo: ${it.cabo}`); } } };
+  const av = X => { for (const g of X.grupos) { L.push('', g.nome.toUpperCase()); if (g.ref) L.push(`Projeto de referência: ${g.ref}`); for (const it of g.itens) { L.push(`* ${it.tag} (${it.st})${it.refI ? ' · ref. ' + it.refI : ''}`, `  Concluído: ${it.conc.map(c => c.l).join(', ') || '—'}`); if ((it.andam || []).length) L.push(`  Em andamento: ${it.andam.map(c => c.l).join(', ')}`); if (it.pend.length) L.push(`  ⚠ Pendência: ${it.pend.join('; ')}`); if (it.cabo) L.push(`  Cabo: ${it.cabo}`); } } };
   if (D.semana) {
     if (D.o.diaDet) { L.push('', '=== ATIVIDADES DO DIA ' + brData(D.o.diaDet.p) + ' ==='); ativ(D.o.diaDet, 'no dia', false); }
     const W = D.semana; L.push('', `=== AVANÇO DA SEMANA ${W.rot} ===`, `Aderência da semana: ${W.prog.ader.n ? Math.round(W.prog.ader.pAtiv) + '%' : '—'}`);
@@ -3326,10 +3995,12 @@ function textoEnxuto(D) {
     if (W.grupos.length) L.push('', 'AVANÇO POR ATIVIDADE NA SEMANA');
     for (const g of W.grupos) L.push(`- ${g.nome}: ${g.itens.length} com avanço, ${g.conc} concluído(s)${g.prodM ? ', ' + fm(g.prodM) + ' m' : ''}`);
   } else {
-    ativ(D, nd2, false);
-    for (const G of D.outras || []) { L.push('', `ATIVIDADES - ${G.g.toUpperCase()}`); for (const x of G.L) if (!(x.per && x.prio === 'O' && x.st === 'nao')) L.push(x.per ? `- ${x.l} [${x.prio === 'O' ? 'oportunidade' : 'principal'}]: ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}` : `- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}`); const K = G.L.filter(x => x.per && x.prio === 'O' && x.st === 'nao'); if (K.length) L.push(`- Oportunidades sem avanço (${K.length}): ${K.map(x => x.l + (x.mot ? ' — ' + x.mot : '')).join(' · ')}`); }
+    const outT = X => { for (const G of X.outras || []) { L.push('', `ATIVIDADES - ${G.g.toUpperCase()}`); for (const x of G.L) if (!(x.per && x.prio === 'O' && x.st === 'nao')) L.push(x.per ? `- ${x.l} [${x.prio === 'O' ? 'oportunidade' : 'principal'}]: ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}` : `- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}`); const K = G.L.filter(x => x.per && x.prio === 'O' && x.st === 'nao'); if (K.length) L.push(`- Oportunidades sem avanço (${K.length}): ${K.map(x => x.l + (x.mot ? ' — ' + x.mot : '')).join(' · ')}`); } };
+    if (D.porDia) { const t = D.porDia.reduce((o, X) => { const a = X.prog.ader; o.n += a.n; o.ok += a.ok; o.parc += a.parc; o.nao += a.nao; return o; }, { n: 0, ok: 0, parc: 0, nao: 0 }); L.push('', `RESUMO DO PERÍODO: ${D.porDia.length} dia(s) · ${t.n ? `${t.n} atividades programadas: ${t.ok} atendidas, ${t.parc} parciais, ${t.nao} não atendidas` : 'sem atividades programadas'}`); }
+    if (D.porDia) for (const X of D.porDia) { L.push('', '=== ' + rotDiaRDO(X.p).replace('Status das atividades do dia', 'ATIVIDADES DO DIA') + ' ==='); ativ(X, 'no dia', false); outT(X); }
+    else { ativ(D, nd2, false); outT(D); }
   }
-  { const PL = D.pendL || []; L.push('', PL.length ? `PENDÊNCIAS EM ABERTO (${PL.length})` : 'PENDÊNCIAS: nenhuma em aberto'); for (const x of PL) L.push(`- ${x.tag}: ${x.tit} (desde ${brData(x.desde)})`); }
+  { const PL = D.pendL || []; if (PL.length) L.push('', `PENDÊNCIAS EM ABERTO (${PL.length})`); for (const x of PL) L.push(`- ${x.tag}: ${x.tit} (desde ${brData(x.desde)})`); }
   if (D.curva && D.curva.tot) { const u = [...D.curva.pts].reverse().find(x => x.pR != null); L.push('', `CURVA S (${D.curva.porSem.map(x => x.rot).join(', ')}): executado ${Math.round(u ? u.pR : 0)}% do programado`); }
   L.push(...atenTexto(atenDoPeriodo(D.semana ? D.semana.pw : D.p), D.semana ? D.semana.pw : D.p));
   { const P2 = D.semana ? D.semana.pw : D.p, F2 = fotosRDO(P2, atenDoPeriodo(P2)), n = F2.ger.length + F2.at.length; if (n) L.push('', fotosLinha(n)); }
@@ -3338,39 +4009,43 @@ function textoEnxuto(D) {
   return L.join('\n');
 }
 /* ---------- PDF do RDO enxuto ---------- */
-async function pdfEnxuto(D, share) {
+async function pdfEnxutoSem(D, share) {
   await load('jspdf'); await load('autotable');
   const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), W = 210, M = 12;
   await fundoPDF(doc);
-  const lg = logoRDO(); let y = 12;
-  if (lg) { doc.setFillColor(255, 255, 255); doc.rect(M - 2, y - 4, 14 * lg.w / lg.h + 4, 18, 'F'); }
+  const lg = logoRDO(), AD = adPara(D); let y = 12;
   if (lg) { try { const h = 14, w = h * lg.w / lg.h; doc.addImage(lg.src, lg.src.startsWith('data:image/jpeg') ? 'JPEG' : 'PNG', M, y - 2, w, h); } catch (e) {} }
   const x0 = lg ? M + 30 : M;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(pdfTxt(`${D.semana ? 'RDO semanal' : 'RDO'} · Elétrica e Instrumentação · ${D.obra}`), x0, y + 3);
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90); doc.text(pdfTxt(D.semana ? `Semana ${D.semana.rot}` : ehPer(D.p) ? D.rot : rotDiaRDO(D.p) + (emitidoRDO(D.p) ? ' · ' + emitidoRDO(D.p) : '')), x0, y + 8);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90); doc.text(pdfTxt((D.semana ? rotStatusSem(D.semana) : rotStatus(D.p)) + (emitidoRDO(D.p) ? ' · ' + emitidoRDO(D.p) : '')), x0, y + 8);
   if (D.cliente || D.contratada) doc.text(pdfTxt([D.cliente ? 'Cliente: ' + D.cliente : '', D.contratada ? 'Execução: ' + D.contratada : '', (D.base || []).length ? 'Programação base: ' + D.base.join(' + ') : ''].filter(Boolean).join(' · ')), x0, y + 12.5);
   doc.setTextColor(0); doc.setDrawColor(30, 90, 168); doc.setLineWidth(1.2); doc.line(M, y + 16, W - M, y + 16); y += 22;
-  const AT = { margin: { left: M, right: M }, styles: { fontSize: 8, cellPadding: 1.6, fillColor: [255, 255, 255] }, headStyles: { fillColor: [15, 42, 74], textColor: 255 }, theme: 'grid' };
+  const AT = { ...AT_L, margin: { left: M, right: M } };
+  const novaE = () => { doc.addPage(); y = 14; return 14; };
   const tit = (t, cor = [20, 20, 20]) => { if (y > 270) { doc.addPage(); y = 14; } doc.setFillColor(...cor); doc.rect(M, y - 4, 1.6, 5.5, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(pdfTxt(t), M + 3, y); doc.setFont('helvetica', 'normal'); y += 3; };
   const tab = (head, body, extra = {}) => { doc.autoTable({ ...AT, ...extra, startY: y, head: T([head]), body: T(body) }); y = doc.lastAutoTable.finalY + 6; };
   const vazP = t => { if (y > 280) { doc.addPage(); y = 14; } doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(110); doc.text(pdfTxt(t), M + 3, y + 1); doc.setTextColor(0); y += 7; };
-  const itP = it => `${it.tag}: ` + [it.conc.length ? 'concluído ' + it.conc.map(x => (x.hoje ? '*' : '') + x.l).join(', ') : '', (it.andam || []).length ? 'em andamento:' + it.andam.map(x => '\n   - ' + (x.hoje ? '*' : '') + x.l + (x.ini ? ` (desde ${brData(x.ini).slice(0, 5)})` : '') + (x.obs ? ' — ' + x.obs : '')).join('') : '', it.pend.length ? 'PENDÊNCIA: ' + it.pend.join('; ') : ''].filter(Boolean).join(' · ');
+  const itP = it => `${it.tag}: ` + [it.conc.length ? 'concluído ' + it.conc.map(x => x.l).join(', ') : '', (it.andam || []).length ? 'em andamento:' + it.andam.map(x => '\n   - ' + x.l + (x.ini ? ` (desde ${brData(x.ini).slice(0, 5)})` : '') + (x.obs ? ' — ' + x.obs : '')).join('') : '', it.pend.length ? 'PENDÊNCIA: ' + it.pend.join('; ') : ''].filter(Boolean).join(' · ');
   const ativ = (X, ctx) => {
     const pr = X.prog, MX = mesclaAv(X), semAv = A => A.length && A.every(x => !(nn(x.real) > 0)) ? ' · sem avanço' : '';
     const cel = x => x.l + (x.mot ? '\nMotivo: ' + x.mot : '') + (MX && MX.by.has(x.i) ? MX.by.get(x.i).map(o => '\n> ' + itP(o.it) + (x.fonte === 'mont:instr' && o.it.rest.length ? '\n   pendente (a definir com a contratada): ' + o.it.rest.join(', ') : '')).join('') : '');
-    const foraP = vz => { if (!MX) { if (X.fora.length) tab(['Atividade', 'Real', 'Un', 'Origem'], X.fora.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); else vazP(vz); return; } if (!MX.n) return vazP(vz); for (const g of MX.np) { const c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); tab([g.nome + (g.ref ? '  ·  ref. ' + g.ref : ''), 'Concluído (* = no dia)', 'Em andamento / Pendência', 'Situação'], g.itens.map(it => [it.tag + (it.desc ? '\n' + it.desc : '') + (it.refI ? '\nref. ' + it.refI : ''), it.conc.map(x => (x.hoje ? '*' : '') + x.l + (x.obs ? ` (obs.: ${x.obs})` : '')).join(', '), ((it.andam || []).length ? 'Em andamento:' + it.andam.map(x => '\n- ' + (x.hoje ? '*' : '') + x.l + (x.ini ? ` (desde ${brData(x.ini).slice(0, 5)})` : '') + (x.obs ? ' — ' + x.obs : '')).join('') + (it.pend.length ? '\n' : '') : '') + (it.pend.length ? 'Pendência: ' + it.pend.join('; ') : '') + (it.cabo ? '\nCabo: ' + it.cabo : ''), it.st]), { headStyles: { fillColor: c, textColor: 255 }, columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 24 } } }); } if (MX.man.length) tab(['Atividade', 'Real', 'Un', 'Origem'], MX.man.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); };
-    tit('Programado × executado', [15, 42, 74]); y += 3;
-    for (const a of D.av || []) vazP(`Avanço ${a.g} (programação): dia ${fmt(a.dia, 1)}% · acumulado ${fmt(a.acum, 1)}%`);
+    const npPdf = MX => { y = pdfNP(doc, MX, y, AT, M, W, (it, yy) => pdfAtenTag(doc, yy, AD, it.tag, novaE, M, W), novaE); };
+    const progAten = L => { for (const x of L) if (MX && MX.by.has(x.i)) for (const o of MX.by.get(x.i)) y = pdfAtenTag(doc, y, AD, o.it.tag, novaE, M, W, 3, true); };
+    const foraP = vz => { if (!MX) { if (X.fora.length) tab(['Atividade', 'Real', 'Un', 'Origem'], X.fora.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); else vazP(vz); return; } if (!MX.n) return vazP(vz); return npPdf(MX); for (const g of MX.np) { const c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); tab([g.nome + (g.ref ? '  ·  ref. ' + g.ref : ''), 'Etapas concluídas', 'Em andamento / Pendência', 'Situação'], g.itens.map(it => [it.tag + (it.desc ? '\n' + it.desc : '') + (it.refI ? '\nref. ' + it.refI : ''), it.conc.map(x => x.l + (x.obs ? ` (obs.: ${x.obs})` : '')).join(', '), ((it.andam || []).length ? (it.andam.length > 1 ? 'Etapas em andamento:' : 'Etapa em andamento:') + it.andam.map(x => '\n- ' + x.l + (x.ini ? ` (desde ${brData(x.ini).slice(0, 5)})` : '') + (x.obs ? '\n   > ' + x.obs : '')).join('') + (it.pend.length ? '\n' : '') : '') + (it.pend.length ? 'Pendência: ' + it.pend.join('; ') : '') + (it.cabo ? '\nCabo: ' + it.cabo : ''), it.st]), { columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 24 } } }); } if (MX.man.length) tab(['Atividade', 'Real', 'Un', 'Origem'], MX.man.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); };
+    tit('Programado × executado'); y += 3;
+    for (const a of X.av || []) { if (y > 258) novaE(); y = pdfKpi(doc, y, a); }
     if (pr.cron.length || pr.nd.length) {
-      if (pr.ader.n) { tit(`Aderência à programação ${D.semRot} ${ctx}: ${Math.round(pr.ader.pAtiv)}%  (${pr.ader.ok} atendidas · ${pr.ader.parc} parciais · ${pr.ader.nao} não atendidas)`); y += 3; }
+      if (pr.ader.n) { if (y > 258) novaE(); y = pdfAder(doc, y, pr.ader, X.semRot || D.semRot, ctx); }
       if (pr.motG) { doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(138, 28, 18); const ls = doc.splitTextToSize(pdfTxt('Motivo das não atendidas: ' + pr.motG), 184); doc.text(ls, M + 3, y); doc.setTextColor(0); y += ls.length * 4.5 + 3; }
-      if ((D.outras || []).length) tit('Atividades – E&I', [30, 90, 168]);
-      tit(pr.email ? `Atividade principal${semAv(pr.cron)}` : `Programadas ${D.semRot} · itens do cronograma${semAv(pr.cron)}`); if (pr.cron.length) tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.cron.map(x => [cel(x), x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev), fm(x.real), x.un, x.txt])); else vazP(`Nenhuma atividade de E&I programada ${ctx}.`);
-      tit(pr.email ? `Se houver oportunidade${semAv(pr.nd)}` : `Programadas ${D.semRot} · não detalhadas no cronograma${semAv(pr.nd)}`); if (pr.nd.length) tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.nd.map(x => [cel(x), x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev), fm(x.real), x.un, x.txt])); else vazP(`Nenhuma atividade não detalhada programada ${ctx}.`);
-      tit('E&I executado fora da programação'); foraP('Sem avanço de atividades fora da programação.');
+      if (((X.outras || []) || []).length) tit('Atividades – E&I', [30, 90, 168]);
+      tit(pr.email ? `Atividade principal${semAv(pr.cron)}` : `Programadas ${(X.semRot || D.semRot)} · itens do cronograma${semAv(pr.cron)}`); if (pr.cron.length) tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.cron.map(x => [cel(x), x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev), fm(x.real), x.un, x.txt])); else vazP(`Nenhuma atividade de E&I programada ${ctx}.`);
+      progAten(pr.cron);
+      tit(pr.email ? `Se houver oportunidade${semAv(pr.nd)}` : `Programadas ${(X.semRot || D.semRot)} · não detalhadas no cronograma${semAv(pr.nd)}`); if (pr.nd.length) tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.nd.map(x => [cel(x), x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev), fm(x.real), x.un, x.txt])); else vazP(`Nenhuma atividade não detalhada programada ${ctx}.`);
+      progAten(pr.nd);
+      tit('Atividades não programadas'); foraP('Sem avanço de atividades fora da programação.');
     } else { vazP(`Sem programação semanal importada ${ctx}: avanço registrado sem comparação com o programado.`); tit('Executado (sem programação)'); foraP(`Nenhum avanço registrado ${ctx}.`); }
   };
-  const av = X => { if (!X.grupos.length) return; tit('Avanço por atividade (* = feito no período)'); y += 1; for (const g of X.grupos) { const c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); tit(g.nome + (g.ref ? '  ·  ref. ' + g.ref : ''), c); tab(['TAG', 'Concluído', 'Em andamento / Pendência', 'Situação'], g.itens.map(it => [it.tag + (it.desc ? '\n' + it.desc : '') + (it.refI ? '\nref. ' + it.refI : ''), it.conc.map(x => (x.hoje ? '*' : '') + x.l + (x.obs ? ` (obs.: ${x.obs})` : '')).join(', '), ((it.andam || []).length ? 'Em andamento:' + it.andam.map(x => '\n- ' + (x.hoje ? '*' : '') + x.l + (x.ini ? ` (desde ${brData(x.ini).slice(0, 5)})` : '') + (x.obs ? ' — ' + x.obs : '')).join('') + (it.pend.length ? '\n' : '') : '') + (it.pend.length ? 'Pendência: ' + it.pend.join('; ') : '') + (it.cabo ? (it.pend.length ? '\n' : '') + 'Cabo: ' + it.cabo : ''), it.st]), { headStyles: { fillColor: c, textColor: 255 }, columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 24 } } }); } };
+  const av = X => { if (!X.grupos.length) return; tit('Avanço por atividade'); y += 1; for (const g of X.grupos) { const c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); tit(g.nome + (g.ref ? '  ·  ref. ' + g.ref : ''), c); tab(['TAG', 'Concluído', 'Em andamento / Pendência', 'Situação'], g.itens.map(it => [it.tag + (it.desc ? '\n' + it.desc : '') + (it.refI ? '\nref. ' + it.refI : ''), it.conc.map(x => x.l + (x.obs ? ` (obs.: ${x.obs})` : '')).join(', '), ((it.andam || []).length ? (it.andam.length > 1 ? 'Etapas em andamento:' : 'Etapa em andamento:') + it.andam.map(x => '\n- ' + x.l + (x.ini ? ` (desde ${brData(x.ini).slice(0, 5)})` : '') + (x.obs ? '\n   > ' + x.obs : '')).join('') + (it.pend.length ? '\n' : '') : '') + (it.pend.length ? 'Pendência: ' + it.pend.join('; ') : '') + (it.cabo ? (it.pend.length ? '\n' : '') + 'Cabo: ' + it.cabo : ''), it.st]), { columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 24 } } }); } };
   if (D.semana) {
     if (D.o.diaDet) { tit('Parte 1 · Atividades do dia ' + brData(D.o.diaDet.p)); y += 2; ativ(D.o.diaDet, 'no dia'); }
     const Wk = D.semana; tit(`${D.o.diaDet ? 'Parte 2 · ' : ''}Avanço da semana ${Wk.rot}: aderência ${Wk.prog.ader.n ? Math.round(Wk.prog.ader.pAtiv) + '%' : '—'}`, [37, 87, 214]); y += 2;
@@ -3378,11 +4053,12 @@ async function pdfEnxuto(D, share) {
     ativ({ prog: { ...Wk.prog, ader: { n: 0 } }, fora: Wk.fora }, 'na semana');
     if (Wk.grupos.length) { tit('Avanço por atividade na semana'); tab(['Atividade', 'Itens com avanço', 'Concluídos', 'Produção'], Wk.grupos.map(g => [g.nome, g.itens.length, g.conc, [g.prodM ? fm(g.prodM) + ' m' : '', g.prodU ? fm(g.prodU) + ' un' : ''].filter(Boolean).join(' · ')])); }
   } else {
-    ativ(D, nd(D.p));
-    for (const G of D.outras || []) { tit(`Atividades – ${G.g}`, [90, 90, 84]); tab(['Atividade', 'Meta / Prog.', 'Real', 'Un', 'Situação'], G.L.map(x => [x.l + (x.per ? ` [${x.prio === 'O' ? 'oportunidade' : 'principal'}]` : '') + (x.mot ? '\nMotivo: ' + x.mot : ''), x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev), fm(x.real), x.un, x.txt])); }
+    const outP = X => { for (const G of X.outras || []) { tit(`Atividades – ${G.g}`, [90, 90, 84]); tab(['Atividade', 'Meta / Prog.', 'Real', 'Un', 'Situação'], G.L.map(x => [x.l + (x.per ? ` [${x.prio === 'O' ? 'oportunidade' : 'principal'}]` : '') + (x.mot ? '\nMotivo: ' + x.mot : ''), x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev), fm(x.real), x.un, x.txt])); } };
+    if (D.porDia) { y = pdfResumo(doc, y, D.porDia, novaE); for (const X of D.porDia) { if (y > 240) novaE(); y = pdfFaixa(doc, y + 2, rotDiaRDO(X.p).replace('Status das atividades do dia', 'Atividades do dia')); ativ(X, 'no dia'); outP(X); } }
+    else { ativ(D, nd(D.p)); outP(D); }
   }
-  { const PL = D.pendL || []; tit(PL.length ? `Pendências em aberto · ${PL.length}` : 'Pendências', [192, 38, 27]); if (PL.length) tab(['TAG', 'Pendência', 'Desde'], PL.map(x => [x.tag, x.tit + (x.cat ? '\n' + x.cat : ''), brData(x.desde)])); else vazP('Nenhuma pendência em aberto.'); }
-  { const PA2 = D.semana ? D.semana.pw : D.p, LA = atenDoPeriodo(PA2); if (LA.length) { tit('Pontos de atenção', [192, 38, 27]); tab(['Prioridade', 'Ponto de atenção', 'Tratativas e resolução'], LA.map(r => { const c = atenInfo(r), fim = fimP(PA2), rs = c.res && c.res.data <= fim; return [(PRIO[r.ref.prio] || PRIO['Média'])[0] + (rs ? '\nRESOLVIDO' : ''), `${r.ref.titulo} (desde ${brData(c.data)})\n${r.ref.texto || ''}${(r.ref.tags || []).length ? '\nTAGs: ' + r.ref.tags.join(', ') : ''}`, [...c.trats.filter(t => (t.data || '') <= fim).map(t => `Tratativa ${brData(t.data)}: ${t.texto}`), rs ? `Resolvido ${brData(c.res.data)}: ${c.res.texto}` : ''].filter(Boolean).join('\n')]; }), { headStyles: { fillColor: [192, 38, 27], textColor: 255 }, columnStyles: { 0: { cellWidth: 24 } } }); } }
+  { const PL = D.pendL || []; if (PL.length) { tit(`Pendências em aberto · ${PL.length}`, [192, 38, 27]); tab(['TAG', 'Pendência', 'Desde'], PL.map(x => [x.tag, x.tit + (x.cat ? '\n' + x.cat : ''), brData(x.desde)])); } }
+  { const PA2 = D.semana ? D.semana.pw : D.p, LA = AD.geral; y = pdfAtenOrf(doc, y, AD, novaE, M, W); if (!LA.length && AD.st.inline.size) vazP(`${AD.st.inline.size} ponto(s) de atenção aparecem junto das atividades acima.`); if (LA.length) { y = pdfAtenGeral(doc, y, LA, AD.p, novaE, AD.st.inline.size, M, W); } if (0) { tab(['Prioridade', 'Ponto de atenção', 'Tratativas e resolução'], LA.map(r => { const c = atenInfo(r), fim = fimP(PA2), rs = c.res && c.res.data <= fim; return [(PRIO[r.ref.prio] || PRIO['Média'])[0] + (rs ? '\nRESOLVIDO' : ''), `${r.ref.titulo} (desde ${brData(c.data)})\n${r.ref.texto || ''}${(r.ref.tags || []).length ? '\nTAGs: ' + r.ref.tags.join(', ') : ''}`, [...c.trats.filter(t => (t.data || '') <= fim).map(t => `Tratativa ${brData(t.data)}: ${t.texto}`), rs ? `Resolvido ${brData(c.res.data)}: ${c.res.texto}` : ''].filter(Boolean).join('\n')]; }), { columnStyles: { 0: { cellWidth: 24 } } }); } }
   if (D.curva && D.curva.tot) { if (y > 190) { doc.addPage(); y = 14; } tit('Curva S · programado × executado'); try { doc.addImage(curvaPNG(D.curva), 'PNG', M, y, W - 2 * M, (W - 2 * M) * 0.4); y += (W - 2 * M) * 0.4 + 4; } catch (e) {} tab(['Semana', 'Programado (ativ.-dia)', 'Executado (equiv.)', 'Aderência'], D.curva.porSem.map(x => [x.rot, x.p, fmt(x.r, 1), x.p ? Math.round(x.r / x.p * 100) + '%' : '—'])); }
   { const PG = panF(D.pan), PT = panF(D.tst), np = () => { doc.addPage(); return 14; };
     if (PG.length) { if (y > 200) { doc.addPage(); y = 14; } tit(`Panorama geral da obra · acumulado até ${brData(fimP(D.p)).slice(0, 5)}`); y += 2; y = pdfRoscas(doc, PG, y, M, W, np); }
