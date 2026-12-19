@@ -195,8 +195,9 @@ const MODS = {
       { k: 'vala', l: 'Abertura de vala', c: 'Vala', soTipos: MAL, dia: 1 },
       { k: 'cabo', l: 'Lançamento do cabo de aterramento', c: 'Cabo de aterramento', soTipos: MAL, dia: 1 },
       { k: 'reat', l: 'Reaterro e compactação', c: 'Reaterro', soTipos: MAL, dia: 1 },
+      { k: 'esc', l: 'Escavação', c: 'Escavação', soTipos: ['Poste de SPDA'], x: [{ k: 'un', l: 'Postes concluídos (un)', t: 'num' }] },
       { k: 'perf', l: 'Perfuração para instalação dos postes', c: 'Perfuração', soTipos: PCO, x: [{ k: 'un', l: 'Postes concluídos (un)', t: 'num' }] },
-      { k: 'conc', l: 'Concretagem da base', c: 'Concretagem', soTipos: PCO, x: [{ k: 'un', l: 'Postes concluídos (un)', t: 'num' }] },
+      { k: 'conc', l: 'Concretagem da base', c: 'Concretagem', soTipos: [...PCO, 'Poste de SPDA'], x: [{ k: 'un', l: 'Postes concluídos (un)', t: 'num' }] },
       { k: 'isol', l: 'Instalação dos isoladores', c: 'Isoladores', soTipos: PCO },
       { k: 'trafo', l: 'Instalação do transformador', c: 'Transformador', soTipos: PCO },
       { k: 'chave', l: 'Instalação da chave seccionadora', c: 'Chave seccionadora', soTipos: PCO },
@@ -216,7 +217,7 @@ const MODS = {
     rotTipo: { 'Poste de iluminação': { base: 'Base / fundação', mont: 'Montagem do poste', fix: 'Instalação dos projetores', conex: 'Cabos ligados', teste: 'Teste / acendimento' },
       'Medidor de energia': { conex: 'Cabos ligados' },
       'Luminárias': { lcab: 'Cabo lançado', conex: 'Cabo ligado', teste: 'Teste / acendimento' },
-      'Eletrocentro': { mont: 'Instalação no local (posicionamento e fixação)' }, 'Hastes de aterramento': { mont: 'Cravação das hastes' }, 'Poste da concessionária': { mont: 'Posicionamento e nivelamento', aterr: 'Aterramento' },
+      'Eletrocentro': { mont: 'Instalação no local (posicionamento e fixação)' }, 'Hastes de aterramento': { mont: 'Cravação das hastes' }, 'Poste da concessionária': { mont: 'Posicionamento e nivelamento', aterr: 'Aterramento' }, 'Poste de SPDA': { mont: 'Posicionamento e nivelamento', conc: 'Concretagem', teste: 'Teste' },
       'Compressor': { mont: 'Posicionamento', fix: 'Fixação', aterr: 'Aterramento', conex: 'Cabos ligados' },
       'Placas fotovoltaicas': { mont: 'Instalação das placas', aterr: 'Aterramento', conex: 'Cabos ligados' },
       'Biruta': { base: 'Base / fundação', mont: 'Montagem do mastro e da biruta', aterr: 'Aterramento', conex: 'Cabos ligados' },
@@ -225,7 +226,6 @@ const MODS = {
     naTipo: {
       'Captores e descidas (SPDA)': { base: 'N/A', fix: 'N/A (altere se precisar)', conex: 'N/A', ident: 'N/A (altere se precisar)', teste: 'N/A (altere se tiver medição)' },
       'Medidor de energia': { base: 'N/A (altere se precisar)' },
-      'Poste de SPDA': { fix: 'N/A (altere se precisar)', conex: 'N/A (altere se precisar)', ident: 'N/A (altere se precisar)', teste: 'N/A (altere se precisar)' },
       'Caixa / poço de inspeção': { fix: 'N/A', aterr: 'N/A', conex: 'N/A', teste: 'N/A' }
     },
     modelo: [
@@ -245,7 +245,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.17';
+const VERSAO_APP = '10.18';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -402,8 +402,8 @@ function estado(et, e) {
 }
 const feita = s => s === 'ok' || s === 'na';
 /* Etapas que valem para o item (algumas só existem para um tipo, ex.: SPDA do eletrocentro) e o nome conforme o tipo */
-const valeE = (e, r) => r.mod === 'infra' && ['Banco de dutos', 'Caixa de passagem'].includes(r.ref.tipo) ? !!(e.soTipos && e.soTipos.includes(r.ref.tipo)) : r.mod === 'equip' && (SO_LISTA.includes(r.ref.tipo) || r.ref.tipo === 'Eletrocentro') ? ORD_TIPO[r.ref.tipo].includes(e.k) : (!e.soTipos || e.soTipos.includes(r.ref.tipo)) && !(e.naoTipos || []).includes(r.ref.tipo);
-const ORD_TIPO = { 'Eletrocentro': ['mont', 'aterr', 'spda', 'acesso', 'alim'], 'Poste da concessionária': ['perf', 'mont', 'conc', 'isol', 'trafo', 'chave', 'cabmt', 'aterr'],
+const valeE = (e, r) => r.mod === 'infra' && ['Banco de dutos', 'Caixa de passagem'].includes(r.ref.tipo) ? !!(e.soTipos && e.soTipos.includes(r.ref.tipo)) : r.mod === 'equip' && (SO_LISTA.includes(r.ref.tipo) || ['Eletrocentro', 'Poste de SPDA'].includes(r.ref.tipo)) ? ORD_TIPO[r.ref.tipo].includes(e.k) : (!e.soTipos || e.soTipos.includes(r.ref.tipo)) && !(e.naoTipos || []).includes(r.ref.tipo);
+const ORD_TIPO = { 'Poste de SPDA': ['esc', 'mont', 'conc', 'aterr', 'teste'], 'Eletrocentro': ['mont', 'aterr', 'spda', 'acesso', 'alim'], 'Poste da concessionária': ['perf', 'mont', 'conc', 'isol', 'trafo', 'chave', 'cabmt', 'aterr'],
   'Compressor': ['mont', 'fix', 'aterr', 'infra', 'lcab', 'conex'], 'Placas fotovoltaicas': ['mont', 'aterr', 'lcab', 'conex'],
   'Biruta': ['base', 'mont', 'aterr', 'infra', 'lcab', 'conex'], 'Câmera CFTV': ['mont', 'aterr', 'infra', 'lcab', 'conex', 'teste'], 'Fibra óptica': ['mont', 'fus1', 'fus2', 'teste'], 'Luminárias': ['infra', 'lum', 'lcab', 'conex', 'teste'], 'Medidor de energia': ['cxmed', 'aterr', 'conex', 'vist', 'energ'] };
 const cE = (e, r) => { const t = ((MODS[r.mod].rotTipo || {})[r.ref.tipo] || {})[e.k]; return t || e.c || e.l; };
