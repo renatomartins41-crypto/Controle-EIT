@@ -110,6 +110,11 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
 - Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
 
+## Novidades da versão 10.23
+
+- Etapas com contador por unidade (postes, suportes, placas, hastes, poço): o campo "Postes do dia" e "Obs. do lançamento" fica sempre visível, inclusive com a etapa em "Feito" (só some em N/A).
+- Nessas etapas, "Em andamento" passou a se chamar "Parcial" (botão e subtítulo), para não parecer que a atividade de um poste específico está inacabada. O RDO não mudou: cada lançamento sai "concluída".
+
 ## Novidades da versão 10.22
 
 - **Menu:** Cabos, Instrum., Infra e Equip. saíram do menu lateral; entra **Itens**, que reúne todas as roscas (Cabos, Instrumentos, Infraestrutura, Equipamentos, Aterramento, SPDA, Iluminação, Fibra óptica, CFTV, Eletrocentro, Compressor, Biruta, Testes e calibrações). A tela Início não mostra mais as roscas.
