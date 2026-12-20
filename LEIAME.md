@@ -110,6 +110,21 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
 - Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
 
+## Novidades da versão 10.22
+
+- **Menu:** Cabos, Instrum., Infra e Equip. saíram do menu lateral; entra **Itens**, que reúne todas as roscas (Cabos, Instrumentos, Infraestrutura, Equipamentos, Aterramento, SPDA, Iluminação, Fibra óptica, CFTV, Eletrocentro, Compressor, Biruta, Testes e calibrações). A tela Início não mostra mais as roscas.
+- **Compressor e Biruta:** grupos próprios (rosca e RDO). Se não existirem, o app cria um de cada na primeira abertura (TAG da lista de cabos ou "COMPRESSOR"/"BIRUTA"); basta atualizar o TAG.
+- **Instalação de suportes:** infraestrutura (antes "Suportado") passa a ter lançamento por dia em quantidade de suportes, com observação; instrumentos ganham a etapa "Instalação de suportes" (Feito, Em andamento ou N/A), antes de "Instalação ao processo". Sem previsto: RDO mostra "+X un (total acumulado: Y un)".
+- **Contador por unidade em todos os itens com mais de 1 unidade:** Poste de SPDA, Poste da concessionária, Placas fotovoltaicas, Hastes e Poços (etapas contadas, com observação por lançamento). Totais antigos foram migrados para as etapas.
+- **RDO:** nas etapas com contador, só aparecem as observações dos lançamentos do período (não repete a observação fixa da etapa); "Produção" corrigida (em metros fica "em andamento"); aviso ao lançar acima do previsto e destaque "acima do previsto"; o "+1 un" redundante some dos equipamentos de 1 unidade.
+
+## Novidades da versão 10.21
+
+- RDO (todos os tipos, e-mail, PDF e texto): cada etapa em uma linha, com "concluída" em verde ou "em andamento" em âmbar, e a observação logo abaixo.
+- RDO enxuto: só o que foi feito no dia. RDO detalhado: todas as etapas, com as datas.
+- Postes de SPDA: observação em cada lançamento (ex.: poste G); etapas lançadas em postes saem como "+1 un (total: 2 de 7 un) — concluída".
+- Correção do total de Montagem de equipamentos: a malha de aterramento passa a ser mostrada em metros, separada das unidades.
+
 ## Novidades da versão 10.20
 
 - Poste de SPDA: Escavação, Posicionamento e nivelamento e Concretagem passam a ter contador próprio ("x de 7 un"), com lançamento de postes por dia em cada etapa.

@@ -10,9 +10,12 @@ const NA = v => /^(n\s*\/?\s*a|-+|na)$/i.test(String(v ?? '').trim());
 const METROS_TIPO = ['Fibra óptica', 'Malha de aterramento'];
 const SO_LISTA = ['Compressor', 'Placas fotovoltaicas', 'Biruta', 'Câmera CFTV', 'Fibra óptica', 'Luminárias', 'Medidor de energia'];
 const MAL = ['Malha de aterramento'], HST = ['Hastes de aterramento'], PCO = ['Poste da concessionária'], MH = [...MAL, ...HST], MHP = [...MH, ...PCO];
+/* Equipamentos com várias unidades: etapas contadas por unidade (lançamento por dia, "x de N") */
+const POR_UN = { 'Poste de SPDA': ['esc', 'mont', 'conc', 'aterr'], 'Poste da concessionária': ['perf', 'mont', 'conc', 'isol', 'aterr'], 'Placas fotovoltaicas': ['mont', 'aterr', 'conex'], 'Hastes de aterramento': ['mont', 'conect'], 'Caixa / poço de inspeção': ['mont'] };
+function porUn(r) { return r.mod === 'equip' && nn(r.ref.qtd) > 1 ? POR_UN[r.ref.tipo] || [] : []; }
 const TIPOS_EQ = ['Transformador', 'Placas fotovoltaicas', 'Poste de iluminação', 'Luminárias', 'Poste da concessionária', 'Medidor de energia', 'Poste de SPDA', 'Malha de aterramento', 'Hastes de aterramento', 'Caixa / poço de inspeção', 'Captores e descidas (SPDA)', 'Eletrocentro', 'Biruta', 'Compressor', 'Câmera CFTV', 'Fibra óptica', 'Painel / eletrocentro', 'Outro'];
 /* Grupos do panorama e do RDO: os equipamentos se dividem em Equipamentos, Aterramento, SPDA e Iluminação pelo tipo */
-const GRUPO_EQ = { 'Malha de aterramento': 'aterr', 'Hastes de aterramento': 'aterr', 'Caixa / poço de inspeção': 'aterr', 'Poste de SPDA': 'spda', 'Captores e descidas (SPDA)': 'spda', 'Poste de iluminação': 'ilum', 'Luminárias': 'ilum', 'Câmera CFTV': 'cftv', 'Fibra óptica': 'fo', 'Eletrocentro': 'eletroc' };
+const GRUPO_EQ = { 'Malha de aterramento': 'aterr', 'Hastes de aterramento': 'aterr', 'Caixa / poço de inspeção': 'aterr', 'Poste de SPDA': 'spda', 'Captores e descidas (SPDA)': 'spda', 'Poste de iluminação': 'ilum', 'Luminárias': 'ilum', 'Câmera CFTV': 'cftv', 'Fibra óptica': 'fo', 'Eletrocentro': 'eletroc', 'Compressor': 'comp', 'Biruta': 'biru' };
 const grupoDe = r => r.mod === 'equip' ? GRUPO_EQ[r.ref.tipo] || 'equip' : r.mod;
 const MODS = {
   cabos: {
@@ -88,6 +91,7 @@ const MODS = {
       { k: 'infra', l: 'Infraestrutura (eletroduto/eletrocalha) montada e suportada', c: 'Infra' },
       { k: 'aterr', l: 'Aterramento', c: 'Aterramento' },
       { k: 'conex', l: 'Conexão elétrica', c: 'Conexão elét.' },
+      { k: 'sup', l: 'Instalação de suportes', c: 'Suportes', dia: 1, un: 'un' },
       { k: 'proc', l: 'Instalação ao processo', c: 'Processo' },
       { k: 'anilha', l: 'Anilhas estranguladas', c: 'Anilhas' },
       { k: 'ttub', l: 'Teste da linha de processo (tubing)', c: 'Teste tubing', teste: 1, x: [{ k: 'cert', l: 'Nº do relatório de teste do tubing' }, RES] },
@@ -140,7 +144,7 @@ const MODS = {
     ],
     etapas: [
       { k: 'mont', l: 'Montado', c: 'Montado', x: [{ k: 'comp', l: 'Comprimento montado (m)', t: 'num' }] },
-      { k: 'sup', l: 'Suportado', c: 'Suportado' },
+      { k: 'sup', l: 'Instalação de suportes', c: 'Suportes', dia: 1, un: 'un' },
       { k: 'aterr', l: 'Aterrado / equipotencializado', c: 'Aterrado' },
       { k: 'vala', l: 'Abertura de vala', c: 'Vala', soTipos: ['Banco de dutos'], dia: 1 },
       { k: 'eletr', l: 'Montagem de eletrodutos', c: 'Eletrodutos', soTipos: ['Banco de dutos'], dia: 1 },
@@ -245,7 +249,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.20';
+const VERSAO_APP = '10.22';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -345,6 +349,26 @@ function migraMalha() {
     for (const k of ['vala', 'cabo', 'reat']) r.et[k] = { st: 'ok', data: m.data, at: now, by: m.by, obs: 'convertido da montagem' };
     tocar(r);
   }
+  /* v10.22: cria Compressor e Biruta (grupos próprios) a partir da lista de cabos, uma vez; sem TAG na lista, cria "COMPRESSOR" / "BIRUTA" */
+  if (S.recs.size && !S.cfg.migEq22) {
+    const now = Date.now(), quem = S.cfg.user || 'atualização do app';
+    for (const [tipo, re, padrao] of [['Compressor', /-K-\d+[A-Z]?$/, 'COMPRESSOR'], ['Biruta', /BIRUTA/, 'BIRUTA']]) {
+      if ([...S.recs.values()].some(r => vivo(r) && r.mod === 'equip' && r.ref.tipo === tipo)) continue;
+      const tags = new Set();
+      for (const c of doMod('cabos')) for (const t of [c.ref.destino, c.ref.origem]) { const n = normTag(t); if (n && re.test(n)) tags.add(n); }
+      for (const tag of tags.size ? tags : [padrao]) { const id = 'equip:' + tag; if (!S.recs.has(id)) tocar({ id, mod: 'equip', ref: { tag, tipo, descricao: '', local: '', qtd: '', doc: '', criadoPor: quem }, refAt: now, et: {} }); }
+    }
+    S.cfg.migEq22 = 1; saveCfg();
+  }
+  /* v10.22: etapa "Instalação de suportes" criada nos instrumentos; os já concluídos não voltam a pendentes: ficam N/A (a confirmar na obra) */
+  if (S.recs.size && !S.cfg.migSupInstr) {
+    for (const r of S.recs.values()) {
+      if (!vivo(r) || r.mod !== 'instr' || r.et.sup) continue;
+      const E = ets(r).filter(e => e.k !== 'sup'); if (!E.length || !E.every(e => feita(estado(e, r.et[e.k])))) continue;
+      r.et.sup = { st: 'na', obs: 'N/A: etapa criada após a conclusão do instrumento', at: Date.now(), by: S.cfg.user || 'atualização do app' }; tocar(r);
+    }
+    S.cfg.migSupInstr = 1; saveCfg();
+  }
   for (const r of S.recs.values()) {
     if (!vivo(r) || r.mod !== 'equip' || r.ref.tipo !== 'Hastes de aterramento' || r.et.conect) continue;
     const m = r.et.mont; if (!m || m.st !== 'ok') continue;
@@ -356,6 +380,16 @@ function migraMalha() {
     const u = metrosItem(r).u || 0, q = nn(r.ref.qtd) || 0; if (!u) continue;
     r.et.perf = u >= q && q ? { st: 'ok', un: u, data: (r.et.mont || {}).data || hoje(), at: Date.now(), by: S.cfg.user, obs: 'convertido do posicionamento' } : { st: '', un: u, at: Date.now(), by: S.cfg.user, obs: `${u} de ${q} perfurados (convertido do posicionamento)` };
     tocar(r);
+  }
+  /* totais antigos ("Postes concluídos (un)" e similares) viram lançamento da etapa, para o contador por etapa */
+  for (const r of S.recs.values()) {
+    if (!vivo(r) || r.mod !== 'equip') continue;
+    for (const k of porUn(r)) {
+      const x = r.et[k]; if (!x || !(nn(x.un) > 0) || x.unMig) continue;
+      if (Object.entries(r.et).some(([kk, v]) => kk.startsWith('m_') && v && v.e === k)) continue;
+      r.et['m_mig_' + k] = { st: 'med', e: k, data: x.data || x.ini || '', qtd: String(nn(x.un)), un: 'un', obs: '', at: Date.now(), by: S.cfg.user };
+      r.et[k] = { ...x, unMig: 1 }; tocar(r);
+    }
   }
 }
 const slug = t => norm(t).replace(/\s+/g, '-').slice(0, 40) || 'obra';
@@ -445,18 +479,23 @@ function stats(m, dia) {
 }
 
 /* ================= METROS, ROTAS E INFRAESTRUTURA ================= */
-const meds = r => Object.entries(r.et || {}).filter(([k, v]) => k.startsWith('m_') && v && v.st === 'med').map(([k, v]) => ({ k, ...v, ...(r.ref.tipo === 'Poste de SPDA' && !v.e ? { e: 'mont' } : {}) })).sort((a, b) => (a.data || '').localeCompare(b.data || '') || a.at - b.at);
+const meds = r => Object.entries(r.et || {}).filter(([k, v]) => k.startsWith('m_') && v && v.st === 'med').map(([k, v]) => ({ k, ...v, ...(porUn(r).includes('mont') && !v.e ? { e: 'mont' } : {}) })).sort((a, b) => (a.data || '').localeCompare(b.data || '') || a.at - b.at);
 const medsEt = (r, k) => meds(r).filter(x => x.e === k);
 const somaEt = (r, k, dia) => medsEt(r, k).reduce((a, x) => a + (dia ? (noDia(x.data, dia) ? nn(x.qtd) : 0) : nn(x.qtd)), 0);
-const ehDia = (e, r) => !!e.dia || (r.ref.tipo === 'Poste de SPDA' && ['esc', 'mont', 'conc'].includes(e.k));
-const unE = (e, r) => e.dia ? 'm' : 'un';
-const prevM = r => r.mod === 'cabos' ? nn(r.ref.comp) : r.mod === 'infra' ? nn(r.ref.comp) : ['Fibra óptica', 'Malha de aterramento', 'Poste de SPDA'].includes(r.ref.tipo) ? nn(r.ref.qtd) : 0;
+const acimaP = (t, pv) => pv && t > pv + 0.05 ? ' — acima do previsto' : '';
+const totT = (t, pv, un) => `total${pv ? '' : ' acumulado'}: ${fm(t)}${pv ? ' de ' + fm(pv) : ''} ${un}${acimaP(t, pv)}`;
+const ehDia = (e, r) => !!e.dia || porUn(r).includes(e.k);
+const unE = (e, r) => e.un || (e.dia ? 'm' : 'un');
+const nomeUn = (e, r) => e.k === 'sup' ? 'Suportes' : /poste/i.test(r.ref.tipo || '') ? 'Postes' : /placa/i.test(r.ref.tipo || '') ? 'Placas' : /haste/i.test(r.ref.tipo || '') ? 'Hastes' : 'Unidades';
+/* Previsto da etapa: suportes não têm previsto na lista */
+const pvE = (e, r) => e.un === 'un' && e.dia ? 0 : prevM(r);
+const prevM = r => r.mod === 'cabos' ? nn(r.ref.comp) : r.mod === 'infra' ? nn(r.ref.comp) : ['Fibra óptica', 'Malha de aterramento'].includes(r.ref.tipo) || porUn(r).length ? nn(r.ref.qtd) : 0;
 const nn = v => { const x = num(v); return typeof x === 'number' ? x : 0; };
 /* Metros de um item: cabo = comprimento lançado (ou o da lista); trecho = soma das medições, ou o comprimento montado */
 function metrosItem(r, dia) {
   if (r.mod === 'cabos') { if (medsEt(r, 'lanc').length) return { m: somaEt(r, 'lanc'), d: dia ? somaEt(r, 'lanc', dia) : 0 }; const e = r.et.lanc; if (estado({}, e) !== 'ok') return { m: 0, d: 0 }; const m = nn(e.comp) || nn(r.ref.comp); return { m, d: dia && noDia(e.data, dia) ? m : 0 }; }
   if (r.mod === 'infra' || r.mod === 'equip') {
-    if (r.ref.tipo === 'Poste de SPDA') { const u = somaEt(r, 'mont') || (estado({}, r.et.mont) === 'ok' ? nn(r.ref.qtd) || 1 : 0); return { m: 0, d: 0, u, ud: dia ? somaEt(r, 'mont', dia) : 0 }; }
+    if (porUn(r).includes('mont')) { const u = somaEt(r, 'mont') || (estado({}, r.et.mont) === 'ok' ? nn(r.ref.qtd) || 1 : 0); return { m: 0, d: 0, u, ud: dia ? somaEt(r, 'mont', dia) : 0 }; }
     const ms = meds(r).filter(x => !x.e);
     if (ms.length) { let m = 0, d = 0, u = 0, ud = 0; for (const x of ms) { const q = nn(x.qtd); if (x.un === 'un') { u += q; if (noDia(x.data, dia)) ud += q; } else { m += q; if (noDia(x.data, dia)) d += q; } } return { m, d, u, ud }; }
     if (r.ref.tipo === 'Banco de dutos') { const t = somaEt(r, 'eletr'), el = r.et.eletr || {}; if (t) return { m: t, d: dia ? somaEt(r, 'eletr', dia) : 0, u: 0, ud: 0 }; if (estado({}, el) !== 'ok') return { m: 0, d: 0, u: 0, ud: 0 }; const m = nn(el.comp) || nn(r.ref.comp); return { m, d: dia && noDia(el.data, dia) ? m : 0, u: 0, ud: 0 }; }
@@ -467,8 +506,8 @@ function metrosItem(r, dia) {
   return { m: 0, d: 0 };
 }
 function metros(m, dia) {
-  const o = { prev: 0, feito: 0, dia: 0, un: 0, unDia: 0, semPrev: 0 };
-  for (const r of doMod(m)) { const p = m === 'equip' ? nn(r.ref.qtd) || 1 : nn(r.ref.comp); o.prev += p; if (!p) o.semPrev++; const x = metrosItem(r, dia); o.feito += x.m; o.dia += x.d; o.un += x.u || 0; o.unDia += x.ud || 0; }
+  const o = { prev: 0, feito: 0, dia: 0, un: 0, unDia: 0, semPrev: 0, mprev: 0, mfeito: 0, mdia: 0, mtipos: [] };
+  for (const r of doMod(m)) { if (m === 'equip' && METROS_TIPO.includes(r.ref.tipo)) { const x = metrosItem(r, dia); o.mprev += nn(r.ref.qtd) || nn(r.ref.comp); o.mfeito += x.m || x.u || 0; o.mdia += x.d || x.ud || 0; const tn = r.ref.tipo.toLowerCase(); if (!o.mtipos.includes(tn)) o.mtipos.push(tn); continue; } const p = m === 'equip' ? nn(r.ref.qtd) || 1 : nn(r.ref.comp); o.prev += p; if (!p) o.semPrev++; const x = metrosItem(r, dia); o.feito += x.m; o.dia += x.d; o.un += x.u || 0; o.unDia += x.ud || 0; }
   return o;
 }
 const fm = v => fmt(Math.round(v * 10) / 10, 1);
@@ -603,7 +642,7 @@ function emailRDO(dia, parte) {
   const pontosTags = tags => tags.map(t => { const x = ADX.naTag(t, ADX.p, F); return x ? `<p style="${F}font-size:12.5px;font-weight:700;margin:10px 0 0">${esc(t)}</p>${x}` : ''; }).join('');
   /* Resumo */
   const MS = modsAtivos(), larg = Math.floor(100 / MS.length) + '%';
-  const linhaM = (m, mt) => !mt ? '' : m === 'equip' ? `<b>${fm(mt.un)}</b> de ${fm(mt.prev)} un montadas (${fmt(pct(mt.un, mt.prev), 0)}%)${mt.unDia ? ` · <b>+${fm(mt.unDia)} un</b> ${ND}` : ''}` : m === 'cabos' ? `<b>${fm(mt.feito)}</b> de ${fm(mt.prev)} m lançados (${fmt(pct(mt.feito, mt.prev), 0)}%)${mt.dia ? ` · <b>+${fm(mt.dia)} m</b> ${ND}` : ''}` : `<b>${fm(mt.feito)} m</b> montados${mt.un ? ` · ${fm(mt.un)} un` : ''}${mt.prev ? ` de ${fm(mt.prev)} m previstos` : ''}${mt.dia || mt.unDia ? ` · <b>+${fm(mt.dia)} m${mt.unDia ? ` / +${fm(mt.unDia)} un` : ''}</b> ${ND}` : ''}`;
+  const linhaM = (m, mt) => !mt ? '' : m === 'equip' ? `<b>${fm(mt.un)}</b> de ${fm(mt.prev)} un montadas (${fmt(pct(mt.un, mt.prev), 0)}%)${acimaP(mt.un, mt.prev)}${mt.unDia ? ` · <b>+${fm(mt.unDia)} un</b> ${ND}` : ''}${mt.mprev ? ` · ${esc(mt.mtipos.join(' e '))}: <b>${fm(mt.mfeito)}</b> de ${fm(mt.mprev)} m${mt.mdia ? ` · <b>+${fm(mt.mdia)} m</b> ${ND}` : ''}` : ''}` : m === 'cabos' ? `<b>${fm(mt.feito)}</b> de ${fm(mt.prev)} m lançados (${fmt(pct(mt.feito, mt.prev), 0)}%)${acimaP(mt.feito, mt.prev)}${mt.dia ? ` · <b>+${fm(mt.dia)} m</b> ${ND}` : ''}` : `<b>${fm(mt.feito)} m</b> montados${mt.un ? ` · ${fm(mt.un)} un` : ''}${mt.prev ? ` de ${fm(mt.prev)} m previstos` : ''}${mt.dia || mt.unDia ? ` · <b>+${fm(mt.dia)} m${mt.unDia ? ` / +${fm(mt.unDia)} un` : ''}</b> ${ND}` : ''}`;
   if (parte !== 'fim') {
   /* Programação × executado */
   const LP = progP(dia).filter(x => ehEI(x.r.ref.disc) && acompOn(x.r) && x.st !== 'prog'), FA = foraAutoP(dia), FM = foraManualP(dia);
@@ -713,7 +752,7 @@ function panGrupos() {
       ex = [ps.length ? `Postes de iluminação: ${ps.filter(r => status(r).k === 'ok').length} de ${ps.length} concluídos` : '', ls.length ? `Luminárias instaladas (abrigos e urbana): ${fm(lu)} de ${fm(lp)}` : ''].filter(Boolean).join(' · '); }
     else if (g.k === 'infra') { const mt = metros('infra'); ex = `${fm(mt.feito)} m montados${mt.prev ? ` de ${fm(mt.prev)} m previstos` : ''}`; }
     else if (g.k === 'eletroc') ex = rs.map(r => ets(r).map(e => { const x = r.et[e.k] || {}, z = estado(e, x), n = cE(e, r).replace(/ \(.*\)$/, ''), dt = v => v ? brData(v).slice(0, 5) : ''; return z === 'ok' ? `✓ ${n} (concluída em ${dt(x.data) || '—'})` : z === 'na' ? `N/A ${n}` : z === 'fail' ? `✗ ${n} (reprovada)` : z ? `» ${n} (em andamento${x.ini ? ' desde ' + dt(x.ini) : ''})` : `○ ${n} (não iniciada)`; }).join(' · ')).join(' | ');
-    else ex = rs.slice(0, 5).map(r => { const q = nn(r.ref.qtd), st = status(r), t = r.ref.tipo && r.ref.tipo !== 'Outro' ? r.ref.tipo.replace(/ de aterramento| de inspeção/, '').replace('Caixa / poço', 'Poços de inspeção') : r.ref.tag; if (q > 1) { const u = metrosItem(r).u || 0; return `${t}: ${fm(u)} de ${fm(q)}`; } return `${t}: ${st.k === 'ok' ? 'concluído' : st.ini ? 'em andamento' : 'pendente'}`; }).join(' · ') + (rs.length > 5 ? ` · e mais ${rs.length - 5}` : '');
+    else ex = rs.slice(0, 5).map(r => { const q = nn(r.ref.qtd), st = status(r), t = r.ref.tipo && r.ref.tipo !== 'Outro' ? r.ref.tipo.replace(/ de aterramento| de inspeção/, '').replace('Caixa / poço', 'Poços de inspeção') : r.ref.tag; if (q > 1) { const u = metrosItem(r).u || 0; return `${t}: ${fm(u)} de ${fm(q)}${u > q + 0.05 ? ' (acima do previsto)' : ''}`; } return `${t}: ${st.k === 'ok' ? 'concluído' : st.ini ? 'em andamento' : 'pendente'}`; }).join(' · ') + (rs.length > 5 ? ` · e mais ${rs.length - 5}` : '');
     return { ...g, sit, tot: porEtapa(g) ? sit.ok + sit.and + sit.nini + sit.fail : rs.length, etp: porEtapa(g), ex };
   }).filter(Boolean);
 }
@@ -789,7 +828,7 @@ function vLista(m) {
   const tot = rs.length; rs = rs.slice(0, S.lim);
   const GQ = m === 'equip' && q.g ? grupo(q.g) : null;
   V.innerHTML = `<div class="h"><div><h1>${GQ ? GQ.nome : M.nome}</h1><p class="sub">${s.total} ${M.ums} · ${s.conc} concluídos · ${s.pend} pendentes${m === 'cabos' ? ` · <b>${fm(s.mt.feito)}</b> de ${fm(s.mt.prev)} m lançados` : m === 'infra' ? ` · <b>${fm(s.mt.feito)} m</b> montados${s.mt.un ? ` · ${fm(s.mt.un)} un` : ''}` : m === 'equip' ? ` · <b>${fm(s.mt.un)}</b> de ${fm(s.mt.prev)} un montadas` : ''}</p></div>${pode('editar') ? `<button class="btn pri" id="novo" type="button">+ Cadastrar ${GQ && GQ.k !== 'equip' ? 'item' : M.um}</button>` : ''}</div>
-  ${m === 'equip' && ['equip', 'fo', 'cftv'].includes(q.g) && pode('editar') ? `<div class="row" style="margin:-6px 0 14px"><button class="btn sm" id="sugE" type="button">Sugestões da lista de cabos</button></div>` : ''}
+  ${m === 'equip' && ['equip', 'fo', 'cftv', 'comp', 'biru'].includes(q.g) && pode('editar') ? `<div class="row" style="margin:-6px 0 14px"><button class="btn sm" id="sugE" type="button">Sugestões da lista de cabos</button></div>` : ''}
   ${m === 'infra' && pode('editar') ? `<div class="row" style="margin:-6px 0 14px"><button class="btn sm" id="gerT" type="button">Gerar trechos das rotas dos cabos</button>${pode('admin') ? '<button class="btn sm" id="lote" type="button">Concluir trechos em lote</button>' : ''}</div>` : ''}
   <details class="card resumo" style="--mc:${COR[m]}"><summary>Avanço por etapa · ${fmt(s.fis)}%</summary>${legendaSit(situacao(m))}${barras(s, m)}</details>
   <div class="tools"><input class="inp q" id="busca" type="search" placeholder="Buscar TAG${m === 'cabos' ? ', DE, PARA' : ', tipo, área'}…" value="${esc(q.t)}" aria-label="Buscar">
@@ -866,9 +905,9 @@ function campo(f, val, pref = '') {
 const SLAB = { ok: 'Concluída', na: 'Não se aplica', fail: 'Teste reprovado', and: 'Falta resultado do teste', prog: 'Em andamento', '': 'Não iniciada' };
 function etapaHTML(r, et, i, aberta) {
   const e = r.et[et.k] || {}, s = estado(et, r.et[et.k]), sel = e.st || '';
-  const extras = (et.x || []).filter(f => !(r.ref.tipo === 'Poste de SPDA' && f.k === 'un')).map(f => campo(f, e[f.k])).join('');
-  const pv = prevM(r), dI = ehDia(et, r), uI = unE(et, r), tEt = dI ? somaEt(r, et.k) : 0;
-  const mEt = dI && tEt ? `${fm(tEt)}${pv ? ' de ' + fm(pv) : ''} ${uI}` : '';
+  const extras = (et.x || []).filter(f => !(porUn(r).includes(et.k) && f.k === 'un')).map(f => campo(f, e[f.k])).join('');
+  const pv = pvE(et, r), dI = ehDia(et, r), uI = unE(et, r), tEt = dI ? somaEt(r, et.k) : 0;
+  const mEt = dI && tEt ? `${fm(tEt)}${pv ? ' de ' + fm(pv) : ''} ${uI}${tEt > pv + 0.05 && pv ? ' · acima do previsto' : ''}` : '';
   const resumo = [e.st === 'ok' && e.data ? brData(e.data) : e.st === 'prog' && e.ini && !mEt ? 'desde ' + brData(e.ini) : '', mEt, e.cert ? 'Nº ' + e.cert : '', e.obs ? 'obs.: ' + e.obs : ''].filter(Boolean).join(' · ');
   const sTx = !s && e.sug ? e.sug.replace(/^N\/A[:\s]*/i, '').replace(/\(?\s*altere se [^)]*\)?/i, '').replace(/^[(:\s]+|[)\s.]+$/g, '').trim() : '';
   const sug = !s && e.sug ? `<p class="sugna">💡 Sugestão de N/A${sTx ? ': ' + esc(sTx) : ''}. Se confirmar na obra, toque em <b>N/A</b>.</p>` : '';
@@ -896,8 +935,8 @@ function etapaHTML(r, et, i, aberta) {
   return `<div class="stp ${s === 'prog' ? 'emand' : s}" data-k="${et.k}"><div class="sh"><span class="sn">${i + 1}</span><span class="sl">${esc(rotE(et, r))}<small>${esc(SLAB[s])}${resumo ? ' · ' + esc(resumo) : ''}</small></span></div>${sug}${avT}
   <div class="seg" role="group" aria-label="${esc(rotE(et, r))}">${[['', 'Não iniciada'], ['prog', 'Em andamento'], ['ok', 'Feito'], ['na', 'N/A']].map(([v, l]) => `<button type="button" data-st="${v}" aria-pressed="${sel === v}"${pode('editar') ? '' : ' disabled'}>${l}</button>`).join('')}</div>
   ${s !== 'ok' && s !== 'na' ? (e.pend ? `<div class="pdc">⚠ <b>Pendência:</b> ${esc(e.pend)} <span class="note">desde ${esc(brData(e.pendD || hojeDe(e.at || Date.now())))}</span>${pode('editar') ? ` · <button type="button" class="lnk" data-pnd="1">editar</button>` : ''}</div>` : '') : ''}
-  ${dI && s !== 'na' ? `${s !== 'ok' ? '' : '<!--'}<form class="mdia" data-mdia="${et.k}"><input type="date" name="data" value="${dLanc()}" aria-label="Data"><input name="qtd" inputmode="decimal" placeholder="${uI === 'un' ? 'Postes do dia (un)' : 'Metros do dia'}" aria-label="${uI === 'un' ? 'Postes feitos no dia' : 'Metros feitos no dia'}" required><button class="btn sm pri" type="submit">+ Lançar</button></form>${s !== 'ok' ? '' : '-->'}
-  ${medsEt(r, et.k).length ? `<p class="note mdh">${medsEt(r, et.k).map(x => `${brData(x.data).slice(0, 5)}: ${fm(nn(x.qtd))} ${uI}${pode('editar') ? ` <button type="button" class="lnk" data-delmed="${x.k}" aria-label="Apagar">✕</button>` : ''}`).join(' · ')}</p>` : ''}` : ''}
+  ${dI && s !== 'na' ? `${s !== 'ok' ? '' : '<!--'}<form class="mdia" data-mdia="${et.k}"><input type="date" name="data" value="${dLanc()}" aria-label="Data"><input name="qtd" inputmode="decimal" placeholder="${uI === 'un' ? nomeUn(et, r) + ' do dia (un)' : 'Metros do dia'}" aria-label="${uI === 'un' ? nomeUn(et, r) + ' feitos no dia' : 'Metros feitos no dia'}" required><button class="btn sm pri" type="submit">+ Lançar</button>${uI === 'un' ? `<input name="obs" class="mobs" placeholder="${et.k === 'sup' ? 'Obs. do lançamento (ex.: 1 suporte para PIT-101 e PIT-102)' : 'Obs. do lançamento (ex.: poste G)'}" aria-label="Observação do lançamento" style="grid-column:1/-1;width:100%">` : ''}</form>${s !== 'ok' ? '' : '-->'}
+  ${medsEt(r, et.k).length ? `<p class="note mdh">${medsEt(r, et.k).map(x => `${x.data ? brData(x.data).slice(0, 5) + ': ' : 'anteriores: '}${fm(nn(x.qtd))} ${uI}${x.obs ? ' (' + esc(x.obs) + ')' : ''}${pode('editar') ? ` <button type="button" class="lnk" data-delmed="${x.k}" aria-label="Apagar">✕</button>` : ''}`).join(' · ')}</p>` : ''}` : ''}
   <details ${aberta ? 'open' : ''}><summary>${e.st === 'prog' ? 'Data de início e observação' : e.st === 'ok' ? 'Data, ' + (extras ? (et.x || []).map(f => f.l.toLowerCase()).join(', ') + ' e ' : '') + 'observação' : extras ? (et.x || []).map(f => f.l).join(', ') + ' e observação' : e.obs ? 'Ver observação' : 'Adicionar observação'}</summary>
   <div class="fields">${e.st === 'ok' ? campo({ k: 'data', l: 'Data de execução', t: 'date' }, e.data) : e.st === 'prog' ? campo({ k: 'ini', l: 'Data de início', t: 'date' }, e.ini) : ''}${extras}${campo({ k: 'obs', l: 'Observação', t: 'txt' }, e.obs)}</div>
   ${s !== 'ok' && s !== 'na' && !e.pend && pode('editar') ? `<button type="button" class="lnk" data-pnd="1" style="margin-top:6px">+ Registrar pendência nesta etapa</button>` : ''}
@@ -956,13 +995,18 @@ function abrir(id, manter) {
     for (const inp of box.querySelectorAll('input,select,textarea')) if (!inp.closest('.mdia')) inp.onchange = () => { setEtapa(id, k, { [inp.name]: inp.value.trim() }); abrir(id, true); };
   }
   if (!pode('editar')) for (const el of pane.querySelectorAll('.stp input,.stp select,.stp textarea,#fref input,#fref select,#fMed input,#fMed select,#fMed button')) el.disabled = true;
-  for (const f of pane.querySelectorAll('[data-mdia]')) f.onsubmit = ev => { ev.preventDefault(); if (!pode('editar')) return; const k = f.dataset.mdia, fd = Object.fromEntries(new FormData(f)), q = num(fd.qtd), r0 = S.recs.get(id), uu = r0 ? unE(ets(r0).find(x => x.k === k) || { dia: 1 }, r0) : 'm'; if (typeof q !== 'number' || q <= 0) return toast(uu === 'un' ? 'Informe os postes do dia' : 'Informe os metros do dia');
-    setEtapa(id, 'm_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), { st: 'med', e: k, data: fd.data || hoje(), qtd: String(q), un: uu });
-    const rr = S.recs.get(id), pv = prevM(rr), t = somaEt(rr, k), cur = rr.et[k] || {};
+  for (const f of pane.querySelectorAll('[data-mdia]')) f.onsubmit = ev => { ev.preventDefault(); if (!pode('editar')) return; const k = f.dataset.mdia, fd = Object.fromEntries(new FormData(f)), q = num(fd.qtd), r0 = S.recs.get(id), uu = r0 ? unE(ets(r0).find(x => x.k === k) || { dia: 1 }, r0) : 'm'; if (typeof q !== 'number' || q <= 0) return toast(uu === 'un' ? 'Informe a quantidade do dia' : 'Informe os metros do dia');
+    const cur0 = r0 ? somaEt(r0, k) : 0, pv0 = r0 ? pvE(ets(r0).find(x => x.k === k) || { dia: 1 }, r0) : 0;
+    const gravar = () => {
+    setEtapa(id, 'm_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), { st: 'med', e: k, data: fd.data || hoje(), qtd: String(q), un: uu, obs: String(fd.obs || '').trim() });
+    const rr = S.recs.get(id), pv = pvE(ets(rr).find(x => x.k === k) || { dia: 1 }, rr), t = somaEt(rr, k), cur = rr.et[k] || {};
     if (pv && t >= pv - 0.05 && estado({}, cur) !== 'ok') { setEtapa(id, k, Object.assign({ st: 'ok', data: fd.data || hoje() }, rr.mod === 'cabos' && k === 'lanc' ? { comp: String(Math.round(t * 10) / 10) } : {})); toast(`${fm(t)} ${uu}: etapa concluída`); } else { if (!cur.st) setEtapa(id, k, { st: 'prog', ini: fd.data || hoje() }); toast(`${fm(q)} ${uu} lançados · total ${fm(t)}${pv ? ' de ' + fm(pv) : ''} ${uu}`); }
     abrir(id, true); };
+    if (pv0 && cur0 + q > pv0 + 0.05) confirmar(`Isso passa do previsto (${fm(pv0)} ${uu}): o total ficaria ${fm(cur0 + q)} ${uu}. Lançar mesmo assim?`, 'Lançar mesmo assim', gravar); else gravar(); };
   const fm2 = $('#fMed'); if (fm2) fm2.onsubmit = ev => { ev.preventDefault(); if (!pode('editar')) return; const fd = Object.fromEntries(new FormData(fm2)); const q = num(fd.qtd); if (typeof q !== 'number' || q <= 0) return toast('Informe a quantidade');
-    setEtapa(id, 'm_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), { st: 'med', data: fd.data || hoje(), qtd: String(q), un: fd.un, obs: String(fd.obs || '').trim() }); abrir(id, true); };
+    const r1 = S.recs.get(id), t1 = metrosItem(r1), pv1 = r1.mod === 'equip' ? nn(r1.ref.qtd) : nn(r1.ref.comp), f1 = fd.un === 'un' ? t1.u || 0 : t1.m || 0;
+    const grava = () => { setEtapa(id, 'm_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), { st: 'med', data: fd.data || hoje(), qtd: String(q), un: fd.un, obs: String(fd.obs || '').trim() }); abrir(id, true); };
+    if (pv1 && f1 + q > pv1 + 0.05) confirmar(`Isso passa do previsto (${fm(pv1)} ${fd.un}): o total ficaria ${fm(f1 + q)} ${fd.un}. Lançar mesmo assim?`, 'Lançar mesmo assim', grava); else grava(); };
   for (const b of pane.querySelectorAll('[data-delmed]')) b.onclick = () => confirmar('Apagar esta medição?', 'Apagar', () => { setEtapa(id, b.dataset.delmed, { st: 'del' }); abrir(id, true); });
   $('#fref').onsubmit = ev => { ev.preventDefault(); if (pode('editar')) salvarRef(id, ev.target); };
   if ($('#excluir')) $('#excluir').onclick = () => confirmar(`Excluir ${r.ref.tag}? O item sai da lista de toda a equipe após sincronizar.`, 'Excluir', () => { const rr = S.recs.get(id); rr.ref = { ...rr.ref, _del: 1 }; rr.refAt = Date.now(); tocar(rr); fechar(); toast('Excluído'); });
@@ -979,7 +1023,7 @@ function blocoInfra(r) {
   const ms = meds(r), x = metrosItem(r), cab = /^(S-|EC-|ELE-|BD-)/.test(r.ref.tag) ? cabosDoTrecho(r.ref.tag) : [];
   const eq = r.mod === 'equip';
   const fo = METROS_TIPO.includes(r.ref.tipo);
-  if (['Malha de aterramento', 'Luminárias', 'Poste de iluminação', 'Poste de SPDA'].includes(r.ref.tipo)) return '';
+  if (['Malha de aterramento', 'Luminárias', 'Poste de iluminação'].includes(r.ref.tipo) || porUn(r).length) return '';
   if (r.mod === 'equip' && nn(r.ref.qtd) <= 1 && !meds(r).length) return '';
   if (r.mod === 'infra' && (r.ref.tipo === 'Banco de dutos' || r.ref.tipo === 'Caixa de passagem')) return cab.length ? `<details class="card" style="margin-top:14px"><summary style="font-weight:700;cursor:pointer;min-height:32px">${cab.length} cabo(s) passam por ${r.ref.tipo === 'Caixa de passagem' ? 'esta caixa' : 'este trecho'}</summary><div class="list" style="margin-top:8px">${cab.map(r => linha(r)).join('')}</div></details>` : '';
   if (eq && !fo && !nn(r.ref.qtd) && !ms.length) return `<p class="note" style="margin-top:12px">Para conjuntos (ex.: placas fotovoltaicas), informe a quantidade prevista no cadastro e lance aqui a produção diária em unidades.</p>`;
@@ -1262,7 +1306,11 @@ async function entregar(blob, nome, compartilhar) {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 const listaTags = (arr0, n = 20) => { const c = new Map(); for (const t of arr0) c.set(t, (c.get(t) || 0) + 1); const arr = [...c].map(([t, q]) => q > 1 ? `${t} (${q} cabos)` : t); return arr.length > n ? arr.slice(0, n).join(', ') + ` e mais ${arr.length - n}` : arr.join(', '); };
-const descMov = (v, longo) => [...v.ets.map(e => longo ? e.l : e.c), ...(v.ini || []).map(e => `${longo ? e.l : e.c} iniciada`), ...((v.md && v.md.det) || []).map(x => `${longo ? x.e.l : x.e.c} +${fm(x.d)} ${unE(x.e, v.r)} (${fm(x.t)}${prevM(v.r) ? ' de ' + fm(prevM(v.r)) : ''} ${unE(x.e, v.r)})`), v.md && v.md.d ? `+${fm(v.md.d)} m` : '', v.md && v.md.ud && v.r.ref.tipo !== 'Poste de SPDA' ? `+${fm(v.md.ud)} un` : ''].filter(Boolean).join(', ');
+/* "+X un" do item: não repete quando a etapa concluída/iniciada já aparece na linha (equipamento de 1 unidade) */
+const udTxt = v => v.md && v.md.ud && !porUn(v.r).length && !(v.r.mod === 'equip' && nn(v.r.ref.qtd) <= 1 && (v.ets.length || (v.ini || []).length)) ? `+${fm(v.md.ud)} un` : '';
+const descMov = (v, longo) => [...v.ets.map(e => longo ? e.l : e.c), ...(v.ini || []).map(e => `${longo ? e.l : e.c} iniciada`), ...((v.md && v.md.det) || []).map(x => `${longo ? x.e.l : capL(curtoE(x.e, v.r))} +${fm(x.d)} ${unE(x.e, v.r)} (${totT(x.t, pvE(x.e, v.r), unE(x.e, v.r))})`), v.md && v.md.d ? `+${fm(v.md.d)} m` : '', udTxt(v)].filter(Boolean).join(', ');
+const dmx = d => d ? brData(d).slice(0, 5) : '';
+const descMovD = v => [...v.ets.map(e => `${e.c} (concluída${(v.r.et[e.k] || {}).data ? ' em ' + dmx(v.r.et[e.k].data) : ''})`), ...(v.ini || []).map(e => `${e.c} (em andamento${(v.r.et[e.k] || {}).ini ? ' desde ' + dmx(v.r.et[e.k].ini) : ''})`), ...((v.md && v.md.det) || []).map(x => `${capL(curtoE(x.e, v.r))} +${fm(x.d)} ${unE(x.e, v.r)} (${totT(x.t, pvE(x.e, v.r), unE(x.e, v.r))})`), v.md && v.md.d ? `+${fm(v.md.d)} m` : '', udTxt(v)].filter(Boolean).join(', ');
 const opcional = m => m === 'infra' || m === 'equip';
 const modsAtivos = () => Object.keys(MODS).filter(m => !opcional(m) || doMod(m).length);
 function textoRDO(dia) {
@@ -1281,6 +1329,7 @@ function textoRDO(dia) {
     const ex = s.et.filter(x => x.d);
     if (!ex.length) L.push(`Executado ${ND}: sem avanço registrado.`);
     else { L.push(`Executado ${ND}:`); for (const x of ex) L.push(`- ${x.e.l}: ${x.d} (${listaTags(s.movDia.filter(v => v.ets.includes(x.e)).map(v => v.r.ref.tag))})`); }
+    if (m === 'equip' || m === 'infra') for (const v of s.movDia) { const d = descMovD(v); if (!d) continue; L.push(`  * ${v.r.ref.tag}: ${d}`); const ob = [...v.ets, ...(v.ini || [])].map(e => porUn(v.r).includes(e.k) ? '' : limpaObs((v.r.et[e.k] || {}).obs)); for (const x of ((v.md && v.md.det) || [])) { const ms = meds(v.r).filter(y => y.e === x.e.k && noDia(y.data, dia) && y.obs).map(y => limpaObs(y.obs)); ob.push(ms.length ? ms.join('; ') : porUn(v.r).includes(x.e.k) ? '' : limpaObs((v.r.et[x.e.k] || {}).obs)); } for (const o of [...new Set(ob.filter(Boolean))]) L.push(`      > ${o}`); }
     if (s.concDia) L.push(`${M.ums[0].toUpperCase() + M.ums.slice(1)} concluídos ${ND}: ${s.concDia}`);
     L.push(`Avanço geral: ${s.conc} de ${s.total} ${M.ums} concluídos (${fmt(pct(s.conc, s.total))}%) · ${s.pend} pendentes · avanço por etapas ${fmt(s.fis)}%`, '');
   }
@@ -1615,7 +1664,7 @@ async function gerarXlsx(dia, share) {
         else if (s === 'fail') td(W, r, c++, '✗ ' + dt, { al: 'center', b: 1, c: 'C0261B', bg: 'FBE5E3' });
         else if (s === 'and') td(W, r, c++, 'Aguarda ' + dt, { al: 'center', b: 1, c: '9A6A00', bg: 'FFF4CF' });
         else if (s === 'prog' && !(ehDia(e, x) && somaEt(x, e.k))) td(W, r, c++, 'Em andamento', { al: 'center', b: 1, c: '9A6A00', bg: 'FFF4CF' });
-        else if (ehDia(e, x) && somaEt(x, e.k)) td(W, r, c++, `${fm(somaEt(x, e.k))}${prevM(x) ? ' de ' + fm(prevM(x)) : ''} ${unE(e, x)}`, { al: 'center', b: 1, c: '9A6A00', bg: 'FFF4CF' });
+        else if (ehDia(e, x) && somaEt(x, e.k)) td(W, r, c++, `${fm(somaEt(x, e.k))}${pvE(e, x) ? ' de ' + fm(pvE(e, x)) : ''} ${unE(e, x)}`, { al: 'center', b: 1, c: '9A6A00', bg: 'FFF4CF' });
         else { const mi = e.k === 'mont' && (m === 'equip' || m === 'infra') ? metrosItem(x) : null, q = nn(x.ref.qtd);
           if (mi && mi.u && q) td(W, r, c++, `${fm(mi.u)} de ${fm(q)}`, { al: 'center', b: 1, c: '9A6A00', bg: 'FFF4CF' });
           else if (mi && mi.m) td(W, r, c++, `${fm(mi.m)} m`, { al: 'center', b: 1, c: '9A6A00', bg: 'FFF4CF' });
@@ -1809,8 +1858,8 @@ async function gerarPdfAnt(dia, comPend, share) {
 const SEGS_B = (t, o = {}) => ({ t, b: 1, ...o });
 function pdfLinhaM(m, mt, ND) {
   if (!mt) return null; const B = t => SEGS_B(t);
-  if (m === 'equip') return [B(fm(mt.un)), { t: ` de ${fm(mt.prev)} un montadas (${fmt(pct(mt.un, mt.prev), 0)}%)` }, ...(mt.unDia ? [{ t: ' · ' }, B(`+${fm(mt.unDia)} un`), { t: ' ' + ND }] : [])];
-  if (m === 'cabos') return [B(fm(mt.feito)), { t: ` de ${fm(mt.prev)} m lançados (${fmt(pct(mt.feito, mt.prev), 0)}%)` }, ...(mt.dia ? [{ t: ' · ' }, B(`+${fm(mt.dia)} m`), { t: ' ' + ND }] : [])];
+  if (m === 'equip') return [B(fm(mt.un)), { t: ` de ${fm(mt.prev)} un montadas (${fmt(pct(mt.un, mt.prev), 0)}%)${acimaP(mt.un, mt.prev)}` }, ...(mt.unDia ? [{ t: ' · ' }, B(`+${fm(mt.unDia)} un`), { t: ' ' + ND }] : []), ...(mt.mprev ? [{ t: ` · ${mt.mtipos.join(' e ')}: ` }, B(fm(mt.mfeito)), { t: ` de ${fm(mt.mprev)} m${mt.mdia ? '' : ''}` }, ...(mt.mdia ? [{ t: ' · ' }, B(`+${fm(mt.mdia)} m`), { t: ' ' + ND }] : [])] : [])];
+  if (m === 'cabos') return [B(fm(mt.feito)), { t: ` de ${fm(mt.prev)} m lançados (${fmt(pct(mt.feito, mt.prev), 0)}%)${acimaP(mt.feito, mt.prev)}` }, ...(mt.dia ? [{ t: ' · ' }, B(`+${fm(mt.dia)} m`), { t: ' ' + ND }] : [])];
   return [B(`${fm(mt.feito)} m`), { t: ` montados${mt.un ? ` · ${fm(mt.un)} un` : ''}${mt.prev ? ` de ${fm(mt.prev)} m previstos` : ''}` }, ...(mt.dia || mt.unDia ? [{ t: ' · ' }, B(`+${fm(mt.dia)} m${mt.unDia ? ` / +${fm(mt.unDia)} un` : ''}`), { t: ' ' + ND }] : [])];
 }
 function pdfDiaDet(doc, y, dia, ADp, nova) {
@@ -1850,7 +1899,7 @@ function pdfDiaDet(doc, y, dia, ADp, nova) {
     if (s.movDia.length) {
       const lim = 40;
       y = pdfLines(doc, y + 1, [{ segs: [{ t: `Executado ${ND} · ${s.movDia.length} ${M.ums}`, b: 1 }] }], { ...o, fs: 9.5 }) + 1;
-      y = pdfTable(doc, y, { nova, cols: [{ h: 'TAG', w: 36 }, { h: m === 'cabos' ? 'DE → PARA' : 'Descrição', w: 62 }, { h: `Etapas ${ND}` }, { h: 'Situação', w: 20 }], rows: s.movDia.slice(0, lim).map(v => ({ cells: [{ lines: [[{ t: v.r.ref.tag, b: 1 }]] }, { lines: [rt(m === 'cabos' ? `${v.r.ref.origem || '?'} → ${v.r.ref.destino || '?'}${v.r.ref.formacao ? ' · ' + v.r.ref.formacao : ''}` : m === 'infra' ? M.sub(v.r.ref) : (v.r.ref.tipo || ''), { c: C_MU, fs: 8 })] }, descMov(v), { lines: [[v.st.k === 'ok' ? { t: 'Concluído', b: 1, c: RGB_OK } : { t: `${v.st.n}/${v.st.tot}` }]] }] })) });
+      y = pdfTable(doc, y, { nova, cols: [{ h: 'TAG', w: 36 }, { h: m === 'cabos' ? 'DE → PARA' : 'Descrição', w: 62 }, { h: `Etapas ${ND}` }, { h: 'Situação', w: 20 }], rows: s.movDia.slice(0, lim).map(v => ({ cells: [{ lines: [[{ t: v.r.ref.tag, b: 1 }]] }, { lines: [rt(m === 'cabos' ? `${v.r.ref.origem || '?'} → ${v.r.ref.destino || '?'}${v.r.ref.formacao ? ' · ' + v.r.ref.formacao : ''}` : m === 'infra' ? M.sub(v.r.ref) : (v.r.ref.tipo || ''), { c: C_MU, fs: 8 })] }, descMovD(v), { lines: [[v.st.k === 'ok' ? { t: 'Concluído', b: 1, c: RGB_OK } : { t: `${v.st.n}/${v.st.tot}` }]] }] })) });
       if (s.movDia.length > lim) y = pdfNota(doc, y, `… e mais ${s.movDia.length - lim} ${M.ums}.`, { nova, fs: 8 });
       for (const v of s.movDia.slice(0, lim)) y = pdfAtenTag(doc, y, ADp, v.r.ref.tag, nova, 12, 210, 3, true);
     } else y = pdfNota(doc, y + 1, `Sem avanço registrado ${ND}.`, { nova, fs: 9, c: C_MU, gap: 3 });
@@ -3196,7 +3245,8 @@ function pdfAtenBox2(doc, y, r, p, nova, outras, x0 = 12, ind = 0) {
 /* ---- itens: lista de atividades não programadas e cartão de item (como no e-mail) ---- */
 const segsDe = (t, o = {}) => rt(t, o);
 function npSegs(l) { // linha de npLinhas(it,'↳')
-  if (l.startsWith('↳')) return { ind: 5, segs: [{ ic: 'hook', c: C_SUB }, { t: ' ' + l.slice(1).trim(), c: C_SUB }] };
+  { const m = /^(.*) §(ok|and)§(.*)$/.exec(l); if (m) return { ind: 3, segs: [{ ic: 'dot', c: C_INK, iw: 4.4 }, { t: m[1], c: C_INK }, { t: ' — ', c: C_MU }, { t: m[3], b: 1, c: m[2] === 'ok' ? RGB_OK : [154, 106, 0] }] }; }
+  if (l.startsWith('↳')) return { ind: 8, segs: [{ ic: 'hook', c: C_SUB }, { t: ' ' + l.slice(1).trim(), c: C_SUB }] };
   const m = l.match(/^(Etapas? (?:concluídas?|em andamento)|Pendência|Cabo):(.*)$/);
   return { ind: 0, segs: m ? [{ t: m[1] + ':', c: C_SUB }, ...rt(m[2], { c: C_SUB })] : rt(l, { c: C_SUB }) };
 }
@@ -3223,12 +3273,7 @@ function pdfNP2(doc, MX, y, AD, nova) {
 function pdfCardIt(doc, y, it, cor, ref, rest, AD, nova) {
   const fs = 8.5, X = 16, w = 178, lh = lhOf(fs), conc = it.conc.map(x => x.l).join(', ');
   const L = [{ segs: [{ t: it.tag, b: 1, fs: 9.5 }, ...rt((it.desc ? ' · ' + it.desc : '') + ((ref ? it.pref : it.refI) ? ' · ref. ' + (ref ? it.pref : it.refI) : ''), { c: C_MU, fs: 7.5 })], w: w - 26 }];
-  if (conc || !(it.andam || []).length) L.push({ segs: [{ t: it.conc.length > 1 ? 'Etapas concluídas:' : 'Etapa concluída:', b: 1, c: RGB_OK }, { t: ' ' + (conc || '—') }], gap: .4 });
-  for (const x of it.conc.filter(x => x.obs)) L.push({ ind: 5, segs: [{ ic: 'hook', c: C_SUB }, { t: ` ${x.l}: ${x.obs}`, c: C_SUB }] });
-  if ((it.andam || []).length) {
-    L.push({ segs: [{ t: it.andam.length > 1 ? 'Etapas em andamento:' : 'Etapa em andamento:', b: 1, c: [154, 106, 0] }], gap: .3 });
-    for (const x of it.andam) { L.push({ ind: 3, segs: [{ ic: 'dot', c: C_INK, iw: 4.4 }, { t: x.l }, ...(x.ini ? [{ t: ' desde ' + brData(x.ini).slice(0, 5), c: C_MU, fs: 7.5 }] : [])] }); if (x.obs) L.push({ ind: 8, segs: [{ ic: 'hook', c: C_SUB }, { t: ' ' + x.obs, c: C_SUB }] }); }
-  }
+  for (const x of etLin(it, false)) { L.push({ ind: 3, segs: [{ ic: 'dot', c: C_INK, iw: 4.4 }, { t: x.lb }, { t: ' — ', c: C_MU }, { t: x.s, b: 1, c: x.st === 'ok' ? RGB_OK : [154, 106, 0] }] }); if (x.obs) L.push({ ind: 8, segs: [{ ic: 'hook', c: C_SUB }, { t: ' ' + x.obs, c: C_SUB }] }); }
   if (it.pend.length) L.push({ segs: [{ ic: 'warn', c: RGB_NAO }, { t: ' Pendência:', b: 1, c: RGB_NAO }, { t: ' ' + it.pend.join('; ') }] });
   if (it.cabo) L.push({ segs: [{ t: 'Cabo:', b: 1, c: C_SUB, fs: 8 }, { t: ' ' + it.cabo, c: C_SUB, fs: 8 }] });
   if (rest && it.rest.length) L.push({ segs: [{ t: 'Pendente (a definir com a contratada):', b: 1, c: C_MU, fs: 8 }, { t: ' ' + it.rest.join(', '), c: C_MU, fs: 8 }] });
@@ -3575,9 +3620,11 @@ const GRUPOS = [
   { k: 'ilum', nome: 'Iluminação', curto: 'Iluminação', cor: '#b8860b', mod: 'equip', ums: 'itens' },
   { k: 'fo', nome: 'Fibra óptica', curto: 'Fibra óptica', cor: '#0e7490', mod: 'equip', ums: 'itens' },
   { k: 'cftv', nome: 'CFTV', curto: 'CFTV', cor: '#5b5f97', mod: 'equip', ums: 'itens' },
-  { k: 'eletroc', nome: 'Eletrocentro', curto: 'Eletrocentro', cor: '#b03a6f', mod: 'equip', ums: 'itens' }
+  { k: 'eletroc', nome: 'Eletrocentro', curto: 'Eletrocentro', cor: '#b03a6f', mod: 'equip', ums: 'itens' },
+  { k: 'comp', nome: 'Compressor', curto: 'Compressor', cor: '#4a6572', mod: 'equip', ums: 'itens' },
+  { k: 'biru', nome: 'Biruta', curto: 'Biruta', cor: '#c2571a', mod: 'equip', ums: 'itens' }
 ];
-const ORDEM_AV = ['instr', 'cabos', 'infra', 'equip', 'eletroc', 'aterr', 'spda', 'ilum', 'fo', 'cftv'];
+const ORDEM_AV = ['instr', 'cabos', 'infra', 'equip', 'eletroc', 'comp', 'biru', 'aterr', 'spda', 'ilum', 'fo', 'cftv'];
 const grupo = k => GRUPOS.find(g => g.k === k);
 const doGrupo = g => doMod(g.mod).filter(r => grupoDe(r) === g.k);
 /* Eletrocentro é um item só: o avanço dele é contado pelas etapas */
@@ -3588,7 +3635,7 @@ function sitLista(rs) { const o = { ok: 0, and: 0, nini: 0, fail: 0 }; for (cons
 const CURTO = {
   instr: { calib: 'calibração', plaq: 'plaqueta de TAG', local: 'instalação no local', infra: 'infra', aterr: 'aterramento', conex: 'conexão elétrica', proc: 'processo', anilha: 'anilhas', ttub: 'teste do tubing', tmalha: 'teste de malha' },
   cabos: { lanc: 'lançamento', amar: 'amarração', term1: 'terminação 1ª', term2: 'terminação 2ª', ident1: 'identificação 1ª', ident2: 'identificação 2ª', teste: 'teste do cabo', lig: 'cabo ligado' },
-  infra: { mont: 'montagem', sup: 'suportação', aterr: 'aterramento' },
+  infra: { mont: 'montagem', sup: 'instalação de suportes', aterr: 'aterramento' },
   equip: { base: 'base / fundação', mont: 'montagem', fix: 'fixação', aterr: 'aterramento', conex: 'conexão elétrica', ident: 'identificação', teste: 'teste / energização', spda: 'instalação do SPDA', acesso: 'estrutura de acesso', alim: 'alimentação elétrica' }
 };
 const curtoE = (e, r) => { const t = ((MODS[r.mod].rotTipo || {})[r.ref.tipo] || {})[e.k]; return t ? t.toLowerCase() : (CURTO[r.mod] || {})[e.k] || e.l.toLowerCase(); };
@@ -3708,17 +3755,22 @@ function avancoProg(d) {
 /* ---------- Monta todos os dados do RDO ---------- */
 
 /* ===== Atividades não programadas: linhas de cada item (e-mail e PDF) ===== */
-const npLinhas = (it, seta) => { const o = []; const dd = x => x.ini ? ` (desde ${brData(x.ini).slice(0, 5)})` : '';
-  if (it.conc.length) { o.push((it.conc.length > 1 ? 'Etapas concluídas: ' : 'Etapa concluída: ') + it.conc.map(x => x.l).join(', ')); for (const x of it.conc) if (x.obs) o.push(seta + ' ' + x.l + ': ' + x.obs); }
-  const an = it.andam || [];
-  if (an.length === 1) { o.push('Etapa em andamento: ' + an[0].l + dd(an[0])); if (an[0].obs) o.push(seta + ' ' + an[0].obs); }
-  else if (an.length > 1) { o.push('Etapas em andamento:'); for (const x of an) { o.push('- ' + x.l + dd(x)); if (x.obs) o.push(seta + ' ' + x.obs); } }
+const capL = t => t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+function etLin(it, soHoje) { /* linhas de etapas: no RDO enxuto só o que foi feito no dia; no detalhado tudo, com as datas */
+  const f = x => { const d = x.d ? brData(x.d).slice(0, 5) : '', ini = x.ini ? brData(x.ini).slice(0, 5) : '';
+    return x.st === 'ok' ? (!soHoje || it.per ? (d ? `concluída em ${d}` : 'concluída') : 'concluída') : (!soHoje || it.per ? (ini ? `em andamento desde ${ini}` : d ? `em andamento (lançado em ${d})` : 'em andamento') : 'em andamento'); };
+  return [...(it.conc || []).map(x => ({ ...x, st: 'ok' })), ...(it.andam || []).map(x => ({ ...x, st: 'and' }))].filter(x => !soHoje || x.hoje).map(x => ({ lb: capL(x.lb || x.l), s: f(x), st: x.st, obs: x.obs || '' }));
+}
+const npLinhas = (it, seta) => { const o = [];
+  const det = !!(S.rdo && S.rdo.enx === false);
+  for (const x of etLin(it, !det)) { o.push(`${x.lb} §${x.st}§${x.s}`); if (x.obs) o.push(seta + ' ' + x.obs); }
   if (it.pend.length) o.push('Pendência: ' + it.pend.join('; '));
   if (it.cabo) o.push('Cabo: ' + it.cabo);
   return o; };
+const npPlano = t => t.replace(/ §(ok|and)§/, ' - ');
 function npEmailHTML(MX, extra) {
   const F = 'font-family:Segoe UI,Arial,Helvetica,sans-serif;', P = `${F}font-size:13px;color:#141414;`, MU = '#6b6b66', LIN = '#e3e3de';
-  const dv = (t, ind) => `<div style="${P}margin:1px 0 0 ${ind ? 14 : 0}px;color:#57574f">${esc(t)}</div>`;
+  const dv = (t, ind) => { const m = /^(.*) §(ok|and)§(.*)$/.exec(t); return m ? `<div style="${P}margin:2px 0 0 4px">• ${esc(m[1])} — <b style="color:${m[2] === 'ok' ? '#1c7a3e' : '#9a6a00'}">${esc(m[3])}</b></div>` : `<div style="${P}margin:1px 0 0 ${ind ? 22 : 0}px;color:#57574f">${esc(t)}</div>`; };
   const lin = it => npLinhas(it, '↳').map(t => dv(t, t.startsWith('↳'))).join('');
   const il = it => `<div style="${P}margin:7px 0 0"><b>${esc(it.tag)}</b>${it.desc ? ` <span style="font-size:12px;color:${MU}">· ${esc(it.desc)}</span>` : ''}</div>${lin(it)}${extra ? extra(it) : ''}`;
   let h = MX.np.map(g => `<p style="${F}font-size:13px;font-weight:700;color:#141414;margin:14px 0 2px;padding-bottom:3px;border-bottom:1px solid ${LIN}">${esc(g.nome)} <span style="font-weight:400;font-size:12px;color:${MU}">· ${g.itens.length} ${g.itens.length === 1 ? 'item' : 'itens'}${g.ref ? ' · ref. ' + esc(g.ref) : ''}</span></p>${g.itens.map(il).join('')}`).join('');
@@ -3739,7 +3791,7 @@ function pdfNP(doc, MX, y, AT, M = 12, W = 210, extra, nova) {
       doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(20); doc.text(pdfTxt(it.tag), M + 3, y);
       const wT = doc.getTextWidth(pdfTxt(it.tag)); if (it.desc) { doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(110); doc.text(pdfTxt(' · ' + it.desc), M + 3 + wT, y); } y += 4.2;
       doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(70);
-      for (const s of lin(it)) { const ls = doc.splitTextToSize(pdfTxt(s), W - 2 * M - 12); for (const l of ls) { if (y > 280) { y = np(); } doc.text(l, M + (s.startsWith('>') ? 9 : 6), y); y += 3.8; } }
+      for (const s of lin(it).map(npPlano)) { const ls = doc.splitTextToSize(pdfTxt(s), W - 2 * M - 12); for (const l of ls) { if (y > 280) { y = np(); } doc.text(l, M + (s.startsWith('>') ? 9 : 6), y); y += 3.8; } }
       y += 1.8; if (extra) y = extra(it, y);
     }
     y += 2;
@@ -3770,20 +3822,21 @@ function dadosRDO(p, o = {}) {
     for (const r of doGrupo(g).sort(porTag)) {
       const mv = movItem(r, p); if (!mv) continue;
       const st = status(r), E = ets(r);
-      let concl = E.filter(e => estado(e, r.et[e.k]) === 'ok').map(e => { const x = r.et[e.k]; let l = curtoE(e, r); if (e.k === 'lanc' && nn(x.comp || r.ref.comp)) l += ` (${fm(nn(x.comp || r.ref.comp))} m)`; if (e.teste && x.cert) l += ` (${r.mod === 'instr' && e.k === 'calib' ? 'cert.' : 'rel.'} ${x.cert})`; if (x.data && !noDia(x.data, p)) l += ` em ${brData(x.data).slice(0, 5)}`; return { l, hoje: noDia(x.data, p), k0: e.k, obs: noDia(x.data, p) ? limpaObs(x.obs) : '' }; });
-      const pv = prevM(r), dEt = new Set((mv.mse || []).map(x => x.e));
+      let concl = E.filter(e => estado(e, r.et[e.k]) === 'ok').map(e => { const x = r.et[e.k]; let l = curtoE(e, r); if (e.k === 'lanc' && nn(x.comp || r.ref.comp)) l += ` (${fm(nn(x.comp || r.ref.comp))} m)`; if (e.teste && x.cert) l += ` (${r.mod === 'instr' && e.k === 'calib' ? 'cert.' : 'rel.'} ${x.cert})`; const lb = l; if (x.data && !noDia(x.data, p)) l += ` em ${brData(x.data).slice(0, 5)}`; return { l, lb, d: x.data || '', hoje: noDia(x.data, p), k0: e.k, obs: porUn(r).includes(e.k) ? '' : limpaObs(x.obs) }; });
+      const dEt = new Set((mv.mse || []).map(x => x.e));
       concl = concl.filter(e => !dEt.has(e.k0));
       const andam = [];
-      for (const k of dEt) { const e = E.find(x => x.k === k); if (!e) continue; const q = (mv.mse || []).filter(x => x.e === k).reduce((a, x) => a + nn(x.qtd), 0), t = somaEt(r, k), l = `${curtoE(e, r)} +${fm(q)} ${unE(e, r)} (${fm(t)}${pv ? ' de ' + fm(pv) : ''} ${unE(e, r)})`; if (estado(e, r.et[k]) === 'ok') concl.push({ l, hoje: true }); else andam.push({ l, hoje: true }); }
+      for (const k of dEt) { const e = E.find(x => x.k === k); if (!e) continue; const q = (mv.mse || []).filter(x => x.e === k).reduce((a, x) => a + nn(x.qtd), 0), t = somaEt(r, k), pv = pvE(e, r), l = `${curtoE(e, r)} +${fm(q)} ${unE(e, r)} (${totT(t, pv, unE(e, r))})`; const dd = (mv.mse || []).filter(x => x.e === k).map(x => x.data).sort().pop() || '', xo = [...new Set((mv.mse || []).filter(x => x.e === k && x.obs).map(x => limpaObs(x.obs)))].join('; ') || (porUn(r).includes(k) ? '' : limpaObs((r.et[k] || {}).obs)); if (estado(e, r.et[k]) === 'ok' || porUn(r).includes(k)) concl.push({ l, lb: l, d: dd, k0: k, obs: xo, hoje: true }); else andam.push({ l, lb: l, ini: '', d: dd, obs: xo, hoje: true }); }
       const pend = [];
-      for (const e of E.filter(e => !feita(estado(e, r.et[e.k])))) { const s2 = estado(e, r.et[e.k]), t = ehDia(e, r) ? somaEt(r, e.k) : 0;
+      for (const e of E.filter(e => !feita(estado(e, r.et[e.k])))) { const s2 = estado(e, r.et[e.k]), t = ehDia(e, r) ? somaEt(r, e.k) : 0, pv = pvE(e, r);
         if (dEt.has(e.k)) continue;
-        if (s2 === 'prog' || t) { const hj = s2 === 'prog' && noDia((r.et[e.k] || {}).ini, p); const xe = r.et[e.k] || {}; andam.push({ l: curtoE(e, r) + (t ? ` (${fm(t)}${pv ? ' de ' + fm(pv) : ''} m)` : hj ? ' (iniciada)' : ''), hoje: hj, obs: limpaObs(xe.obs), ini: s2 === 'prog' && !hj ? xe.ini || '' : '' }); continue; }
+        if (s2 === 'prog' || t) { const hj = s2 === 'prog' && noDia((r.et[e.k] || {}).ini, p); const xe = r.et[e.k] || {}; andam.push({ lb: curtoE(e, r) + (t ? ` (${totT(t, pv, unE(e, r))})` : ''), l: curtoE(e, r) + (t ? ` (${totT(t, pv, unE(e, r))})` : hj ? ' (iniciada)' : ''), hoje: hj, obs: porUn(r).includes(e.k) ? '' : limpaObs(xe.obs), ini: s2 === 'prog' ? xe.ini || '' : '' }); continue; }
         const xp = r.et[e.k] || {}; if (s2 === 'fail') pend.push(curtoE(e, r) + ' (reprovado)'); else if (xp.pend) pend.push(curtoE(e, r) + ': ' + xp.pend); }
       let stTxt = st.k === 'ok' ? 'Concluído' : `${st.n} de ${st.tot} etapas`;
       if (mv.ms.length) {
         const q = mv.ms.reduce((s, x) => s + nn(x.qtd), 0), un = mv.ms[0].un === 'un' ? 'un' : 'm', tot = metrosItem(r), prev = r.mod === 'equip' ? nn(r.ref.qtd) : nn(r.ref.comp), feito = un === 'un' ? tot.u : tot.m;
-        concl.push({ l: `produção +${fm(q)} ${un}${prev ? ` (${fm(feito)} de ${fm(prev)})` : ''}`, hoje: true });
+        { const lp = `Produção +${fm(q)} ${un} (${totT(feito, prev, un)})`, ob = [...new Set(mv.ms.map(x => limpaObs(x.obs)).filter(Boolean))].join('; '), dd = mv.ms.map(x => x.data).sort().pop() || '';
+          if (un === 'un' || (prev && feito >= prev - 0.05)) concl.push({ l: lp, lb: lp, d: dd, obs: ob, hoje: true }); else andam.push({ l: lp, lb: lp, ini: '', d: dd, obs: ob, hoje: true }); }
         if (prev && st.k !== 'ok') stTxt = `${fm(feito)} de ${fm(prev)} ${un}`;
         if (un === 'un') prodU += q; else prodM += q;
       }
@@ -3801,7 +3854,7 @@ function dadosRDO(p, o = {}) {
       }
       const desc = r.mod === 'cabos' ? [`${r.ref.origem || '?'} → ${r.ref.destino || '?'}`, nn(r.ref.comp) ? fm(nn(r.ref.comp)) + ' m' : ''].filter(Boolean).join(' · ') : r.mod === 'instr' ? (r.ref.tipo || '').toLowerCase() : r.mod === 'infra' ? [r.ref.tipo, r.ref.dimensao].filter(Boolean).join(' ').toLowerCase() : String(r.ref.descricao || r.ref.tipo || '').split(/\s*·\s*/).filter(x => x && norm(x) !== norm(r.ref.tag) && norm(x) !== norm(OBRA)).join(' · ');
       const programado = progTags.has(r.id) || cobertoPor(r, mv, fontes, p);
-      itens.push({ tag: r.ref.tag, desc, pref: refProj(r), conc: concl, andam, pend: st.k === 'ok' ? [] : pendJ, cabo, st: stTxt, ok: st.k === 'ok', prog: progTags.has(r.id), id: r.id, pi: LP.findIndex(x => cobertoPor(r, mv, [fonteEf(x.r)], p)), rest: r.mod === 'instr' ? E.filter(e => e.k !== 'local' && !feita(estado(e, r.et[e.k]))).map(e => curtoE(e, r)) : [] });
+      itens.push({ per: ehPer(p), tag: r.ref.tag, desc, pref: refProj(r), conc: concl, andam, pend: st.k === 'ok' ? [] : pendJ, cabo, st: stTxt, ok: st.k === 'ok', prog: progTags.has(r.id), id: r.id, pi: LP.findIndex(x => cobertoPor(r, mv, [fonteEf(x.r)], p)), rest: r.mod === 'instr' ? E.filter(e => e.k !== 'local' && !feita(estado(e, r.et[e.k]))).map(e => curtoE(e, r)) : [] });
       if (!programado) {
         const cx = r.mod === 'infra' && r.ref.tipo === 'Caixa de passagem', chave = r.mod === 'equip' ? r.ref.tipo || g.nome : cx ? 'Caixas de passagem' : g.nome, f = foraG.get(chave) || { cx, l: r.mod === 'equip' ? (r.ref.tipo || g.nome) : cx ? 'Caixas de passagem' : g.nome, tags: [], m: 0, u: 0, n: 0, conc: 0 };
         f.tags.push(r.ref.tag); f.n++; if (st.k === 'ok') f.conc++;
@@ -3894,7 +3947,7 @@ function emailEnxuto(D) {
   const cardIt = (it, cor, ref, rest) => {
         const conc = it.conc.map(x => esc(x.l)).join(', ');
         return `<tr><td style="${P}border-left:4px solid ${cor};padding:8px 10px;border-bottom:1px solid ${LIN};line-height:1.45"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="${P}"><b>${esc(it.tag)}</b> <span style="font-size:11px;color:${MU}">${it.desc ? '· ' + esc(it.desc) : ''}${(ref ? it.pref : it.refI) ? ' · ref. ' + esc(ref ? it.pref : it.refI) : ''}</span></td><td style="${F}text-align:right;white-space:nowrap;font-size:12px;${it.ok ? `color:${OKc};font-weight:700` : `color:${MU}`}">${esc(it.st)}</td></tr></table>
-        ${conc || !(it.andam || []).length ? `<div style="${P}margin-top:3px"><b style="color:${OKc}">${it.conc.length > 1 ? 'Etapas concluídas' : 'Etapa concluída'}:</b> ${conc || '—'}</div>${it.conc.some(x => x.obs) ? it.conc.filter(x => x.obs).map(x => `<div style="${P}margin:0 0 0 14px;font-size:13px;color:#57574f">↳ <i>${esc(x.l)}:</i> ${esc(x.obs)}</div>`).join('') : ''}` : ''}${(it.andam || []).length ? `<div style="${P}margin-top:3px"><b style="color:#9a6a00">${it.andam.length > 1 ? 'Etapas em andamento' : 'Etapa em andamento'}:</b></div>${it.andam.map(x => `<div style="${P}margin:2px 0 0 10px">• ${esc(x.l)}${x.ini ? ` <span style="color:${MU};font-size:12px">desde ${brData(x.ini).slice(0, 5)}</span>` : ''}${x.obs ? `<div style="margin:0 0 0 14px;font-size:13px;color:#57574f">↳ ${esc(x.obs)}</div>` : ''}</div>`).join('')}` : ''}${it.pend.length ? `<div style="${P}margin-top:2px"><b style="color:${NAc}">⚠ Pendência:</b> ${esc(it.pend.join('; '))}</div>` : ''}${it.cabo ? `<div style="${F}font-size:12px;color:#57574f;margin-top:2px"><b>Cabo:</b> ${esc(it.cabo)}</div>` : ''}${rest && it.rest.length ? `<div style="${F}font-size:12px;color:${MU};margin-top:2px"><b>Pendente (a definir com a contratada):</b> ${esc(it.rest.join(', '))}</div>` : ''}${AD.naTag(it.tag, Pp, F)}</td></tr>`;
+        ${etLin(it, false).map(x => `<div style="${P}margin:2px 0 0 6px">• ${esc(x.lb)} — <b style="color:${x.st === 'ok' ? OKc : '#9a6a00'}">${esc(x.s)}</b>${x.obs ? `<div style="margin:0 0 0 14px;font-size:13px;color:#57574f">↳ ${esc(x.obs)}</div>` : ''}</div>`).join('')}${it.pend.length ? `<div style="${P}margin-top:2px"><b style="color:${NAc}">⚠ Pendência:</b> ${esc(it.pend.join('; '))}</div>` : ''}${it.cabo ? `<div style="${F}font-size:12px;color:#57574f;margin-top:2px"><b>Cabo:</b> ${esc(it.cabo)}</div>` : ''}${rest && it.rest.length ? `<div style="${F}font-size:12px;color:${MU};margin-top:2px"><b>Pendente (a definir com a contratada):</b> ${esc(it.rest.join(', '))}</div>` : ''}${AD.naTag(it.tag, Pp, F)}</td></tr>`;
   };
 
   const blocoAtiv = (X, ctx, sem) => {
@@ -3970,7 +4023,7 @@ function textoEnxuto(D) {
   L.push(`${D.semana ? 'RDO SEMANAL' : 'RDO'} - Elétrica e Instrumentação - ${D.obra}`); L.push(D.semana ? rotStatusSem(D.semana) : rotStatus(D.p)); if (emitidoRDO(D.p)) L.push(emitidoRDO(D.p));
   if (D.cliente || D.contratada) L.push([D.cliente ? 'Cliente: ' + D.cliente : '', D.contratada ? 'Execução: ' + D.contratada : ''].filter(Boolean).join(' | '));
   if ((D.base || []).length) L.push('Programação base: ' + D.base.join(' + '));
-  const itL = (it, ind, ref) => { L.push(`${ind}* ${it.tag} (${it.st})${(ref ? it.pref : it.refI) ? ' · ref. ' + (ref ? it.pref : it.refI) : ''}`); if (it.conc.length) L.push(`${ind}  ${it.conc.length > 1 ? 'Etapas concluídas' : 'Etapa concluída'}: ${it.conc.map(c => c.l).join(', ')}`); for (const c of it.conc.filter(c => c.obs)) L.push(`${ind}    > ${c.l}: ${c.obs}`); if ((it.andam || []).length) { L.push(`${ind}  ${it.andam.length > 1 ? 'Etapas em andamento' : 'Etapa em andamento'}:`); for (const c of it.andam) { L.push(`${ind}    - ${c.l}${c.ini ? ` (desde ${brData(c.ini).slice(0, 5)})` : ''}`); if (c.obs) L.push(`${ind}      > ${c.obs}`); } } if (it.pend.length) L.push(`${ind}  ⚠ Pendência: ${it.pend.join('; ')}`); if (it.cabo) L.push(`${ind}  Cabo: ${it.cabo}`); };
+  const itL = (it, ind, ref) => { L.push(`${ind}* ${it.tag} (${it.st})${(ref ? it.pref : it.refI) ? ' · ref. ' + (ref ? it.pref : it.refI) : ''}`); for (const c of etLin(it, !(S.rdo && S.rdo.enx === false))) { L.push(`${ind}  - ${c.lb} — ${c.s}`); if (c.obs) L.push(`${ind}      > ${c.obs}`); } if (it.pend.length) L.push(`${ind}  ⚠ Pendência: ${it.pend.join('; ')}`); if (it.cabo) L.push(`${ind}  Cabo: ${it.cabo}`); };
   const ativ = (X, ctx, sem) => {
     const pr = X.prog, MX = mesclaAv(X), semAv = A => A.length && A.every(x => !(nn(x.real) > 0)) ? ' - SEM AVANÇO' : '';
     const lin = x => { if (x.per && x.prio === 'O' && x.st === 'nao') return; L.push(x.per ? `- ${x.l} [${x.prio === 'O' ? 'oportunidade' : 'principal'}]: ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}` : `- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}`); if (MX && MX.by.has(x.i)) for (const o of MX.by.get(x.i)) { itL(o.it, '   ', true); if (x.fonte === 'mont:instr' && o.it.rest.length) L.push(`     Pendente (a definir com a contratada): ${o.it.rest.join(', ')}`); } };
@@ -4028,7 +4081,7 @@ async function pdfEnxutoSem(D, share) {
   const tit = (t, cor = [20, 20, 20]) => { if (y > 270) { doc.addPage(); y = 14; } doc.setFillColor(...cor); doc.rect(M, y - 4, 1.6, 5.5, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(pdfTxt(t), M + 3, y); doc.setFont('helvetica', 'normal'); y += 3; };
   const tab = (head, body, extra = {}) => { doc.autoTable({ ...AT, ...extra, startY: y, head: T([head]), body: T(body) }); y = doc.lastAutoTable.finalY + 6; };
   const vazP = t => { if (y > 280) { doc.addPage(); y = 14; } doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(110); doc.text(pdfTxt(t), M + 3, y + 1); doc.setTextColor(0); y += 7; };
-  const itP = it => `${it.tag}: ` + [it.conc.length ? 'concluído ' + it.conc.map(x => x.l).join(', ') : '', (it.andam || []).length ? 'em andamento:' + it.andam.map(x => '\n   - ' + x.l + (x.ini ? ` (desde ${brData(x.ini).slice(0, 5)})` : '') + (x.obs ? ' — ' + x.obs : '')).join('') : '', it.pend.length ? 'PENDÊNCIA: ' + it.pend.join('; ') : ''].filter(Boolean).join(' · ');
+  const itP = it => `${it.tag}: ` + [etLin(it, !(S.rdo && S.rdo.enx === false)).map(c => '\n   - ' + c.lb + ' — ' + c.s + (c.obs ? ' (' + c.obs + ')' : '')).join(''), it.pend.length ? 'PENDÊNCIA: ' + it.pend.join('; ') : ''].filter(Boolean).join(' · ');
   const ativ = (X, ctx) => {
     const pr = X.prog, MX = mesclaAv(X), semAv = A => A.length && A.every(x => !(nn(x.real) > 0)) ? ' · sem avanço' : '';
     const cel = x => x.l + (x.mot ? '\nMotivo: ' + x.mot : '') + (MX && MX.by.has(x.i) ? MX.by.get(x.i).map(o => '\n> ' + itP(o.it) + (x.fonte === 'mont:instr' && o.it.rest.length ? '\n   pendente (a definir com a contratada): ' + o.it.rest.join(', ') : '')).join('') : '');
@@ -4122,8 +4175,6 @@ function vInicio() {
   <a class="hoje" href="#relatorios"><div><b>Hoje</b>${temSem ? ` <span>· programação ${esc(rotSem(seg))}</span>` : ''}</div>
    <div class="hg"><div><strong>${lanc}</strong>lançamentos</div><div><strong>${A.n ? `${A.ok}/${A.n}` : '—'}</strong>programadas atendidas</div><div><strong>${Dd.fora.length}</strong>fora da programação</div></div>
    ${A.n || AS.n ? `<div class="hb"><i style="width:${Math.round(A.n ? A.pAtiv : 0)}%"></i></div><div class="hs">${A.n ? `Aderência do dia ${Math.round(A.pAtiv)}%` : 'Sem programação hoje'}${AS.n ? ` · semana ${Math.round(AS.pAtiv)}%` : ''}</div>` : `<div class="hs">${temSem ? 'Sem programação para hoje' : 'Importe a programação semanal para comparar com o executado'}</div>`}</a>
-  <div class="sec"><b>Panorama da obra</b><a href="#itens">ver tudo ›</a></div>
-  ${tiles(GRUPOS)}
   ${(n => n ? `<a class="pendl" href="#docs" style="border-color:#d97706;background:#fff6ea"><strong style="color:#b45309">⚠ ${n}</strong><span>documento(s) com revisão nova · conferir o levantamento</span><i>›</i></a>` : '')(docsPend().length)}
   ${(n => n ? `<a class="pendl" href="#aten" style="border-color:#c98a00;background:#fff8e6"><strong style="color:#c0261b">⚠ ${n}</strong><span>ponto(s) de atenção em aberto</span><i>›</i></a>` : '')(atenAbertos().length)}
   ${RP.ab.length ? `<a class="pendl" href="#pend"><strong>${RP.ab.length}</strong><span>pendência(s) aberta(s)${RP.novas ? ` · ${RP.novas} nova(s) hoje` : ''}</span><i>›</i></a>` : ''}
@@ -4176,7 +4227,7 @@ function render() {
   { const sp = document.getElementById('abre'); if (sp && !sp.dataset.f) { sp.dataset.f = 1; setTimeout(() => { sp.style.opacity = 0; setTimeout(() => sp.remove(), 320); }, 800); } }
   navPerfil();
   const h = (location.hash || '#inicio').slice(1);
-  for (const a of document.querySelectorAll('#nav a')) a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + h || (h === '' && a.getAttribute('href') === '#inicio'));
+  for (const a of document.querySelectorAll('#nav a')) a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + h || (h === '' && a.getAttribute('href') === '#inicio') || (a.getAttribute('href') === '#itens' && Object.hasOwn(MODS, h)));
   if (h === 'obras') vObras();
   else if (h === 'pend') vPend();
   else if (h === 'prog') vProg();
