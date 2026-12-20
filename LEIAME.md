@@ -110,6 +110,20 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
 - Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
 
+## Novidades da versão 10.25
+- Painel: seletor de dia no cartão "Programado" (‹ data › e "Hoje"); o Real lançado vai para o dia escolhido.
+- "Mover para outro dia": move a quantidade programada (atividades com quantidade por dia). O dia de origem fica "Reprogramada · para dd/mm" (fora da aderência) e o dia novo soma o programado.
+- RDO: linha "Reprogramada" no dia/vários dias/período (enxuto e detalhado; e-mail, texto, PDF). Semana/geral absorvem a movimentação dentro do período.
+- Correção: vários dias/período somavam o movido como programado.
+
+## Novidades da versão 10.24
+- App abre sempre na tela de Obras (sem faixa de menus); dentro da obra o topo mostra "‹ Obras" e o nome da obra. "Início" virou "Painel" (sem saudação/data).
+- Painel: cartão "Programado hoje" com grupos recolhíveis, por disciplina, com campo Real.
+- Programação: "Identificadas nesta semana", "Acompanhar todas", caixa para civil/mecânica em programações novas; lançar fora da programação com nome igual ao programado lança na atividade; Quadro e Excel da semana incluem civil/mecânica acompanhadas.
+- Registro fora da programação mesmo sem programação, com data, sugestões de nomes e disciplinas Civil/Mecânica/Outra.
+- RDO (todos os tipos, enxuto e detalhado; e-mail, texto e PDF): aviso "Nenhuma atividade de E&I programada…"; seções Civil/Mecânica com "Não prog."; RDO semanal enxuto traz civil/mecânica; corrigido erro no texto/PDF semanais.
+- Limitação: Excel do RDO não traz Programado × executado.
+
 ## Novidades da versão 10.23
 
 - Etapas com contador por unidade (postes, suportes, placas, hastes, poço): o campo "Postes do dia" e "Obs. do lançamento" fica sempre visível, inclusive com a etapa em "Feito" (só some em N/A).

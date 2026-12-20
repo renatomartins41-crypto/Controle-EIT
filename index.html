@@ -92,14 +92,22 @@ h1.ola{font-size:clamp(26px,6vw,34px);margin:2px 0 14px}
 .atev .tx{font-size:14px;line-height:1.45;background:var(--bg);color:#141414;border-radius:6px;padding:7px 10px;margin-top:3px}
 .atbt{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.atbt .btn{justify-content:center;text-align:center}
 .atf{display:block;border:1.5px solid;border-left-width:5px;border-radius:6px;padding:8px 10px;margin:0 0 10px;color:#141414;text-decoration:none;font-size:14px;line-height:1.45}.atf .note{color:#5c5c58}
+.brand .vlt{display:none;background:rgba(255,255,255,.16);padding:5px 12px;border-radius:16px;font-size:14px;font-weight:600}
+body:not(.em-obras) .brand .vlt{display:inline-block}
+body.em-obras nav.nav{display:none}
+body.em-obras .wrap{display:block}
+body.em-obras .brand .bl{display:none}
+@media(max-width:760px){body:not(.em-obras) .brand b{display:none}}
+.prh{margin:0 0 18px;padding:14px 16px}.pgd{border-top:1px solid var(--con);margin-top:10px;padding-top:8px}.pgd>summary::-webkit-details-marker{display:none}.pgd>summary::before{content:'▸';font-size:16px;color:var(--mut)}.pgd[open]>summary::before{content:'▾'}.pgd>summary{list-style:none;cursor:pointer;font-size:16px;min-height:36px;display:flex;align-items:center;gap:6px}.pgd .ok{color:#1f7a3a;font-size:13px;font-weight:600;margin-left:auto}.prh .pg3{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);margin:14px 0 4px}.pp{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--con)}.pp .pt{display:flex;flex-direction:column;min-width:0;flex:1}.pp .pt b{font-size:15px}.pp .st{font-size:13px;font-weight:600}.pp .pr{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:14px}.pdn{display:flex;gap:8px;align-items:center;margin:10px 0 4px}.pdn input{flex:1;min-width:0}
+.pp .pr input{flex:none;width:76px;min-height:40px;text-align:right}
 </style>
 <header class="top">
- <a class="brand" href="#obras" aria-label="Trocar de obra"><b>E&amp;I</b><span class="bl">Acompanhamento E&amp;I · </span><span id="brandTxt">Cluster 8</span><i class="troca" aria-hidden="true">▾</i></a>
+ <a class="brand" href="#obras" aria-label="Voltar para Obras"><span class="vlt" aria-hidden="true">‹ Obras</span><b>E&amp;I</b><span class="bl">Acompanhamento E&amp;I · </span><span id="brandTxt">Controle de Obra</span></a>
  <button class="sync" id="syncBtn" type="button"><i class="dot" id="syncDot"></i><span id="syncTxt">Carregando…</span></button>
 </header>
 <div class="wrap">
 <nav class="nav" id="nav" aria-label="Seções">
- <a href="#inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/></svg>Início</a>
+ <a href="#inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>Painel</a>
  <a href="#itens"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Itens</a>
  <a href="#lancar" class="lanc" aria-label="Lançar avanço"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 5v14M5 12h14"/></svg><span>Lançar</span></a>
  <a href="#pend" class="mx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l9 16H3zM12 10v4M12 17v.5"/></svg>Pendências</a>
