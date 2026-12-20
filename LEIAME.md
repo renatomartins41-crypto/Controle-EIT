@@ -1,4 +1,4 @@
-# Controle de Obra · Cluster 8 — versão 10.18
+# Controle de Obra · Cluster 8 — versão 10.19
 
 App web instalável (PWA) para controle de campo de:
 
@@ -109,6 +109,15 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - As etapas e colunas são provisórias: serão ajustadas pelas planilhas de controle da obra.
 - O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
 - Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
+
+## Novidades da versão 10.20
+
+- Poste de SPDA: Escavação, Posicionamento e nivelamento e Concretagem passam a ter contador próprio ("x de 7 un"), com lançamento de postes por dia em cada etapa.
+- No RDO (todos os tipos), cada etapa sai em linha própria, por exemplo "escavação +1 un (1 de 7 un)".
+- Lançamentos antigos da tabela Produção do poste contam como Posicionamento.
+
+## Novidades da versão 10.19
+- Tabela Produção do item cabe na tela: botão × de apagar sempre visível; coluna "Por" passou para baixo da observação.
 
 ## Novidades da versão 10.18
 - Poste de SPDA com 5 etapas: Escavação, Posicionamento e nivelamento, Concretagem, Aterramento e Teste. Avanços já lançados (ex.: 3 de 7 posicionados) e sugestões de N/A foram mantidos.
