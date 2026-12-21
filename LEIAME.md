@@ -110,6 +110,10 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
 - Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
 
+## Novidades da versão 10.26
+- RDO: etapa por unidade (poste, placa etc.) só sai "concluída" quando o total chega ao previsto ou é marcada "Feito"; marcada "Parcial" fica "em andamento" (com a obs. do lançamento).
+- RDO: lançamento por unidade sem etapa ("Produção +x un") só sai concluído ao atingir o previsto.
+
 ## Novidades da versão 10.25
 - Painel: seletor de dia no cartão "Programado" (‹ data › e "Hoje"); o Real lançado vai para o dia escolhido.
 - "Mover para outro dia": move a quantidade programada (atividades com quantidade por dia). O dia de origem fica "Reprogramada · para dd/mm" (fora da aderência) e o dia novo soma o programado.

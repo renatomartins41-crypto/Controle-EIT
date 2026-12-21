@@ -249,7 +249,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.25';
+const VERSAO_APP = '10.26';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -3857,7 +3857,7 @@ function dadosRDO(p, o = {}) {
       const dEt = new Set((mv.mse || []).map(x => x.e));
       concl = concl.filter(e => !dEt.has(e.k0));
       const andam = [];
-      for (const k of dEt) { const e = E.find(x => x.k === k); if (!e) continue; const q = (mv.mse || []).filter(x => x.e === k).reduce((a, x) => a + nn(x.qtd), 0), t = somaEt(r, k), pv = pvE(e, r), l = `${curtoE(e, r)} +${fm(q)} ${unE(e, r)} (${totT(t, pv, unE(e, r))})`; const dd = (mv.mse || []).filter(x => x.e === k).map(x => x.data).sort().pop() || '', xo = [...new Set((mv.mse || []).filter(x => x.e === k && x.obs).map(x => limpaObs(x.obs)))].join('; ') || (porUn(r).includes(k) ? '' : limpaObs((r.et[k] || {}).obs)); if (estado(e, r.et[k]) === 'ok' || porUn(r).includes(k)) concl.push({ l, lb: l, d: dd, k0: k, obs: xo, hoje: true }); else andam.push({ l, lb: l, ini: '', d: dd, obs: xo, hoje: true }); }
+      for (const k of dEt) { const e = E.find(x => x.k === k); if (!e) continue; const q = (mv.mse || []).filter(x => x.e === k).reduce((a, x) => a + nn(x.qtd), 0), t = somaEt(r, k), pv = pvE(e, r), l = `${curtoE(e, r)} +${fm(q)} ${unE(e, r)} (${totT(t, pv, unE(e, r))})`; const dd = (mv.mse || []).filter(x => x.e === k).map(x => x.data).sort().pop() || '', xo = [...new Set((mv.mse || []).filter(x => x.e === k && x.obs).map(x => limpaObs(x.obs)))].join('; ') || (porUn(r).includes(k) ? '' : limpaObs((r.et[k] || {}).obs)); if (estado(e, r.et[k]) === 'ok' || (porUn(r).includes(k) && estado(e, r.et[k]) !== 'prog' && (!pv || t >= pv - 1e-9))) concl.push({ l, lb: l, d: dd, k0: k, obs: xo, hoje: true }); else andam.push({ l, lb: l, ini: '', d: dd, obs: xo, hoje: true }); }
       const pend = [];
       for (const e of E.filter(e => !feita(estado(e, r.et[e.k])))) { const s2 = estado(e, r.et[e.k]), t = ehDia(e, r) ? somaEt(r, e.k) : 0, pv = pvE(e, r);
         if (dEt.has(e.k)) continue;
@@ -3867,7 +3867,7 @@ function dadosRDO(p, o = {}) {
       if (mv.ms.length) {
         const q = mv.ms.reduce((s, x) => s + nn(x.qtd), 0), un = mv.ms[0].un === 'un' ? 'un' : 'm', tot = metrosItem(r), prev = r.mod === 'equip' ? nn(r.ref.qtd) : nn(r.ref.comp), feito = un === 'un' ? tot.u : tot.m;
         { const lp = `Produção +${fm(q)} ${un} (${totT(feito, prev, un)})`, ob = [...new Set(mv.ms.map(x => limpaObs(x.obs)).filter(Boolean))].join('; '), dd = mv.ms.map(x => x.data).sort().pop() || '';
-          if (un === 'un' || (prev && feito >= prev - 0.05)) concl.push({ l: lp, lb: lp, d: dd, obs: ob, hoje: true }); else andam.push({ l: lp, lb: lp, ini: '', d: dd, obs: ob, hoje: true }); }
+          if (un === 'un' ? (!prev || feito >= prev - 0.05) : (prev && feito >= prev - 0.05)) concl.push({ l: lp, lb: lp, d: dd, obs: ob, hoje: true }); else andam.push({ l: lp, lb: lp, ini: '', d: dd, obs: ob, hoje: true }); }
         if (prev && st.k !== 'ok') stTxt = `${fm(feito)} de ${fm(prev)} ${un}`;
         if (un === 'un') prodU += q; else prodM += q;
       }
