@@ -110,6 +110,9 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
 - Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
 
+## Novidades da versão 10.27
+- RDO: nas "Atividades não programadas", cada item mostra o seu desenho de referência ("· ref. ...") quando os itens do grupo têm documentos diferentes (antes só aparecia se todos fossem iguais). E-mail e PDF; texto simples já mostrava.
+
 ## Novidades da versão 10.26
 - RDO: etapa por unidade (poste, placa etc.) só sai "concluída" quando o total chega ao previsto ou é marcada "Feito"; marcada "Parcial" fica "em andamento" (com a obs. do lançamento).
 - RDO: lançamento por unidade sem etapa ("Produção +x un") só sai concluído ao atingir o previsto.

@@ -249,7 +249,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.26';
+const VERSAO_APP = '10.27';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -3287,7 +3287,7 @@ function pdfNP2(doc, MX, y, AD, nova) {
     doc.setDrawColor(...C_LIN); doc.setLineWidth(.2); doc.line(12, y + 5.2, 198, y + 5.2); y += 6.5; doc.setTextColor(...C_INK);
     for (const it of g.itens) {
       if (y > 270) y = nova();
-      y = pdfLines(doc, y + 1.2, [{ segs: [{ t: it.tag, b: 1, fs: 9.5 }, ...(it.desc ? rt(' · ' + it.desc, { c: C_MU, fs: 8 }) : [])] }], o);
+      y = pdfLines(doc, y + 1.2, [{ segs: [{ t: it.tag, b: 1, fs: 9.5 }, ...(it.desc ? rt(' · ' + it.desc, { c: C_MU, fs: 8 }) : []), ...(it.refI ? rt(' · ref. ' + it.refI, { c: C_MU, fs: 7.5 }) : [])] }], o);
       y = pdfLines(doc, y, npLinhas(it, '↳').map(npSegs), o);
       if (AD) y = pdfAtenTag(doc, y + .5, AD, it.tag, nova, 12, 210, 0);
     }
@@ -3803,7 +3803,7 @@ function npEmailHTML(MX, extra) {
   const F = 'font-family:Segoe UI,Arial,Helvetica,sans-serif;', P = `${F}font-size:13px;color:#141414;`, MU = '#6b6b66', LIN = '#e3e3de';
   const dv = (t, ind) => { const m = /^(.*) §(ok|and)§(.*)$/.exec(t); return m ? `<div style="${P}margin:2px 0 0 4px">• ${esc(m[1])} — <b style="color:${m[2] === 'ok' ? '#1c7a3e' : '#9a6a00'}">${esc(m[3])}</b></div>` : `<div style="${P}margin:1px 0 0 ${ind ? 22 : 0}px;color:#57574f">${esc(t)}</div>`; };
   const lin = it => npLinhas(it, '↳').map(t => dv(t, t.startsWith('↳'))).join('');
-  const il = it => `<div style="${P}margin:7px 0 0"><b>${esc(it.tag)}</b>${it.desc ? ` <span style="font-size:12px;color:${MU}">· ${esc(it.desc)}</span>` : ''}</div>${lin(it)}${extra ? extra(it) : ''}`;
+  const il = it => `<div style="${P}margin:7px 0 0"><b>${esc(it.tag)}</b>${it.desc || it.refI ? ` <span style="font-size:12px;color:${MU}">${it.desc ? '· ' + esc(it.desc) : ''}${it.refI ? ' · ref. ' + esc(it.refI) : ''}</span>` : ''}</div>${lin(it)}${extra ? extra(it) : ''}`;
   let h = MX.np.map(g => `<p style="${F}font-size:13px;font-weight:700;color:#141414;margin:14px 0 2px;padding-bottom:3px;border-bottom:1px solid ${LIN}">${esc(g.nome)} <span style="font-weight:400;font-size:12px;color:${MU}">· ${g.itens.length} ${g.itens.length === 1 ? 'item' : 'itens'}${g.ref ? ' · ref. ' + esc(g.ref) : ''}</span></p>${g.itens.map(il).join('')}`).join('');
   if (MX.man.length) h += `<p style="${F}font-size:13px;font-weight:700;color:#141414;margin:14px 0 2px;padding-bottom:3px;border-bottom:1px solid ${LIN}">Lançamentos manuais</p>` + MX.man.map(x => `<div style="${P}margin:7px 0 0"><b>${esc(x.l)}</b> <span style="font-size:12px;color:${MU}">· ${esc(String(x.q))} ${esc(x.un || '')}${x.sub ? ' · ' + esc(x.sub) : ''}</span></div>`).join('');
   return h;
@@ -3820,7 +3820,7 @@ function pdfNP(doc, MX, y, AT, M = 12, W = 210, extra, nova) {
     for (const it of g.itens) {
       if (y > 272) { y = np(); }
       doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(20); doc.text(pdfTxt(it.tag), M + 3, y);
-      const wT = doc.getTextWidth(pdfTxt(it.tag)); if (it.desc) { doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(110); doc.text(pdfTxt(' · ' + it.desc), M + 3 + wT, y); } y += 4.2;
+      const wT = doc.getTextWidth(pdfTxt(it.tag)); if (it.desc || it.refI) { doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(110); doc.text(pdfTxt((it.desc ? ' · ' + it.desc : '') + (it.refI ? ' · ref. ' + it.refI : '')), M + 3 + wT, y); } y += 4.2;
       doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(70);
       for (const s of lin(it).map(npPlano)) { const ls = doc.splitTextToSize(pdfTxt(s), W - 2 * M - 12); for (const l of ls) { if (y > 280) { y = np(); } doc.text(l, M + (s.startsWith('>') ? 9 : 6), y); y += 3.8; } }
       y += 1.8; if (extra) y = extra(it, y);
