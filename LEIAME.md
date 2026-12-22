@@ -1,4 +1,4 @@
-# Controle de Obra · Cluster 8 — versão 10.28
+# Controle de Obra · Cluster 8 — versão 10.29
 
 App web instalável (PWA) para controle de campo de:
 
@@ -109,6 +109,14 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - As etapas e colunas são provisórias: serão ajustadas pelas planilhas de controle da obra.
 - O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
 - Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
+
+## Novidades da versão 10.29
+
+- **Relatórios** (Mais → Relatórios; no notebook, na barra lateral): cadastro de RIR, inspeções de montagem, testes de cabos, calibração, tubing, aterramento/SPDA, topografia e outros. Foto/escaneamento pela câmera ou PDF anexado; nº, tipo, data, laudo (Aprovado, Reprovado com RNC, ou A informar), descrição, TAGs (vários por relatório), fornecedor, NF, quem emitiu e revisão. Em PDF com texto o app sugere nº e data; em foto o usuário digita.
+- **Duplicidade**: nº já cadastrado com outro TAG (adicionar o TAG ao mesmo relatório, cadastrar mesmo assim ou cancelar); reprovado reemitido com o mesmo nº (atualiza o existente); TAG que já tem outro relatório (avisa; mais forte se já houver aprovado do mesmo tipo).
+- **Etapa do TAG**: relatório aprovado de teste de cabos, calibração ou tubing registra o nº e o resultado na etapa correspondente (opção na tela do relatório). A ficha do TAG lista os relatórios dele.
+- **No RDO**: "Selecionar p/ RDO" na lista (ou o interruptor na tela do relatório) escolhe quais relatórios entram, e em que dia. Seção **Status dos relatórios analisados** em todos os RDO (dia, vários dias, período, semana e geral; enxuto e detalhado; e-mail, texto, PDF e Excel, que ganha a aba "Relatórios analisados"). Sem nenhum selecionado, a seção não aparece. Nos RDO de mais de um dia a tabela ganha a coluna Data.
+- **Arquivos** ficam só no aparelho (como as fotos do RDO) e não entram na limpeza de fotos antigas. Botões **Excel do controle** e **ZIP com os arquivos** (cópia de segurança). Os dados do relatório sincronizam; os arquivos não.
 
 ## Novidades da versão 10.28
 

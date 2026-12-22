@@ -249,7 +249,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.28';
+const VERSAO_APP = '10.29';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -693,6 +693,7 @@ function emailRDO(dia, parte) {
   }
   }
   if (parte === 'dia') return out;
+  out += relEmailHTML(dia);
   /* Panorama geral e testes: rosca, como no Início (o que entra é escolhido na tela do RDO) */
   { const PG = panF(panGrupos()), PT = panF(panTestes(dia));
     if (PG.length) out += h2(`Panorama geral da obra · acumulado até ${brData(dia).slice(0, 5)}`) + cardsRoscaEmail(PG);
@@ -978,7 +979,7 @@ function abrir(id, manter) {
   pane.innerHTML = `<div class="ph"><button class="btn sm" id="fechar" type="button" aria-label="Voltar">←</button><h2><span class="tag">${esc(r.ref.tag)}</span></h2><span class="chip ${st.k === 'ok' ? 'ok' : st.k === 'fail' ? 'fail' : st.ini ? 'and' : ''}">${st.k === 'ok' ? 'Concluído' : st.k === 'fail' ? 'Reprovado' : st.ini ? 'Em andamento' : 'Não iniciado'}</span></div>
   <div class="pb">
   ${r.mod === 'cabos' ? `<div class="dexpara"><div><span>DE${r.ref.areaDe ? ' · ' + esc(r.ref.areaDe) : ''}</span><b>${esc(r.ref.origem || '—')}</b></div><i aria-hidden="true">→</i><div><span>PARA${r.ref.areaPara ? ' · ' + esc(r.ref.areaPara) : ''}</span><b>${esc(r.ref.destino || '—')}</b></div></div>${r.ref.formacao ? `<p class="lead" style="font-size:17px;margin-top:8px">${esc(r.ref.formacao)}</p>` : ''}` : `<p class="lead">${esc(String(M.sub(r.ref) || '').split(/\s*·\s*/).filter((x, i, A) => x && A.findIndex(y => norm(y) === norm(x)) === i && norm(x) !== norm(r.ref.tag) && norm(x) !== norm(OBRA)).join(' · '))}</p>`}
-  <p class="sub" style="margin:6px 0 10px">${esc(M.sub2(r.ref))}</p>${atenNaFicha(r)}
+  <p class="sub" style="margin:6px 0 10px">${esc(M.sub2(r.ref))}</p>${atenNaFicha(r)}${relNaFicha(r)}
   <div class="prog"><div class="trk"><i class="a" style="width:${pct(st.n, st.tot)}%"></i></div><span class="num">${st.n} de ${st.tot} etapas${st.na ? ` <span class="note">(${st.na} N/A não contam)</span>` : ''}</span></div>
   ${st.k !== 'ok' ? `<p class="note">Falta: ${esc(pendentes(r).map(e => cE(e, r)).join(', '))}</p>` : ''}
   ${pode('editar') ? `<div class="dlanc${dLanc() !== hoje() ? ' ret' : ''}"><label><span>Data dos lançamentos</span><input type="date" id="dLanc" value="${dLanc()}" max="${hoje()}"></label>${dLanc() !== hoje() ? `<p><b>Retroativo:</b> Feito, Em andamento e metros entram com a data de <b>${brData(dLanc())}</b> e não aparecem no RDO de hoje. <button type="button" class="lnk" id="dlHoje">Voltar para hoje</button></p>` : '<p class="note">Para lançar o que já foi feito antes, escolha a data real aqui antes de marcar as etapas.</p>'}</div>` : ''}
@@ -992,6 +993,7 @@ function abrir(id, manter) {
   $('#fechar').onclick = fechar;
   if ($('#dLanc')) $('#dLanc').onchange = e => { const v = e.target.value; S.dLanc = v && v < hoje() ? v : ''; if (v > hoje()) toast('Não dá para lançar com data futura'); abrir(id, true); };
   if ($('#dlHoje')) $('#dlHoje').onclick = () => { S.dLanc = ''; abrir(id, true); };
+  for (const a of pane.querySelectorAll('[data-relf]')) a.onclick = ev => { ev.preventDefault(); S.relId = a.dataset.relf; fechar(); if (location.hash === '#relats') vRelats(); else location.hash = 'relats'; };
   for (const a of pane.querySelectorAll('[data-atf]')) a.onclick = ev => { ev.preventDefault(); S.atenAbrir = a.dataset.atf; fechar(); if (location.hash === '#aten') { S.atenId = S.atenAbrir; S.atenAbrir = ''; render(); } else location.hash = 'aten'; };
   for (const box of pane.querySelectorAll('.stp')) {
     const k = box.dataset.k, et = M.etapas.find(x => x.k === k);
@@ -1352,6 +1354,7 @@ function textoRDO(dia) {
   if (TT.length) { L.push('TESTES E CALIBRAÇÕES'); for (const t of TT) L.push(`- ${t.l}: ${t.aprov} aprovados, ${t.anal} em análise, ${t.reprov} reprovados, ${t.pend} a executar${t.dia ? ` (${t.dia} ${ND})` : ''}`); L.push(''); }
   const RP = resumoP(dia);
   if (RP.ps.length) { L.push('PENDÊNCIAS'); L.push(`${RP.ab.length} abertas (${PEND.prior.map(p => `${RP.porP[p]} ${p.toLowerCase()}`).join(', ')}) · ${RP.co.length} concluídas · ${ND}: ${RP.novas} novas, ${RP.fechadas} concluídas`); for (const r of RP.ab.filter(r => r.ref.prioridade === 'Alta').slice(0, 15)) L.push(`- [Alta] ${r.ref.tag ? r.ref.tag + ': ' : ''}${r.ref.titulo}`); }
+  L.push(...relTexto(dia));
   L.push(...atenTexto(atenDoPeriodo(dia), dia));
   { const F2 = fotosRDO(dia, atenDoPeriodo(dia)), n = F2.ger.length + F2.at.length; if (n) L.push('', fotosLinha(n)); }
   return L.join('\n').trim();
@@ -1654,6 +1657,14 @@ async function gerarXlsx(dia, share) {
       td(P, r, 5, ult ? `${c.res ? 'Resolvido' : 'Tratativa'} · ${brData(ult.data)}: ${ult.texto || ''}` : '—'); td(P, r, 6, c.res ? 'Resolvido' : 'Em aberto', { al: 'center', b: 1, c: c.res ? '1F7A3A' : 'C0261B', bg: c.res ? 'E3F3E7' : 'FBE5E3' }); P.ht[r] = 42; }
     P.freeze = [rp + 1, 0]; P.titulos = [rp + 1, rp + 1];
   }
+  { const LR = relsRDO(dia); if (LR.length) {
+    const P = X.sheet('Relatórios analisados'), mu = relMulti(dia); cab(P, mu ? 6 : 5, `${REL_TITULO} · ${OBRA}`);
+    const cl = [...(mu ? [['Data', 11]] : []), ['Nº do relatório', 30], ['Tipo', 22], ['Descrição / TAG', 44], ['Fornecedor · NF', 28], ['Laudo', 22]];
+    cl.forEach(([, w], i) => P.w(i + 1, w)); r = 6;
+    cl.forEach(([t], j) => th(P, r, j + 1, t, { al: 'left' })); const rp = r;
+    for (const x of LR) { r++; let c = 1; if (mu) td(P, r, c++, dm(relDiaRDO(x)), { al: 'center' }); td(P, r, c++, x.ref.num, { b: 1 }); td(P, r, c++, REL_NOME[x.ref.tipo] || ''); td(P, r, c++, relDesc(x)); td(P, r, c++, relForn(x)); td(P, r, c++, relLaudoTxt(x), { al: 'center', b: 1, c: relCorL(x).slice(1).toUpperCase() }); P.ht[r] = 24; }
+    P.freeze = [rp + 1, 0]; P.titulos = [rp + 1, rp + 1];
+  } }
   /* Uma aba por atividade: uma coluna por etapa */
   for (const m of mods) {
     const M = MODS[m], rs = doMod(m).sort(porTag); if (!rs.length) continue;
@@ -1955,6 +1966,7 @@ async function gerarPdf(dia, comPend, share) {
   if (comPend) for (const m of modsAtivos()) {
     const M = MODS[m], rs = doMod(m).filter(r => status(r).k !== 'ok').sort(porTag); if (!rs.length) continue;
     nova(); y = pdfH2(doc, y, `${M.nome} - pendências por TAG`, { nova }); y = pdfTable(doc, y - 3, { nova, cols: [{ h: 'TAG', w: 34 }, { h: m === 'cabos' ? 'DE → PARA' : 'Descrição', w: 48 }, { h: 'Etapas', a: 'r', w: 14 }, { h: 'Falta' }, { h: 'Observações', w: 42 }], rows: rs.map(r => { const st = status(r); return { cells: [{ lines: [[{ t: r.ref.tag, b: 1 }]] }, { lines: [rt(M.sub(r.ref), { c: C_MU, fs: 8 })] }, `${st.n}/${st.tot}`, pendentes(r).map(e => cE(e, r)).join(', '), M.etapas.map(e => r.et[e.k] && r.et[e.k].obs ? `${e.c}: ${r.et[e.k].obs}` : '').filter(Boolean).join(' | ')] }; }) }); }
+  y = relPdf(doc, y, dia, nova);
   /* fim: panorama, testes, pendências, ritmo, pontos de atenção */
   { const PG = panF(panGrupos()), PT = panF(panTestes(dia));
     if (PG.length) { y = pdfH2(doc, y, `Panorama geral da obra · acumulado até ${brData(dia).slice(0, 5)}`, { nova }); y = pdfRoscasE(doc, PG, y - 3, nova); }
@@ -2176,7 +2188,7 @@ function docModal(num) {
 }
 
 function vMais() {
-  const L = [...(pode('editar') ? [['#msg', 'Lançar por mensagem', 'Cole o avanço mandado no WhatsApp e lance vários itens de uma vez']] : []), ['#aten', 'Pontos de atenção', 'Avisos ao gestor com tratativas e resolução; saem no RDO'], ['#pend', 'Pendências', 'Pendências automáticas e cadastradas, com exportação'], ['#prog', 'Programação × executado', 'Programação semanal da contratada, aderência e atividades fora da programação'], ['#docs', 'Documentos de referência', 'Plantas e listas usadas nos itens, revisão do levantamento e aviso de revisão nova'], ['#itens', 'Itens por atividade', 'Cabos, instrumentos, infraestrutura, equipamentos, aterramento, SPDA, iluminação, fibra óptica e CFTV'], ['#obras', 'Minhas obras', 'Situação de cada obra, trocar de obra ou criar uma nova'], ['#obra', 'Dados da obra', 'Cliente e contratada (aparecem no RDO)'], ...(pode('admin') ? [['#importar', 'Importar listas', 'Listas de cabos e de instrumentos da obra']] : []), ['#ajustes', 'Ajustes', 'Equipe, integrantes, logo e cópia de segurança']];
+  const L = [...(pode('editar') ? [['#msg', 'Lançar por mensagem', 'Cole o avanço mandado no WhatsApp e lance vários itens de uma vez']] : []), ['#relats', 'Relatórios', 'RIR, inspeções, testes e calibração: cadastro por foto ou PDF; você escolhe quais entram no RDO'], ['#aten', 'Pontos de atenção', 'Avisos ao gestor com tratativas e resolução; saem no RDO'], ['#pend', 'Pendências', 'Pendências automáticas e cadastradas, com exportação'], ['#prog', 'Programação × executado', 'Programação semanal da contratada, aderência e atividades fora da programação'], ['#docs', 'Documentos de referência', 'Plantas e listas usadas nos itens, revisão do levantamento e aviso de revisão nova'], ['#itens', 'Itens por atividade', 'Cabos, instrumentos, infraestrutura, equipamentos, aterramento, SPDA, iluminação, fibra óptica e CFTV'], ['#obras', 'Minhas obras', 'Situação de cada obra, trocar de obra ou criar uma nova'], ['#obra', 'Dados da obra', 'Cliente e contratada (aparecem no RDO)'], ...(pode('admin') ? [['#importar', 'Importar listas', 'Listas de cabos e de instrumentos da obra']] : []), ['#ajustes', 'Ajustes', 'Equipe, integrantes, logo e cópia de segurança']];
   V.innerHTML = `<div class="h"><div><h1>Mais</h1><p class="sub">${esc(OBRA)}</p></div></div><div class="list">${L.map(([h, t, d]) => `<a class="it" href="${h}" style="text-decoration:none;color:inherit"><span><b>${t}</b><span class="d">${d}</span></span><span class="seta">›</span></a>`).join('')}</div>`;
 }
 
@@ -2792,7 +2804,7 @@ async function entrar(url, codigo, nome) {
 function naAuto() { const o = {}; for (const r of S.recs.values()) { if (!vivo(r) || !MODS[r.mod]) continue; for (const [k, e] of Object.entries(r.et || {})) if (e && e.st === 'na' && e.auto) { (o[r.mod] = o[r.mod] || { n: 0, it: new Set() }).n++; o[r.mod].it.add(r.id); } } return o; }
 const addD = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
 function cardFotos() {
-  const n = S.fotos.length, mb = S.fotos.reduce((a, f) => a + (f.src || '').length * 0.75, 0) / 1048576, lim = addD(hoje(), -60), vel = S.fotos.filter(f => f.dia < lim).length;
+  const FT = S.fotos.filter(f => !String(f.ref).startsWith('rel:')), n = FT.length, mb = FT.reduce((a, f) => a + (f.src || '').length * 0.75, 0) / 1048576, lim = addD(hoje(), -60), vel = FT.filter(f => f.dia < lim).length;
   return `<section class="card" style="margin-top:16px"><h2 style="font-size:20px;margin-bottom:6px">Fotos neste aparelho</h2><p class="sub" style="margin-bottom:10px">${n ? `${n} foto${n === 1 ? '' : 's'} · cerca de ${fmt(mb, 1)} MB. Ficam só neste aparelho e entram no PDF do RDO.` : 'Nenhuma foto guardada.'}</p>${vel ? `<button class="btn del" id="ftLimpa" type="button">Apagar as ${vel} foto(s) com mais de 60 dias</button>` : ''}</section>`;
 }
 function cardNA() {
@@ -2828,7 +2840,7 @@ function vAjustes() {
    <div class="row"><label class="btn">${logoRDO() ? 'Trocar logo' : 'Escolher arquivo do logo'}<input id="lgArq" type="file" accept="image/png,image/jpeg" hidden></label>${logoRDO() ? '<button class="btn sm del" id="lgDel" type="button">Remover logo</button>' : ''}</div></section>` : ''}
   ${pode('admin') ? `<section class="card" style="margin-top:16px"><h2 style="font-size:20px;margin-bottom:6px">Exemplo e limpeza</h2><div class="row"><button class="btn" id="exA" type="button">Carregar exemplo</button><button class="btn" id="exR" type="button">Remover itens de exemplo</button><button class="btn del" id="zera" type="button">Apagar dados deste aparelho</button></div></section>` : ''}
   <p class="note" style="margin-top:14px">Versão ${VERSAO_APP} · dados guardados no aparelho e enviados ao servidor da equipe quando houver sinal.</p>`;
-  if ($('#ftLimpa')) $('#ftLimpa').onclick = () => confirmar('Apagar deste aparelho as fotos com mais de 60 dias? Os PDFs já enviados não mudam.', 'Apagar', async () => { const lim = addD(hoje(), -60), ids = S.fotos.filter(f => f.dia < lim).map(f => f.id); S.fotos = S.fotos.filter(f => f.dia >= lim); await fdb.del(ids); toast(ids.length + ' foto(s) apagada(s)'); vAjustes(); });
+  if ($('#ftLimpa')) $('#ftLimpa').onclick = () => confirmar('Apagar deste aparelho as fotos com mais de 60 dias? Os PDFs já enviados não mudam.', 'Apagar', async () => { const lim = addD(hoje(), -60), velha = f => f.dia < lim && !String(f.ref).startsWith('rel:'), ids = S.fotos.filter(velha).map(f => f.id); S.fotos = S.fotos.filter(f => !velha(f)); await fdb.del(ids); toast(ids.length + ' foto(s) apagada(s)'); vAjustes(); });
   if ($('#naLimpa')) $('#naLimpa').onclick = () => { const ms = [...document.querySelectorAll('[data-nam]:checked')].map(c => c.dataset.nam); if (!ms.length) return toast('Marque ao menos uma atividade'); confirmar('Desmarcar todas as etapas N/A automáticas? Elas voltam a ficar pendentes para toda a equipe.', 'Desmarcar', () => { const n = limpaNA(ms); toast(n + ' etapas desmarcadas'); vAjustes(); }); };
   const on = (id, fn) => { const el = $('#' + id); if (el) el.onclick = fn; };
   on('aEntrar', async () => { const b = $('#aEntrar'); b.disabled = true; b.textContent = 'Entrando…';
@@ -3518,6 +3530,7 @@ function pdfFimComum(doc, y, D, AD, nova) {
   const Pp = D.semana ? D.semana.pw : D.p;
   if ((D.pendL || []).length) y = pdfPendE(doc, y, D.pendL, nova);
   y = pdfAtenOrf(doc, y, AD, nova);
+  y = relPdf(doc, y, Pp, nova);
   { const LA = AD.geral; if (LA.length) y = pdfAtenGeral(doc, y, LA, AD.p, nova, AD.st.inline.size); else if (AD.st.inline.size) y = pdfNota(doc, y, `${AD.st.inline.size} ponto(s) de atenção aparecem junto das atividades acima.`, { nova, fs: 8 }); }
   if (D.curva && D.curva.tot) y = pdfCurvaE(doc, y, D.curva, nova);
   { const PG = panF(D.pan), PT = panF(D.tst);
@@ -3633,6 +3646,282 @@ function vAtenDet(r) {
   if ($('#atRes')) $('#atRes').onclick = () => { if (!tx()) return toast('Escreva o que resolveu'); salvaEt('res', { st: 'res', data: $('#atDt').value || hoje(), texto: tx() }); toast('Ponto de atenção resolvido'); };
   if ($('#atReab')) $('#atReab').onclick = () => salvaEt('res', { st: '' });
   if ($('#atDel')) $('#atDel').onclick = () => confirmar('Excluir este ponto de atenção? Ele sai do app de toda a equipe e dos próximos RDOs.', 'Excluir', () => { const o = S.recs.get(r.id); o.ref = { ...o.ref, _del: 1 }; o.refAt = Date.now(); tocar(o); S.atenId = ''; toast('Ponto de atenção excluído'); vAten(); });
+}
+/* ================= CONTROLE DE RELATÓRIOS (RIR, inspeções, testes, calibração) =================
+   Cada relatório é um registro 'rel' (os dados sincronizam). Os arquivos (fotos e PDFs) ficam só neste aparelho,
+   no mesmo armazenamento das fotos do RDO, com ref = id do relatório. O que for marcado entra no RDO. */
+const REL_TIPOS = [['rir', 'RIR · Recebimento'], ['mont', 'Inspeção de montagem'], ['teste', 'Teste de cabos'], ['calib', 'Calibração'], ['tubing', 'Teste de tubing'], ['aterr', 'Aterramento / SPDA'], ['topo', 'Topografia'], ['outros', 'Outros']];
+const REL_NOME = Object.fromEntries(REL_TIPOS);
+const REL_GRP = [['', 'Todos'], ['rir', 'RIR'], ['mont', 'Inspeção'], ['teste,tubing,aterr', 'Testes'], ['calib', 'Calibração'], ['topo,outros', 'Outros']];
+const REL_LIG = { teste: ['cabos', 'teste', 'Cabo testado'], calib: ['instr', 'calib', 'Calibração do instrumento'], tubing: ['instr', 'ttub', 'Teste da linha de processo (tubing)'] };
+const REL_TITULO = 'Status dos relatórios analisados';
+const RQ = { t: '', g: '', sel: false, marc: new Set(), dia: '' };
+const relatos = () => [...S.recs.values()].filter(r => r.mod === 'rel' && vivo(r));
+const relNum = v => String(v || '').toUpperCase().replace(/\s+/g, '').replace(/[–—]/g, '-');
+const relLaudoTxt = r => r.ref.laudo === 'Aprovado' ? 'Aprovado' : r.ref.laudo === 'Reprovado' ? 'Reprovado' + (r.ref.rnc ? ' · RNC nº ' + r.ref.rnc : '') : 'A informar';
+const relCorL = r => r.ref.laudo === 'Aprovado' ? '#1f7a3a' : r.ref.laudo === 'Reprovado' ? '#c0261b' : '#6b6b66';
+const relDesc = r => r.ref.rdoTxt || [r.ref.desc, (r.ref.tags || []).join(', ')].filter(Boolean).join(' · ') || '—';
+const relForn = r => [r.ref.forn, r.ref.nf ? 'NF ' + r.ref.nf : ''].filter(Boolean).join(' · ') || '—';
+const relDiaRDO = r => r.ref.rdoDia || r.ref.data || '';
+const relArqs = id => S.fotos.filter(f => f.ref === id).sort((a, b) => a.at - b.at);
+/* Relatórios marcados para o RDO do período (dia, vários dias, período, semana ou geral) */
+function relsRDO(p) {
+  const ds = diasP(p), fim = fimP(p);
+  return relatos().filter(r => r.ref.rdo && relDiaRDO(r) && (ds ? ds.includes(relDiaRDO(r)) : relDiaRDO(r) <= fim))
+    .sort((a, b) => relDiaRDO(a).localeCompare(relDiaRDO(b)) || String(a.ref.num).localeCompare(String(b.ref.num)));
+}
+const relMulti = p => { const ds = diasP(p); return !ds || ds.length > 1; };
+function relEmailHTML(p) {
+  const L = relsRDO(p); if (!L.length) return '';
+  const F = 'font-family:Segoe UI,Arial,Helvetica,sans-serif;', MU = '#6b6b66', LIN = '#e3e3de', mu = relMulti(p);
+  const th = t => `<th style="${F}font-size:11px;color:${MU};text-align:left;font-weight:600;padding:6px 8px;border-bottom:2px solid #141414">${t}</th>`;
+  const td = (t, x = '') => `<td style="${F}font-size:13px;color:#141414;padding:7px 8px;border-bottom:1px solid ${LIN};vertical-align:top;${x}">${t}</td>`;
+  return `<p style="${F}font-size:17px;font-weight:700;color:#141414;margin:22px 0 8px;border-left:5px solid #141414;padding-left:8px">${REL_TITULO} <span style="font-weight:400;color:${MU}">· ${L.length}</span></p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${mu ? th('Data') : ''}${th('Nº do relatório')}${th('Tipo')}${th('Descrição / TAG')}${th('Fornecedor · NF')}${th('Laudo')}</tr>${L.map(r => `<tr>${mu ? td(esc(dm(relDiaRDO(r))), 'white-space:nowrap') : ''}${td(`<b>${esc(r.ref.num)}</b>`)}${td(esc(REL_NOME[r.ref.tipo] || ''))}${td(esc(relDesc(r)))}${td(esc(relForn(r)), `color:${MU};`)}${td(`<b style="color:${relCorL(r)}">${esc(relLaudoTxt(r))}</b>`)}</tr>`).join('')}</table>`;
+}
+function relTexto(p) {
+  const L = relsRDO(p); if (!L.length) return [];
+  const mu = relMulti(p);
+  return ['', `${REL_TITULO.toUpperCase()} (${L.length})`, ...L.map(r => `- ${mu ? dm(relDiaRDO(r)) + ' · ' : ''}Nº ${r.ref.num} - ${REL_NOME[r.ref.tipo] || ''} - ${relDesc(r)}${relForn(r) !== '—' ? ' - ' + relForn(r) : ''} - ${relLaudoTxt(r)}`)];
+}
+function relPdf(doc, y, p, nova) {
+  const L = relsRDO(p); if (!L.length) return y;
+  const mu = relMulti(p);
+  y = pdfH2(doc, y, `${REL_TITULO} · ${L.length}`, { nova });
+  return pdfTable(doc, y - 3, {
+    nova, fs: 8, cols: [...(mu ? [{ h: 'Data', w: 13 }] : []), { h: 'Nº do relatório', w: 44 }, { h: 'Tipo', w: 28 }, { h: 'Descrição / TAG' }, { h: 'Fornecedor · NF', w: 32 }, { h: 'Laudo', w: 26 }],
+    rows: L.map(r => ({ cells: [...(mu ? [dm(relDiaRDO(r))] : []), { lines: [[{ t: String(r.ref.num), b: 1 }]] }, REL_NOME[r.ref.tipo] || '', relDesc(r), { lines: [[{ t: relForn(r), c: C_MU }]] }, { lines: [[{ t: relLaudoTxt(r), b: 1, c: rgbH(relCorL(r)) }]] }] }))
+  });
+}
+/* ---- arquivos ---- */
+function reduzDoc(file) { return new Promise(ok => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { const k = Math.min(1, 2200 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok({ src: c.toDataURL('image/jpeg', 0.82), w: c.width, h: c.height }); }; im.onerror = () => { URL.revokeObjectURL(u); ok(null); }; im.src = u; }); }
+async function relAddArqs(files, id, dia) {
+  let n = 0;
+  for (const f of files) {
+    const pdf = /pdf/i.test(f.type) || /\.pdf$/i.test(f.name || '');
+    let o;
+    if (pdf) { const src = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(''); fr.readAsDataURL(f); }); if (!src) continue; o = { src, tipo: 'pdf', nome: f.name || 'relatorio.pdf' }; }
+    else { const x = await reduzDoc(f); if (!x) continue; o = { ...x, tipo: 'img', nome: f.name || 'foto.jpg' }; }
+    const rec = { id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), obra: OB.atual, ref: id, dia, leg: '', rdo: false, ...o, at: Date.now(), by: S.cfg.user };
+    S.fotos.push(rec); await fdb.put(rec); n++;
+  }
+  return n;
+}
+/* Leitura do PDF com texto: sugere nº, tipo e data (o que não vier, o usuário digita). Foto/escaneado: sem leitura. */
+async function relLer(file) {
+  try {
+    const L = await pdfLinhas(await file.arrayBuffer()), txt = L.map(l => l.map(c => c.s).join(' ')).join('\n');
+    const m = /26-25-08-([A-Z]{2,4})-[A-Z]{2}-\d{4}-\d{3}/.exec(txt.toUpperCase().replace(/\s*-\s*/g, '-'));
+    const d = /\b(\d{2})\/(\d{2})\/(\d{4})\b/.exec(txt);
+    return { num: m ? m[0] : '', tipo: m ? ({ RIR: 'rir', RIE: 'mont' }[m[1]] || '') : '', data: d ? `${d[3]}-${d[2]}-${d[1]}` : '' };
+  } catch (e) { return null; }
+}
+const dataUrlBlob = async src => (await fetch(src)).blob();
+async function relAbreArq(f) {
+  const nome = f.nome || (f.tipo === 'pdf' ? 'relatorio.pdf' : 'relatorio.jpg'), blob = await dataUrlBlob(f.src), url = URL.createObjectURL(blob), ed = pode('editar');
+  modal(`<h3 style="word-break:break-all">${esc(nome)}</h3>${f.tipo === 'pdf' ? `<p class="note">PDF guardado neste aparelho.</p><a class="btn pri" style="display:block;text-align:center;text-decoration:none" href="${url}" target="_blank" rel="noopener">Abrir PDF</a>` : `<img src="${f.src}" alt="${esc(nome)}" style="width:100%;border-radius:8px">`}
+   <div class="row" style="margin-top:10px"><button class="btn" type="button" id="aaSh">Compartilhar</button><button class="btn" type="button" id="aaDl">Baixar</button>${ed ? '<button class="btn del" type="button" id="aaDel">Apagar</button>' : ''}<button class="btn" type="button" data-x>Fechar</button></div>`);
+  $('#aaSh').onclick = () => entregar(blob, nome, true);
+  $('#aaDl').onclick = () => entregar(blob, nome, false);
+  if ($('#aaDel')) $('#aaDel').onclick = () => confirmar('Apagar este arquivo deste aparelho?', 'Apagar', async () => { S.fotos = S.fotos.filter(x => x.id !== f.id); await fdb.del(f.id); toast('Arquivo apagado'); render(); });
+}
+/* ---- etapa do TAG: relatório aprovado registra o resultado na etapa correspondente ---- */
+function relAplicaEtapa(rec) {
+  const L = REL_LIG[rec.ref.tipo]; if (!L || rec.ref.laudo !== 'Aprovado' || rec.ref.ligar === false || !(rec.ref.tags || []).length) return;
+  const [m, k] = L; const et = MODS[m].etapas.find(e => e.k === k); let n = 0, pul = 0;
+  for (const t of rec.ref.tags) for (const r of doMod(m)) {
+    if (!tagCasa(t, r.ref.tag) || !valeE(et, r)) continue;
+    const ex = r.et[k];
+    if (ex && ex.st === 'ok' && ex.res === 'Aprovado' && ex.cert && ex.cert !== rec.ref.num) { pul++; continue; }
+    r.et[k] = { ...(ex || {}), st: 'ok', data: rec.ref.data, cert: rec.ref.num, res: 'Aprovado', at: Date.now(), by: S.cfg.user }; tocar(r); n++;
+  }
+  if (n || pul) toast(`${n ? `Etapa "${L[2]}" registrada em ${n} item(ns)` : ''}${pul ? `${n ? ' · ' : ''}${pul} já tinha(m) outro relatório aprovado` : ''}`, 4500);
+}
+function relOpcoes(titulo, html, ops) {
+  modal(`<h3>${esc(titulo)}</h3><p>${html}</p><div style="display:flex;flex-direction:column;gap:8px">${ops.map((o, i) => `<button class="btn ${o[1]}" type="button" data-op="${i}" style="width:100%">${esc(o[0])}</button>`).join('')}</div>`);
+  ops.forEach((o, i) => { $(`#mbox [data-op="${i}"]`).onclick = () => { fechaModal(); o[2](); }; });
+}
+const relTagsTxt = r => (r.ref.tags || []).length ? (r.ref.tags || []).join(', ') : 'nenhum TAG';
+/* ---- lista ---- */
+function relCard(r, sel) {
+  const rf = r.ref, n = relArqs(r.id).length, c = relCorL(r);
+  return `<div class="rlc" data-rl="${esc(r.id)}" ${sel ? `style="${RQ.marc.has(r.id) ? 'border-color:#141414;' : ''}"` : ''}>
+   ${sel ? `<span class="rlk${RQ.marc.has(r.id) ? ' on' : ''}" aria-hidden="true">${RQ.marc.has(r.id) ? '✓' : ''}</span>` : ''}
+   <span class="rll" style="color:${c};background:${c}1a">${esc(relLaudoTxt(r))}</span><div class="rln">${esc(rf.num)}</div>
+   <div class="note" style="margin-top:2px">${esc(REL_NOME[rf.tipo] || '')}${rf.desc ? ' · ' + esc(rf.desc) : ''} · ${esc(brData(rf.data))}</div>
+   ${(rf.tags || []).length ? `<div>${rf.tags.slice(0, 6).map(t => `<span class="rlt">${esc(t)}</span>`).join('')}${rf.tags.length > 6 ? `<span class="note"> +${rf.tags.length - 6}</span>` : ''}</div>` : ''}
+   <div class="note" style="margin-top:4px">${n ? `📎 ${n} arquivo${n === 1 ? '' : 's'}` : 'sem arquivo'}${rf.rdo ? ` · <b style="color:#0f2a4a">No RDO de ${esc(dm(relDiaRDO(r)))}</b>` : ''}</div></div>`;
+}
+function vRelats() {
+  const sel0 = S.relId && S.recs.get(S.relId);
+  if (S.relNovo || vivo(sel0)) return vRelatForm();
+  const ed = pode('editar'), h = hoje(); if (!RQ.dia) RQ.dia = S.dia || h;
+  const t = norm(RQ.t), gs = RQ.g ? RQ.g.split(',') : null;
+  const L = relatos().filter(r => (!gs || gs.includes(r.ref.tipo)) && (!t || norm([r.ref.num, r.ref.desc, r.ref.forn, r.ref.nf, r.ref.emissor, (r.ref.tags || []).join(' ')].join(' ')).includes(t) || compacto(r.ref.num).includes(compacto(RQ.t)))).sort((a, b) => (b.ref.data || '').localeCompare(a.ref.data || '') || String(b.ref.num).localeCompare(String(a.ref.num)));
+  const tot = relatos(), ap = tot.filter(r => r.ref.laudo === 'Aprovado').length, rp = tot.filter(r => r.ref.laudo === 'Reprovado').length;
+  V.innerHTML = `<div class="h"><div><h1>Relatórios</h1><p class="sub">${tot.length ? `${tot.length} cadastrado${tot.length === 1 ? '' : 's'} · ${ap} aprovado${ap === 1 ? '' : 's'} · ${rp} reprovado${rp === 1 ? '' : 's'} · ${tot.length - ap - rp} sem laudo` : 'RIR, inspeções, testes e calibrações'}</p></div>${tot.length ? `<button class="btn sm" type="button" id="rlSel" aria-pressed="${RQ.sel}">${RQ.sel ? 'Sair da seleção' : 'Selecionar p/ RDO'}</button>` : ''}</div>
+  ${ed ? '<button class="btn pri" type="button" id="rlNovo" style="width:100%;margin-bottom:10px">＋ Cadastrar relatório (foto ou PDF)</button>' : ''}
+  <input class="inp" id="rlQ" type="search" placeholder="Buscar nº, TAG ou descrição" value="${esc(RQ.t)}" style="width:100%">
+  <div class="chips" style="justify-content:flex-start;margin:10px 0">${REL_GRP.map(([k, n]) => `<button type="button" class="chip" data-rg="${k}" aria-pressed="${RQ.g === k}" style="${RQ.g === k ? 'background:#0f2a4a;color:#fff;border-color:#0f2a4a' : ''}">${n}</button>`).join('')}</div>
+  ${RQ.sel ? '<p class="note" style="margin:0 0 8px">Marque os relatórios que devem aparecer no RDO.</p>' : ''}
+  ${L.length ? L.map(r => relCard(r, RQ.sel)).join('') : `<p class="note">${tot.length ? 'Nenhum relatório com esse filtro.' : 'Nenhum relatório cadastrado ainda. Toque em "Cadastrar relatório" para tirar foto ou anexar o PDF.'}</p>`}
+  ${RQ.sel ? `<div class="rlb"><div style="font-size:14px;margin-bottom:6px"><b>${RQ.marc.size} selecionado${RQ.marc.size === 1 ? '' : 's'}</b> · RDO do dia <input type="date" id="rlDia" value="${esc(RQ.dia)}" style="font:inherit;border:1.5px solid var(--con);border-radius:6px;padding:2px 6px"></div><button class="btn pri" type="button" id="rlInc" style="width:100%">Incluir no RDO</button></div>` : ''}
+  ${tot.length ? `<div class="row" style="margin-top:16px"><button class="btn" type="button" id="rlXl">Excel do controle</button><button class="btn" type="button" id="rlZip">ZIP com os arquivos</button></div><p class="note" style="margin-top:6px">Os arquivos (fotos e PDFs) ficam só neste aparelho. O ZIP serve de cópia de segurança.</p>` : ''}`;
+  if ($('#rlNovo')) $('#rlNovo').onclick = () => { S.relNovo = { id: 'rel:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }; vRelats(); window.scrollTo(0, 0); };
+  $('#rlQ').oninput = e => { RQ.t = e.target.value; clearTimeout(vRelats.t); vRelats.t = setTimeout(() => { const p = e.target.selectionStart; vRelats(); const q = $('#rlQ'); q.focus(); q.setSelectionRange(p, p); }, 250); };
+  for (const b of V.querySelectorAll('[data-rg]')) b.onclick = () => { RQ.g = b.dataset.rg; vRelats(); };
+  if ($('#rlSel')) $('#rlSel').onclick = () => { RQ.sel = !RQ.sel; if (RQ.sel) RQ.marc = new Set(relatos().filter(r => r.ref.rdo && relDiaRDO(r) === RQ.dia).map(r => r.id)); vRelats(); };
+  for (const c of V.querySelectorAll('[data-rl]')) c.onclick = () => { const id = c.dataset.rl; if (RQ.sel) { RQ.marc.has(id) ? RQ.marc.delete(id) : RQ.marc.add(id); vRelats(); } else { S.relId = id; vRelats(); window.scrollTo(0, 0); } };
+  if ($('#rlDia')) $('#rlDia').onchange = e => { RQ.dia = e.target.value || hoje(); RQ.marc = new Set(relatos().filter(r => r.ref.rdo && relDiaRDO(r) === RQ.dia).map(r => r.id)); vRelats(); };
+  if ($('#rlInc')) $('#rlInc').onclick = () => {
+    if (!ed) return toast('Seu perfil é de consulta');
+    let n = 0;
+    for (const r of relatos()) {
+      const on = RQ.marc.has(r.id), ja = r.ref.rdo && relDiaRDO(r) === RQ.dia;
+      if (on && !ja) { r.ref = { ...r.ref, rdo: 1, rdoDia: RQ.dia }; r.refAt = Date.now(); tocar(r); n++; }
+      else if (!on && ja) { r.ref = { ...r.ref, rdo: 0 }; r.refAt = Date.now(); tocar(r); n++; }
+    }
+    toast(`RDO de ${brData(RQ.dia)}: ${RQ.marc.size} relatório${RQ.marc.size === 1 ? '' : 's'} marcado${RQ.marc.size === 1 ? '' : 's'}`, 3500); RQ.sel = false; vRelats();
+  };
+  if ($('#rlXl')) $('#rlXl').onclick = async e => { const b = e.target; b.disabled = true; try { await relXlsx(); } catch (x) { toast('Não foi possível gerar o Excel', 4000); } b.disabled = false; };
+  if ($('#rlZip')) $('#rlZip').onclick = async e => { const b = e.target; b.disabled = true; b.textContent = 'Gerando…'; try { await relZip(); } catch (x) { toast('Não foi possível gerar o ZIP', 4000); } b.disabled = false; b.textContent = 'ZIP com os arquivos'; };
+}
+/* ---- cadastro e ficha do relatório ---- */
+function vRelatForm() {
+  const novo = !!S.relNovo, r = novo ? null : S.recs.get(S.relId), id = novo ? S.relNovo.id : r.id, ed = pode('editar');
+  const rf = S.relTmp && S.relTmp.id === id ? S.relTmp.rf : (novo ? {} : r.ref), dis = ed ? '' : 'disabled';
+  const arq = relArqs(id), h = hoje(), tipoSel = rf.tipo || 'rir', laudo = rf.laudo || '';
+  const dia = rf.data || '';
+  V.innerHTML = `<p style="margin:0 0 8px"><button class="btn sm" id="rfVolta" type="button">‹ Relatórios</button></p>
+  <h1 style="font-size:24px">${novo ? 'Novo relatório' : esc(rf.num)}</h1>
+  ${!novo ? `<p class="note">Cadastrado${rf.criadoPor ? ' por ' + esc(rf.criadoPor) : ''}${rf.reem ? ` · reemitido ${rf.reem}×` : ''}</p>` : ''}
+  <section class="card" style="margin-top:10px"><b>Arquivos</b>
+   ${ed ? `<div class="row" style="margin-top:8px"><label class="btn pri" style="cursor:pointer;flex:1;text-align:center">📷 Tirar foto / escanear<input type="file" accept="image/*" capture="environment" hidden id="rfCam"></label><label class="btn" style="cursor:pointer;flex:1;text-align:center">📎 Anexar PDF ou imagem<input type="file" accept="image/*,application/pdf" multiple hidden id="rfAnx"></label></div>` : ''}
+   ${arq.length ? `<div class="chips" style="justify-content:flex-start;margin-top:8px">${arq.map((f, i) => `<button type="button" class="chip" data-af="${esc(f.id)}" style="min-height:40px;font-size:14px">${f.tipo === 'pdf' ? '📄' : '🖼'} ${esc(f.nome || ('Arquivo ' + (i + 1)))}</button>`).join('')}</div>` : '<p class="note" style="margin:8px 0 0">Nenhum arquivo. Tire uma foto de cada página ou anexe o PDF.</p>'}
+   <p class="note" id="rfLeu" style="margin:8px 0 0"></p></section>
+  <section class="card" style="margin-top:12px"><div class="fields">
+   <label class="fld" style="grid-column:1/-1"><span>Nº do relatório</span><input id="rfNum" ${dis} value="${esc(rf.num || '')}" placeholder="26-25-08-RIR-QC-0000-022" autocapitalize="characters"></label>
+   <label class="fld"><span>Tipo</span><select id="rfTipo" ${dis}>${REL_TIPOS.map(([k, n]) => `<option value="${k}"${k === tipoSel ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+   <label class="fld"><span>Data do relatório</span><input type="date" id="rfData" ${dis} value="${esc(dia || (novo ? h : ''))}"></label>
+   <div class="fld" style="grid-column:1/-1"><span>Laudo</span><div class="seg" role="group" aria-label="Laudo" style="display:grid;grid-template-columns:repeat(3,1fr)">${[['Aprovado', 'Aprovado'], ['Reprovado', 'Reprovado'], ['', 'A informar']].map(([k, n]) => `<button type="button" data-lz="${k}" aria-pressed="${laudo === k}" ${dis}>${n}</button>`).join('')}</div></div>
+   <label class="fld" id="rfRncW" style="grid-column:1/-1;${laudo === 'Reprovado' ? '' : 'display:none'}"><span>RNC nº (se houver)</span><input id="rfRnc" ${dis} value="${esc(rf.rnc || '')}"></label>
+   <label class="fld" style="grid-column:1/-1"><span>Descrição (material, serviço ou local)</span><input id="rfDesc" ${dis} value="${esc(rf.desc || '')}" placeholder="Ex.: Cabo de cobre nu 70 mm²"></label>
+   <label class="fld" style="grid-column:1/-1"><span>TAGs (separe por vírgula; vários podem ser do mesmo relatório)</span><input id="rfTags" ${dis} value="${esc((rf.tags || []).join(', '))}" placeholder="Ex.: 08-0000-PIT-001, PIT-003"></label>
+   <label class="fld"><span>Fornecedor</span><input id="rfForn" ${dis} value="${esc(rf.forn || '')}"></label>
+   <label class="fld"><span>Nota fiscal</span><input id="rfNf" ${dis} value="${esc(rf.nf || '')}"></label>
+   <label class="fld"><span>Emitido por</span><input id="rfEmi" ${dis} value="${esc(rf.emissor || '')}"></label>
+   <label class="fld"><span>Revisão</span><input id="rfRev" ${dis} value="${esc(rf.rev || '')}"></label>
+   <label class="fld" style="grid-column:1/-1"><span>Observações</span><textarea id="rfObs" class="inp" rows="2" ${dis}>${esc(rf.obs || '')}</textarea></label></div>
+   <label class="chk" id="rfLigW" style="display:none"><input type="checkbox" id="rfLig" ${dis}${rf.ligar === false ? '' : ' checked'}> <span><b>Registrar na etapa do TAG</b><br><span class="note" id="rfLigT"></span></span></label></section>
+  <section class="card" style="margin-top:12px"><b>No RDO</b>
+   <label class="chk"><input type="checkbox" id="rfRdo" ${dis}${rf.rdo ? ' checked' : ''}> <span><b>Aparece no RDO</b><br><span class="note">Entra em "${REL_TITULO}" em todos os tipos de RDO. Dá para desligar quando quiser.</span></span></label>
+   <div id="rfRdoW" style="${rf.rdo ? '' : 'display:none'}"><label class="fld" style="margin-top:8px"><span>Em qual dia</span><input type="date" id="rfRdoDia" ${dis} value="${esc(rf.rdoDia || dia || h)}"></label>
+   <label class="fld" style="margin-top:8px"><span>Descrição no RDO (opcional; em branco usa a descrição e os TAGs)</span><input id="rfRdoTxt" ${dis} value="${esc(rf.rdoTxt || '')}"></label></div></section>
+  ${ed ? `<div class="row" style="margin-top:14px"><button class="btn pri" type="button" id="rfSalva" style="flex:1">${novo ? 'Salvar relatório' : 'Salvar alterações'}</button><button class="btn" type="button" id="rfCanc">${novo ? 'Cancelar' : 'Voltar'}</button></div>` : ''}
+  ${ed && !novo && pode('admin') ? '<p style="margin-top:16px"><button class="btn sm del" type="button" id="rfDel">Excluir relatório</button></p>' : ''}`;
+  const q = s => $(s), val = s => (q(s).value || '').trim();
+  let lz = laudo;
+  const atualizaLig = () => {
+    const tp = q('#rfTipo').value, L = REL_LIG[tp], tags = val('#rfTags'); const w = q('#rfLigW');
+    if (L && lz === 'Aprovado' && tags) { w.style.display = ''; q('#rfLigT').textContent = `Marca a etapa "${L[2]}" do TAG como aprovada, com o nº e a data deste relatório.`; } else w.style.display = 'none';
+  };
+  atualizaLig();
+  q('#rfTipo').onchange = atualizaLig; q('#rfTags').oninput = atualizaLig;
+  for (const b of V.querySelectorAll('[data-lz]')) b.onclick = () => { lz = b.dataset.lz; for (const x of V.querySelectorAll('[data-lz]')) x.setAttribute('aria-pressed', x === b); q('#rfRncW').style.display = lz === 'Reprovado' ? '' : 'none'; atualizaLig(); };
+  q('#rfRdo').onchange = e => { q('#rfRdoW').style.display = e.target.checked ? '' : 'none'; if (e.target.checked && !q('#rfRdoDia').value) q('#rfRdoDia').value = q('#rfData').value || h; };
+  const lerRf = () => ({ num: relNum(val('#rfNum')), tipo: q('#rfTipo').value, data: q('#rfData').value, laudo: lz, rnc: val('#rfRnc'), desc: val('#rfDesc'), tags: val('#rfTags').split(/[,;\n]+/).map(t => t.trim()).filter(Boolean), forn: val('#rfForn'), nf: val('#rfNf'), emissor: val('#rfEmi'), rev: val('#rfRev'), obs: val('#rfObs'), ligar: q('#rfLig') ? q('#rfLig').checked : true, rdo: q('#rfRdo').checked ? 1 : 0, rdoDia: q('#rfRdoDia').value, rdoTxt: val('#rfRdoTxt') });
+  const volta = () => { S.relNovo = null; S.relId = ''; S.relTmp = null; vRelats(); window.scrollTo(0, 0); };
+  q('#rfVolta').onclick = () => { if (novo) relDescarta(id); volta(); };
+  if ($('#rfCanc')) $('#rfCanc').onclick = () => { if (novo) relDescarta(id); volta(); };
+  for (const b of V.querySelectorAll('[data-af]')) b.onclick = () => { const f = S.fotos.find(x => x.id === b.dataset.af); if (f) relAbreArq(f); };
+  const anexa = async (files, cam) => {
+    const fs = [...files]; if (!fs.length) return; toast('Guardando arquivo(s)…');
+    const rf0 = lerRf(); S.relTmp = { id, rf: rf0 };
+    await relAddArqs(fs, id, rf0.data || hoje());
+    const pdf = fs.find(f => /pdf/i.test(f.type) || /\.pdf$/i.test(f.name || ''));
+    let msg = '';
+    if (pdf && !rf0.num) { const x = await relLer(pdf); if (x && (x.num || x.data)) { const o = { ...rf0, num: x.num || rf0.num, tipo: x.tipo || rf0.tipo, data: x.data || rf0.data }; S.relTmp = { id, rf: o }; msg = `Li no PDF: ${[x.num && 'nº ' + x.num, x.data && 'data ' + brData(x.data)].filter(Boolean).join(' · ')}. Confira antes de salvar.`; } else msg = 'Não consegui ler o PDF. Digite os dados.'; }
+    else if (!pdf && !rf0.num) msg = 'Foto guardada. Digite o nº e os dados do relatório.';
+    S.relLeu = msg; vRelatForm(); const e = $('#rfLeu'); if (e) e.textContent = msg;
+  };
+  if ($('#rfCam')) $('#rfCam').onchange = e => anexa(e.target.files, 1);
+  if ($('#rfAnx')) $('#rfAnx').onchange = e => anexa(e.target.files, 0);
+  if (S.relLeu) { const e = $('#rfLeu'); if (e) e.textContent = S.relLeu; S.relLeu = ''; }
+  if ($('#rfDel')) $('#rfDel').onclick = () => confirmar('Excluir este relatório do app? Os arquivos deste aparelho também são apagados.', 'Excluir', async () => { const o = S.recs.get(id); o.ref = { ...o.ref, _del: 1 }; o.refAt = Date.now(); tocar(o); const ids = relArqs(id).map(f => f.id); S.fotos = S.fotos.filter(f => f.ref !== id); await fdb.del(ids); toast('Relatório excluído'); volta(); });
+  if (!$('#rfSalva')) return;
+  $('#rfSalva').onclick = () => {
+    const d = lerRf();
+    if (!d.num) return toast('Digite o nº do relatório');
+    if (!d.data) return toast('Informe a data do relatório');
+    if (d.rdo && !d.rdoDia) d.rdoDia = d.data;
+    /* nº dos TAGs: usa a grafia do cadastro quando o TAG existe no app */
+    { const I = indiceTags(), amb = []; d.tags = [...new Set(d.tags.map(t => { const T = acharTag(t.split(/\s+/), I, [...I.keys()]); if (T && T.amb) amb.push(t); return T && T.ids && !T.parcial ? S.recs.get(T.ids[0]).ref.tag : (T && T.ids ? S.recs.get(T.ids[0]).ref.tag : normTag(t)); }))]; if (amb.length) toast(`${amb.join(', ')} serve para mais de um item: digite o TAG completo se quiser um só.`, 6000); }
+    relSalvar(d, novo ? null : r, id, volta);
+  };
+}
+function relDescarta(id) { const ids = relArqs(id).map(f => f.id); if (!ids.length) return; S.fotos = S.fotos.filter(f => f.ref !== id); fdb.del(ids); }
+const relIgTags = (a, b) => a.length === b.length && a.every(t => b.some(u => tagCasa(t, u) || tagCasa(u, t)));
+/* Confere duplicidade (nº já usado com outro TAG; TAG que já tem outro nº) antes de gravar */
+function relSalvar(d, r, id, volta) {
+  const outros = relatos().filter(x => x.id !== id), mudou = !r || relNum(r.ref.num) !== d.num || !relIgTags(r.ref.tags || [], d.tags);
+  const grava = () => {
+    let rec;
+    if (r) { r.ref = { ...r.ref, ...d }; r.refAt = Date.now(); tocar(r); rec = r; }
+    else { rec = { id, mod: 'rel', ref: { ...d, criadoPor: S.cfg.user || '' }, refAt: Date.now(), et: {} }; tocar(rec); }
+    relAplicaEtapa(rec); toast('Relatório salvo', 1800); volta();
+  };
+  const passoTags = () => {
+    if (!mudou) return grava();
+    const ach = []; for (const t of d.tags) for (const x of outros) if (relNum(x.ref.num) !== d.num && (x.ref.tags || []).some(u => tagCasa(t, u) || tagCasa(u, t))) ach.push({ t, x });
+    if (!ach.length) return grava();
+    const f = ach[0], igual = f.x.ref.tipo === d.tipo, mais = ach.length > 1 ? ` (e mais ${ach.length - 1})` : '';
+    relOpcoes('TAG já tem relatório', `<b>${esc(f.t)}</b> já está cadastrado com o relatório <b>${esc(f.x.ref.num)}</b> (${esc(REL_NOME[f.x.ref.tipo] || '')}, ${esc(relLaudoTxt(f.x).replace(/^./, c => c.toLowerCase()))}${f.x.ref.data ? ' em ' + esc(brData(f.x.ref.data)) : ''})${mais}.${igual && f.x.ref.laudo === 'Aprovado' ? ' <b>Já existe um relatório aprovado do mesmo tipo para este TAG.</b>' : ''}`, [['Cadastrar mesmo assim', 'pri', grava], ['Cancelar', '', () => {}]]);
+  };
+  if (!mudou) return grava();
+  const ig = outros.find(x => relNum(x.ref.num) === d.num);
+  if (!ig) return passoTags();
+  const tg = ig.ref.tags || [], novos = d.tags.filter(t => !tg.some(u => tagCasa(t, u) || tagCasa(u, t)));
+  const moveArq = async () => { for (const f of relArqs(id)) { f.ref = ig.id; await fdb.put(f); } };
+  const atualiza = async () => { ig.ref = { ...ig.ref, ...d, tags: [...new Set([...tg, ...d.tags])], reem: (ig.ref.reem || 0) + 1 }; ig.refAt = Date.now(); tocar(ig); await moveArq(); relAplicaEtapa(ig); toast('Relatório reemitido atualizado', 2500); volta(); };
+  const junta = async () => { ig.ref = { ...ig.ref, tags: [...new Set([...tg, ...d.tags])] }; ig.refAt = Date.now(); tocar(ig); await moveArq(); toast(`${novos.length} TAG(s) adicionado(s) ao relatório ${ig.ref.num}`, 3000); volta(); };
+  if (ig.ref.laudo === 'Reprovado' && (!tg.length || !d.tags.length || relIgTags(tg, d.tags) || !novos.length))
+    return relOpcoes('Relatório reprovado já cadastrado', `O nº <b>${esc(d.num)}</b> já está cadastrado como <b>${esc(relLaudoTxt(ig))}</b>${ig.ref.data ? ' em ' + esc(brData(ig.ref.data)) : ''}. É a reemissão do mesmo relatório?${ig.ref.rev && d.rev && ig.ref.rev !== d.rev ? ` <b>Atenção: a revisão mudou (${esc(ig.ref.rev)} → ${esc(d.rev)}).</b>` : ''}`, [['Atualizar o existente (reemissão)', 'pri', atualiza], ['Cadastrar mesmo assim', '', passoTags], ['Cancelar', '', () => {}]]);
+  if (novos.length && tg.length)
+    return relOpcoes('Número já cadastrado', `O relatório <b>${esc(d.num)}</b> já existe, com ${tg.length > 1 ? 'os TAGs' : 'o TAG'} <b>${esc(tg.join(', '))}</b>. Este está com <b>${esc(d.tags.join(', '))}</b>.`, [[`Adicionar ${novos.join(', ')} ao mesmo relatório`, 'pri', junta], ['Cadastrar mesmo assim', '', passoTags], ['Cancelar', '', () => {}]]);
+  relOpcoes('Número já cadastrado', `O relatório <b>${esc(d.num)}</b> já está cadastrado (${esc(relLaudoTxt(ig).replace(/^./, c => c.toLowerCase()))}${ig.ref.data ? ', ' + esc(brData(ig.ref.data)) : ''}).`, [['Cadastrar mesmo assim', 'pri', passoTags], ['Cancelar', '', () => {}]]);
+}
+/* Bloco na ficha do TAG */
+function relNaFicha(r) {
+  const L = relatos().filter(x => (x.ref.tags || []).some(t => tagCasa(t, r.ref.tag))).sort((a, b) => (b.ref.data || '').localeCompare(a.ref.data || '')); if (!L.length) return '';
+  return `<div style="margin:0 0 10px"><b style="font-size:14px">Relatórios deste TAG · ${L.length}</b>${L.map(x => `<a class="atf" href="#relats" data-relf="${esc(x.id)}" style="border-color:${relCorL(x)};background:#fff;margin:6px 0 0"><b>${esc(x.ref.num)}</b> <b style="color:${relCorL(x)}">· ${esc(relLaudoTxt(x))}</b><br><span class="note">${esc(REL_NOME[x.ref.tipo] || '')} · ${esc(brData(x.ref.data))}</span></a>`).join('')}</div>`;
+}
+/* Excel do controle e ZIP dos arquivos */
+const REL_COLS = [['Nº do relatório', 30], ['Tipo', 22], ['Data', 11], ['Descrição', 34], ['TAGs', 30], ['Fornecedor', 22], ['NF', 12], ['Laudo', 12], ['RNC', 10], ['Revisão', 9], ['Emitido por', 18], ['No RDO de', 11], ['Observações', 30], ['Arquivos', 9]];
+const relLinhas = () => relatos().sort((a, b) => (a.ref.data || '').localeCompare(b.ref.data || '') || String(a.ref.num).localeCompare(String(b.ref.num))).map(r => [r.ref.num, REL_NOME[r.ref.tipo] || '', brData(r.ref.data), r.ref.desc || '', (r.ref.tags || []).join(', '), r.ref.forn || '', r.ref.nf || '', r.ref.laudo || 'A informar', r.ref.rnc || '', r.ref.rev || '', r.ref.emissor || '', r.ref.rdo ? brData(relDiaRDO(r)) : '', r.ref.obs || '', relArqs(r.id).length]);
+async function relXlsxBlob() {
+  const titulo = `CONTROLE DE RELATÓRIOS - ${OBRA.toUpperCase()} - ${brData(hoje())}`, linhas = relLinhas();
+  try {
+    await load('exceljs');
+    const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Relatórios', { views: [{ state: 'frozen', ySplit: 2 }], pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+    const brd = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } }, fonte = { name: 'Aptos Narrow', size: 9 };
+    ws.columns = REL_COLS.map(c => ({ width: c[1] })); ws.mergeCells(1, 1, 1, REL_COLS.length);
+    const t = ws.getCell(1, 1); t.value = titulo; t.font = { ...fonte, size: 14, bold: true, color: { argb: 'FFFFFFFF' } }; t.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F2A4A' } }; t.alignment = { horizontal: 'center', vertical: 'middle' }; ws.getRow(1).height = 30;
+    const hr = ws.getRow(2); hr.height = 28; REL_COLS.forEach((c, j) => { const x = hr.getCell(j + 1); x.value = c[0]; x.font = { ...fonte, bold: true, color: { argb: 'FF0F2A4A' } }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDFE6EF' } }; x.border = brd; x.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; });
+    linhas.forEach((l, i) => { const row = ws.getRow(i + 3); l.forEach((v, j) => { const x = row.getCell(j + 1); x.value = v === '' ? null : v; x.border = brd; x.alignment = { horizontal: [0, 3, 4, 12].includes(j) ? 'left' : 'center', vertical: 'middle', wrapText: true }; x.font = j === 7 ? { ...fonte, bold: true, color: { argb: v === 'Aprovado' ? 'FF1F7A3A' : v === 'Reprovado' ? 'FFC0261B' : 'FF6B6B66' } } : fonte; }); });
+    ws.autoFilter = { from: { row: 2, column: 1 }, to: { row: 2, column: REL_COLS.length } };
+    return new Blob([await wb.xlsx.writeBuffer()], { type: XMIME });
+  } catch (e) {
+    await load('xlsx'); const ws = XLSX.utils.aoa_to_sheet([[titulo], REL_COLS.map(c => c[0]), ...linhas]); ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: REL_COLS.length - 1 } }]; ws['!cols'] = REL_COLS.map(c => ({ wch: c[1] }));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Relatórios'); return blobXlsx(wb);
+  }
+}
+async function relXlsx() { await entregar(await relXlsxBlob(), `Controle_de_relatorios_${OBRA.replace(/\s+/g, '')}_${hoje()}.xlsx`, false); }
+async function relZip() {
+  await load('jszip'); const z = new JSZip(); let n = 0;
+  z.file(`Controle_de_relatorios_${hoje()}.xlsx`, await relXlsxBlob());
+  for (const r of relatos()) { const L = relArqs(r.id); for (let i = 0; i < L.length; i++) { const f = L[i], ext = f.tipo === 'pdf' ? 'pdf' : 'jpg', b64 = String(f.src).split(',')[1] || ''; if (!b64) continue; z.file(`${String(r.ref.num).replace(/[^\w.-]+/g, '_')}${L.length > 1 ? '_' + (i + 1) : ''}.${ext}`, b64, { base64: true }); n++; } }
+  await entregar(await z.generateAsync({ type: 'blob' }), `Relatorios_${OBRA.replace(/\s+/g, '')}_${hoje()}.zip`, false);
+  toast(`ZIP com ${n} arquivo${n === 1 ? '' : 's'} e o Excel do controle`, 3500);
 }
 /* ===== Registro fotográfico: fotos ficam só neste aparelho e entram no PDF do RDO ===== */
 S.fotos = S.fotos || [];
@@ -4071,6 +4360,7 @@ function emailEnxuto(D) {
   } else html += h2('Programado × executado') + kpiAv() + blocoAtiv(D, nd(D.p), false) + outrasHTML();
   html += pendBox();
   html += AD.orfHTML(Pp, F, n => h3('Atividades não programadas · com ponto de atenção', n));
+  html += relEmailHTML(Pp);
   html += atenBoxGeral(AD.geral, Pp, F, D.semana ? 'na semana' : ehPer(D.p) ? 'no período' : 'hoje', AD.st.inline.size);
   html += (n => n ? `<p style="margin:10px 0;font:13px Arial;color:#0f2a4a">📷 ${fotosLinha(n)}</p>` : '')((F2 => F2.ger.length + F2.at.length)(fotosRDO(Pp, atenDoPeriodo(Pp))))
   if (D.curva && D.curva.tot) {
@@ -4125,6 +4415,7 @@ function textoEnxuto(D) {
   }
   { const PL = D.pendL || []; if (PL.length) L.push('', `PENDÊNCIAS EM ABERTO (${PL.length})`); for (const x of PL) L.push(`- ${x.tag}: ${x.tit} (desde ${brData(x.desde)})`); }
   if (D.curva && D.curva.tot) { const u = [...D.curva.pts].reverse().find(x => x.pR != null); L.push('', `CURVA S (${D.curva.porSem.map(x => x.rot).join(', ')}): executado ${Math.round(u ? u.pR : 0)}% do programado`); }
+  L.push(...relTexto(D.semana ? D.semana.pw : D.p));
   L.push(...atenTexto(atenDoPeriodo(D.semana ? D.semana.pw : D.p), D.semana ? D.semana.pw : D.p));
   { const P2 = D.semana ? D.semana.pw : D.p, F2 = fotosRDO(P2, atenDoPeriodo(P2)), n = F2.ger.length + F2.at.length; if (n) L.push('', fotosLinha(n)); }
   { const PG = panF(D.pan), PT = panF(D.tst); if (PG.length) { L.push('', `PANORAMA GERAL (acumulado até ${brData(fimP(D.p)).slice(0, 5)})`); for (const g of PG) L.push(`- ${g.nome}: ${Math.round(pct(g.sit.ok, g.tot))}% concluído (${g.sit.ok} de ${g.tot}${g.etp ? ' etapas' : ''}) · ${g.ex}`); }
@@ -4330,6 +4621,7 @@ function render() {
   { const sp = document.getElementById('abre'); if (sp && !sp.dataset.f) { sp.dataset.f = 1; setTimeout(() => { sp.style.opacity = 0; setTimeout(() => sp.remove(), 320); }, 800); } }
   navPerfil();
   const h = (location.hash || '#inicio').slice(1);
+  if (h !== 'relats') { S.relNovo = null; S.relId = ''; S.relTmp = null; RQ.sel = false; }
   document.body.classList.toggle('em-obras', h === 'obras');
   { const bt = document.getElementById('brandTxt'); if (bt) bt.textContent = h === 'obras' ? 'Obras' : OBRA; }
   for (const a of document.querySelectorAll('#nav a')) a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + h || (h === '' && a.getAttribute('href') === '#inicio') || (a.getAttribute('href') === '#itens' && Object.hasOwn(MODS, h)));
@@ -4346,6 +4638,7 @@ function render() {
   else if (Object.hasOwn(MODS, h)) vLista(h);
   else if (h === 'importar') vImportar();
   else if (h === 'relatorios') vRel();
+  else if (h === 'relats') vRelats();
   else if (h === 'ajustes') vAjustes();
   else vInicio();
 }
