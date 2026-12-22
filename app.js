@@ -246,10 +246,11 @@ const LIBS = {
   pdfjs: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   pdfw: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
   exceljs: 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js',
-  jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
+  jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
+  tess: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.30';
+const VERSAO_APP = '10.31';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -1662,7 +1663,7 @@ async function gerarXlsx(dia, share) {
     const cl = [...(mu ? [['Data', 11]] : []), ['Nº do relatório', 30], ['Tipo', 22], ['Descrição / TAG', 44], ['Fornecedor · NF', 28], ['Laudo', 22]];
     cl.forEach(([, w], i) => P.w(i + 1, w)); r = 6;
     cl.forEach(([t], j) => th(P, r, j + 1, t, { al: 'left' })); const rp = r;
-    for (const x of LR) { r++; let c = 1; if (mu) td(P, r, c++, dm(relDiaRDO(x)), { al: 'center' }); td(P, r, c++, x.ref.num, { b: 1 }); td(P, r, c++, REL_NOME[x.ref.tipo] || ''); td(P, r, c++, relDesc(x)); td(P, r, c++, relForn(x)); td(P, r, c++, relLaudoTxt(x), { al: 'center', b: 1, c: relCorL(x).slice(1).toUpperCase() }); P.ht[r] = 24; }
+    for (const x of LR) { r++; let c = 1; if (mu) td(P, r, c++, dm(relDiaRDO(x)), { al: 'center' }); td(P, r, c++, x.ref.num, { b: 1 }); td(P, r, c++, REL_NOME[x.ref.tipo] || ''); td(P, r, c++, relDesc(x)); td(P, r, c++, relForn(x)); td(P, r, c++, relLaudoTxt(x) + (relDtLaudo(x) ? '\nem ' + relDtLaudo(x) : ''), { al: 'center', b: 1, c: relCorL(x).slice(1).toUpperCase() }); P.ht[r] = relDtLaudo(x) ? 30 : 24; }
     P.freeze = [rp + 1, 0]; P.titulos = [rp + 1, rp + 1];
   } }
   /* Uma aba por atividade: uma coluna por etapa */
@@ -3246,9 +3247,10 @@ function pdfTable(doc, y, o) {
   const M = 12, tw = 186, fs = o.fs || 8.5, pad = 1.9, cols = o.cols;
   const fixed = cols.reduce((n, c) => n + (c.w || 0), 0), flex = cols.filter(c => !c.w).length, fw = flex ? (tw - fixed) / flex : 0, ws = cols.map(c => c.w || fw), xs = []; let ax = M; ws.forEach((w, i) => { xs[i] = ax; ax += w; });
   const head = () => {
-    if (o.noHead) return; const hh = 6.6; doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(...C_MU);
-    cols.forEach((c, i) => { if (!c.h) return; const ln = segsLines(doc, rt(c.h, { b: 1, c: C_MU, fs: 7.5 }), ws[i], 7.5)[0] || [], wl = ln.reduce((n, k) => n + k.kw, 0); segsDraw(doc, c.a === 'r' ? xs[i] + ws[i] - pad - wl : xs[i] + pad, y + 4.4, ln, 7.5); });
-    doc.setTextColor(...C_INK); doc.setDrawColor(...C_INK); doc.setLineWidth(0.5); doc.line(M, y + hh, M + tw, y + hh); doc.setLineWidth(0.2); y += hh;
+    if (o.noHead) return; const hh = 6.6; doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(...(o.hbg ? [255, 255, 255] : C_MU));
+    if (o.hbg) { doc.setFillColor(...o.hbg); doc.rect(M, y, tw, hh, 'F'); }
+    cols.forEach((c, i) => { if (!c.h) return; const ln = segsLines(doc, rt(c.h, { b: 1, c: o.hbg ? [255, 255, 255] : C_MU, fs: 7.5 }), ws[i], 7.5)[0] || [], wl = ln.reduce((n, k) => n + k.kw, 0); segsDraw(doc, c.a === 'r' ? xs[i] + ws[i] - pad - wl : xs[i] + pad, y + 4.4, ln, 7.5); });
+    doc.setTextColor(...C_INK); if (!o.hbg) { doc.setDrawColor(...C_INK); doc.setLineWidth(0.5); doc.line(M, y + hh, M + tw, y + hh); doc.setLineWidth(0.2); } y += hh;
   };
   const norm = (c, i) => { const k = typeof c === 'object' && c ? c : { lines: String(c == null ? '' : c).split('\n').map(t => [{ t }]) }; if (!k.lines) k.lines = [[{ t: '' }]]; return k; };
   const medir = (r) => { let h = 0; const cs = r.cells.map((c0, i) => { const c = norm(c0, i), a = cols[i].a === 'r'; const ls = []; for (const sgs of c.lines) { const base = sgs.map(g => ({ ...g, b: g.b == null ? (c.bold || false) : g.b, c: g.c || c.c })); for (const ln of segsLines(doc, base, ws[i] - 2 * pad, fs)) ls.push(ln); } const lh = lhOf(fs); const ch = Math.max(c.bar ? 3.4 : 0, ls.length * lh) + 2 * pad; if (ch > h) h = ch; return { c, ls, a }; }); return { h, cs }; };
@@ -3264,7 +3266,7 @@ function pdfTable(doc, y, o) {
       const lh = lhOf(fs), rb = cs.some(z => z.c.bar); let yy = y + pad + (c.mid || rb ? Math.max(0, (h - 2 * pad - ls.length * lh) / 2) : 0);
       for (const ln of ls) { const wl = ln.reduce((n, k) => n + k.kw, 0); segsDraw(doc, a ? xs[i] + ws[i] - pad - wl : xs[i] + pad, yy + lh * 0.76, ln, fs); yy += lh; }
     });
-    doc.setDrawColor(...C_LIN); doc.setLineWidth(0.2); doc.line(M, y + h, M + tw, y + h); y += h;
+    doc.setDrawColor(...C_LIN); doc.setLineWidth(0.2); if (o.grid) { doc.setDrawColor(200, 200, 194); doc.rect(M, y, tw, h, 'S'); xs.slice(1).forEach(x1 => doc.line(x1, y, x1, y + h)); } else doc.line(M, y + h, M + tw, y + h); y += h;
     if (r.after) y = r.after(y);
   }
   return y + (o.gap == null ? 3 : o.gap);
@@ -3662,7 +3664,10 @@ const relLaudoTxt = r => r.ref.laudo === 'Aprovado' ? 'Aprovado' : r.ref.laudo =
 const relCorL = r => r.ref.laudo === 'Aprovado' ? '#1f7a3a' : r.ref.laudo === 'Reprovado' ? '#c0261b' : '#6b6b66';
 const relDesc = r => r.ref.rdoTxt || [r.ref.desc, (r.ref.tags || []).join(', ')].filter(Boolean).join(' · ') || '—';
 const relForn = r => [r.ref.forn, r.ref.nf ? 'NF ' + r.ref.nf : ''].filter(Boolean).join(' · ') || '—';
-const relDiaRDO = r => r.ref.rdoDia || r.ref.data || '';
+const relDiaRDO = r => r.ref.rdoDia || r.ref.dataLaudo || r.ref.data || '';
+const relDtLaudo = r => (r.ref.laudo && r.ref.dataLaudo) ? brData(r.ref.dataLaudo) : '';
+const relLaudoTxtD = r => relLaudoTxt(r) + (relDtLaudo(r) ? ' · em ' + relDtLaudo(r) : '');
+const REL_AZUL = [15, 42, 74];
 const relArqs = id => S.fotos.filter(f => f.ref === id).sort((a, b) => a.at - b.at);
 /* Relatórios marcados para o RDO do período (dia, vários dias, período, semana ou geral) */
 function relsRDO(p) {
@@ -3674,23 +3679,24 @@ const relMulti = p => { const ds = diasP(p); return !ds || ds.length > 1; };
 function relEmailHTML(p) {
   const L = relsRDO(p); if (!L.length) return '';
   const F = 'font-family:Segoe UI,Arial,Helvetica,sans-serif;', MU = '#6b6b66', LIN = '#e3e3de', mu = relMulti(p);
-  const th = t => `<th style="${F}font-size:11px;color:${MU};text-align:left;font-weight:600;padding:6px 8px;border-bottom:2px solid #141414">${t}</th>`;
-  const td = (t, x = '') => `<td style="${F}font-size:13px;color:#141414;padding:7px 8px;border-bottom:1px solid ${LIN};vertical-align:top;${x}">${t}</td>`;
+  const th = t => `<th style="${F}font-size:11px;color:#ffffff;background:#0f2a4a;text-align:left;font-weight:700;padding:7px 8px;border:1px solid #0f2a4a">${t}</th>`;
+  const td = (t, x = '') => `<td style="${F}font-size:13px;color:#141414;padding:7px 8px;border:1px solid #d6d6d0;vertical-align:top;${x}">${t}</td>`;
+  const lz = r => `<b style="color:${relCorL(r)}">${esc(relLaudoTxt(r))}</b>${relDtLaudo(r) ? `<br><span style="font-size:11px;color:${MU}">em ${esc(relDtLaudo(r))}</span>` : ''}`;
   return `<p style="${F}font-size:17px;font-weight:700;color:#141414;margin:22px 0 8px;border-left:5px solid #141414;padding-left:8px">${REL_TITULO} <span style="font-weight:400;color:${MU}">· ${L.length}</span></p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${mu ? th('Data') : ''}${th('Nº do relatório')}${th('Tipo')}${th('Descrição / TAG')}${th('Fornecedor · NF')}${th('Laudo')}</tr>${L.map(r => `<tr>${mu ? td(esc(dm(relDiaRDO(r))), 'white-space:nowrap') : ''}${td(`<b>${esc(r.ref.num)}</b>`)}${td(esc(REL_NOME[r.ref.tipo] || ''))}${td(esc(relDesc(r)))}${td(esc(relForn(r)), `color:${MU};`)}${td(`<b style="color:${relCorL(r)}">${esc(relLaudoTxt(r))}</b>`)}</tr>`).join('')}</table>`;
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${mu ? th('Data') : ''}${th('Nº do relatório')}${th('Tipo')}${th('Descrição / TAG')}${th('Fornecedor · NF')}${th('Laudo')}</tr>${L.map(r => `<tr>${mu ? td(esc(dm(relDiaRDO(r))), 'white-space:nowrap') : ''}${td(`<b>${esc(r.ref.num)}</b>`)}${td(esc(REL_NOME[r.ref.tipo] || ''))}${td(esc(relDesc(r)))}${td(esc(relForn(r)), `color:${MU};`)}${td(lz(r))}</tr>`).join('')}</table>`;
 }
 function relTexto(p) {
   const L = relsRDO(p); if (!L.length) return [];
   const mu = relMulti(p);
-  return ['', `${REL_TITULO.toUpperCase()} (${L.length})`, ...L.map(r => `- ${mu ? dm(relDiaRDO(r)) + ' · ' : ''}Nº ${r.ref.num} - ${REL_NOME[r.ref.tipo] || ''} - ${relDesc(r)}${relForn(r) !== '—' ? ' - ' + relForn(r) : ''} - ${relLaudoTxt(r)}`)];
+  return ['', `${REL_TITULO.toUpperCase()} (${L.length})`, ...L.map(r => `- ${mu ? dm(relDiaRDO(r)) + ' · ' : ''}Nº ${r.ref.num} - ${REL_NOME[r.ref.tipo] || ''} - ${relDesc(r)}${relForn(r) !== '—' ? ' - ' + relForn(r) : ''} - ${relLaudoTxtD(r)}`)];
 }
 function relPdf(doc, y, p, nova) {
   const L = relsRDO(p); if (!L.length) return y;
   const mu = relMulti(p);
   y = pdfH2(doc, y, `${REL_TITULO} · ${L.length}`, { nova });
   return pdfTable(doc, y - 3, {
-    nova, fs: 8, cols: [...(mu ? [{ h: 'Data', w: 13 }] : []), { h: 'Nº do relatório', w: 44 }, { h: 'Tipo', w: 28 }, { h: 'Descrição / TAG' }, { h: 'Fornecedor · NF', w: 32 }, { h: 'Laudo', w: 26 }],
-    rows: L.map(r => ({ cells: [...(mu ? [dm(relDiaRDO(r))] : []), { lines: [[{ t: String(r.ref.num), b: 1 }]] }, REL_NOME[r.ref.tipo] || '', relDesc(r), { lines: [[{ t: relForn(r), c: C_MU }]] }, { lines: [[{ t: relLaudoTxt(r), b: 1, c: rgbH(relCorL(r)) }]] }] }))
+    nova, fs: 8, hbg: REL_AZUL, grid: 1, cols: [...(mu ? [{ h: 'Data', w: 13 }] : []), { h: 'Nº do relatório', w: 44 }, { h: 'Tipo', w: 28 }, { h: 'Descrição / TAG' }, { h: 'Fornecedor · NF', w: 32 }, { h: 'Laudo', w: 28 }],
+    rows: L.map(r => ({ cells: [...(mu ? [dm(relDiaRDO(r))] : []), { lines: [[{ t: String(r.ref.num), b: 1 }]] }, REL_NOME[r.ref.tipo] || '', relDesc(r), { lines: [[{ t: relForn(r), c: C_MU }]] }, { lines: [[{ t: relLaudoTxt(r), b: 1, c: rgbH(relCorL(r)) }], ...(relDtLaudo(r) ? [[{ t: 'em ' + relDtLaudo(r), c: C_MU }]] : [])] }] }))
   });
 }
 /* ---- arquivos ---- */
@@ -3707,14 +3713,66 @@ async function relAddArqs(files, id, dia) {
   }
   return n;
 }
-/* Leitura do PDF com texto: sugere nº, tipo e data (o que não vier, o usuário digita). Foto/escaneado: sem leitura. */
+/* Leitura automática (sugestão): PDF com texto ou foto (OCR no aparelho). Nunca grava sozinha. */
+const REL_SIGLAS = { RIR: 'rir', RIE: 'mont', RTO: 'topo', REE: 'teste', CER: 'calib', RTE: 'teste', RTT: 'tubing', RTA: 'aterr' };
+function relAcha(txt) {
+  const T = String(txt || '').toUpperCase().replace(/[–—_]/g, '-').replace(/\s*-\s*/g, '-'), out = [];
+  const re = /(\d{2}-\d{2}-\d{2}-)?([A-Z]{3})-(Q[C0O]|0C|OC)-(\d{4})-(\d{3})(?!\d)/g; let m;
+  while ((m = re.exec(T))) { if (!(m[2] in REL_SIGLAS)) continue; out.push((m[1] || '26-25-08-') + m[2] + '-QC-' + m[4] + '-' + m[5]); }
+  return out;
+}
+function relAchaData(txt) {
+  const T = String(txt || ''), re = /(\d{2})\s*[\/.\-]\s*(\d{2})\s*[\/.\-]\s*(20\d{2})/g; let m; const ach = [];
+  while ((m = re.exec(T))) { const d = +m[1], mo = +m[2], a = +m[3]; if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12 && a >= 2024 && a <= 2030) ach.push({ i: m.index, v: `${m[3]}-${m[2]}-${m[1]}` }); }
+  if (!ach.length) return '';
+  const k = /DATA/i.exec(T); const pos = k ? ach.find(x => x.i > k.index) : null;
+  return (pos || ach[0]).v;
+}
+function relResumo(textos, pag) {
+  const cont = {}; let ord = [];
+  for (const t of textos) for (const n of relAcha(t)) { if (!(n in cont)) { cont[n] = 0; ord.push(n); } cont[n]++; }
+  ord = ord.sort((a, b) => cont[b] - cont[a]);
+  const num = ord[0] || '', sg = num ? /-([A-Z]{3})-QC-/.exec(num)[1] : '';
+  let data = ''; for (const t of textos) { data = relAchaData(t); if (data) break; }
+  let forn = ''; for (const t of textos) { const m = /FORNECEDOR\s*[:;]\s*([^\n]{3,60})/i.exec(t); if (m) { forn = m[1].replace(/\s{2,}.*$/, '').trim(); break; } }
+  return { num, tipo: REL_SIGLAS[sg] || '', data: num || data ? data : '', forn: num ? forn : '', pag };
+}
 async function relLer(file) {
   try {
     const L = await pdfLinhas(await file.arrayBuffer()), txt = L.map(l => l.map(c => c.s).join(' ')).join('\n');
-    const m = /26-25-08-([A-Z]{2,4})-[A-Z]{2}-\d{4}-\d{3}/.exec(txt.toUpperCase().replace(/\s*-\s*/g, '-'));
-    const d = /\b(\d{2})\/(\d{2})\/(\d{4})\b/.exec(txt);
-    return { num: m ? m[0] : '', tipo: m ? ({ RIR: 'rir', RIE: 'mont' }[m[1]] || '') : '', data: d ? `${d[3]}-${d[2]}-${d[1]}` : '' };
+    const x = relResumo([txt], 0); return x.num || x.data ? x : null;
   } catch (e) { return null; }
+}
+function relImgCanvas(file, rot, topo, alvo) {
+  return new Promise(ok => {
+    const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const w = im.width, h = im.height, k = Math.min(1, 2400 / Math.max(w, h)), sw = Math.round(w * k), sh = Math.round(h * k), qd = rot % 180 !== 0;
+      const t = document.createElement('canvas'); t.width = qd ? sh : sw; t.height = qd ? sw : sh; const c = t.getContext('2d');
+      c.translate(t.width / 2, t.height / 2); c.rotate(rot * Math.PI / 180); c.drawImage(im, -sw / 2, -sh / 2, sw, sh); URL.revokeObjectURL(u);
+      if (!topo) return ok(t);
+      const ch = Math.round(t.height * 0.32), e = document.createElement('canvas'), z = Math.min(2, (alvo || 2000) / t.width * 1.4);
+      e.width = Math.round(t.width * Math.max(1, z)); e.height = Math.round(ch * Math.max(1, z)); const g = e.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, e.width, e.height); g.drawImage(t, 0, 0, t.width, ch, 0, 0, e.width, e.height); ok(e);
+    };
+    im.onerror = () => { URL.revokeObjectURL(u); ok(null); }; im.src = u;
+  });
+}
+async function relLerFotos(files) {
+  await load('tess');
+  const W = await Tesseract.createWorker('por'); const textos = [];
+  try {
+    for (const f of files.slice(0, 6)) {
+      let achou = false;
+      for (const rot of [0, 90, 270, 180]) {
+        const cv = await relImgCanvas(f, rot, true); if (!cv) break;
+        await W.setParameters({ tessedit_pageseg_mode: '11' });
+        const r = await W.recognize(cv), t = r.data.text || '';
+        if (relAcha(t).length || /RELAT[OÓ]RIO|INSPE[CÇ][AÃ]O|FORNECEDOR/i.test(t) && rot === 0) { textos.push(t); achou = true; if (relAcha(t).length) break; }
+        if (achou) break;
+      }
+    }
+  } finally { try { await W.terminate(); } catch (e) {} }
+  const x = relResumo(textos, files.length); return x.num || x.data ? x : null;
 }
 const dataUrlBlob = async src => (await fetch(src)).blob();
 async function relAbreArq(f) {
@@ -3733,7 +3791,7 @@ function relAplicaEtapa(rec) {
     if (!tagCasa(t, r.ref.tag) || !valeE(et, r)) continue;
     const ex = r.et[k];
     if (ex && ex.st === 'ok' && ex.res === 'Aprovado' && ex.cert && ex.cert !== rec.ref.num) { pul++; continue; }
-    r.et[k] = { ...(ex || {}), st: 'ok', data: rec.ref.data, cert: rec.ref.num, res: 'Aprovado', at: Date.now(), by: S.cfg.user }; tocar(r); n++;
+    r.et[k] = { ...(ex || {}), st: 'ok', data: rec.ref.dataLaudo || rec.ref.data, cert: rec.ref.num, res: 'Aprovado', at: Date.now(), by: S.cfg.user }; tocar(r); n++;
   }
   if (n || pul) toast(`${n ? `Etapa "${L[2]}" registrada em ${n} item(ns)` : ''}${pul ? `${n ? ' · ' : ''}${pul} já tinha(m) outro relatório aprovado` : ''}`, 4500);
 }
@@ -3748,7 +3806,7 @@ function relCard(r, sel) {
   return `<div class="rlc" data-rl="${esc(r.id)}" ${sel ? `style="${RQ.marc.has(r.id) ? 'border-color:#141414;' : ''}"` : ''}>
    ${sel ? `<span class="rlk${RQ.marc.has(r.id) ? ' on' : ''}" aria-hidden="true">${RQ.marc.has(r.id) ? '✓' : ''}</span>` : ''}
    <span class="rll" style="color:${c};background:${c}1a">${esc(relLaudoTxt(r))}</span><div class="rln">${esc(rf.num)}</div>
-   <div class="note" style="margin-top:2px">${esc(REL_NOME[rf.tipo] || '')}${rf.desc ? ' · ' + esc(rf.desc) : ''} · ${esc(brData(rf.data))}</div>
+   <div class="note" style="margin-top:2px">${esc(REL_NOME[rf.tipo] || '')}${rf.desc ? ' · ' + esc(rf.desc) : ''} · emissão ${esc(brData(rf.data))} · ${rf.laudo && rf.dataLaudo ? 'laudo ' + esc(brData(rf.dataLaudo)) : (rf.laudo ? 'laudo sem data' : 'laudo ainda não dado')}</div>
    ${(rf.tags || []).length ? `<div>${rf.tags.slice(0, 6).map(t => `<span class="rlt">${esc(t)}</span>`).join('')}${rf.tags.length > 6 ? `<span class="note"> +${rf.tags.length - 6}</span>` : ''}</div>` : ''}
    <div class="note" style="margin-top:4px">${n ? `📎 ${n} arquivo${n === 1 ? '' : 's'}` : 'sem arquivo'}${rf.rdo ? ` · <b style="color:#0f2a4a">No RDO de ${esc(dm(relDiaRDO(r)))}</b>` : ''}</div></div>`;
 }
@@ -3791,23 +3849,24 @@ function vRelatForm() {
   const novo = !!S.relNovo, r = novo ? null : S.recs.get(S.relId), id = novo ? S.relNovo.id : r.id, ed = pode('editar');
   const rf = S.relTmp && S.relTmp.id === id ? S.relTmp.rf : (novo ? {} : r.ref), dis = ed ? '' : 'disabled';
   const arq = relArqs(id), h = hoje(), tipoSel = rf.tipo || 'rir', laudo = rf.laudo || '';
-  const dia = rf.data || '';
+  const dia = rf.data || '', lido = k => rf._l && rf._l[k] ? ' <em class="rfl">lido · confira</em>' : '';
   V.innerHTML = `<p style="margin:0 0 8px"><button class="btn sm" id="rfVolta" type="button">‹ Controle de Relatórios</button></p>
   <h1 style="font-size:24px">${novo ? 'Novo relatório' : esc(rf.num)}</h1>
   ${!novo ? `<p class="note">Cadastrado${rf.criadoPor ? ' por ' + esc(rf.criadoPor) : ''}${rf.reem ? ` · reemitido ${rf.reem}×` : ''}</p>` : ''}
   <section class="card" style="margin-top:10px"><b>Arquivos</b>
-   ${ed ? `<div class="row" style="margin-top:8px"><label class="btn pri" style="cursor:pointer;flex:1;text-align:center">📷 Tirar foto / escanear<input type="file" accept="image/*" capture="environment" hidden id="rfCam"></label><label class="btn" style="cursor:pointer;flex:1;text-align:center">📎 Anexar PDF ou imagem<input type="file" accept="image/*,application/pdf" multiple hidden id="rfAnx"></label></div>` : ''}
+   ${ed ? `<div class="row" style="margin-top:8px"><label class="btn pri" style="cursor:pointer;flex:1;text-align:center">📷 Tirar foto<input type="file" accept="image/*" capture="environment" hidden id="rfCam"></label><label class="btn pri" style="cursor:pointer;flex:1;text-align:center">📄 Escanear documento<input type="file" accept="image/*,application/pdf" multiple hidden id="rfEsc"></label></div><div class="row" style="margin-top:8px"><label class="btn" style="cursor:pointer;flex:1;text-align:center">📎 Anexar PDF ou imagem<input type="file" accept="image/*,application/pdf" multiple hidden id="rfAnx"></label></div><p class="note" style="margin:6px 0 0">Para escanear: toque em "Escanear documento" → Escolher arquivos → ⋯ (canto da janela) → Escanear documentos. O app lê o nº, o tipo e a data para você conferir.</p>` : ''}
    ${arq.length ? `<div class="chips" style="justify-content:flex-start;margin-top:8px">${arq.map((f, i) => `<button type="button" class="chip" data-af="${esc(f.id)}" style="min-height:40px;font-size:14px">${f.tipo === 'pdf' ? '📄' : '🖼'} ${esc(f.nome || ('Arquivo ' + (i + 1)))}</button>`).join('')}</div>` : '<p class="note" style="margin:8px 0 0">Nenhum arquivo. Tire uma foto de cada página ou anexe o PDF.</p>'}
-   <p class="note" id="rfLeu" style="margin:8px 0 0"></p></section>
+   <div id="rfLeu" class="rfleu" style="display:none"></div></section>
   <section class="card" style="margin-top:12px"><div class="fields">
-   <label class="fld" style="grid-column:1/-1"><span>Nº do relatório</span><input id="rfNum" ${dis} value="${esc(rf.num || '')}" placeholder="26-25-08-RIR-QC-0000-022" autocapitalize="characters"></label>
-   <label class="fld"><span>Tipo</span><select id="rfTipo" ${dis}>${REL_TIPOS.map(([k, n]) => `<option value="${k}"${k === tipoSel ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
-   <label class="fld"><span>Data do relatório</span><input type="date" id="rfData" ${dis} value="${esc(dia || (novo ? h : ''))}"></label>
+   <label class="fld" style="grid-column:1/-1"><span>Nº do relatório${lido('num')}</span><input id="rfNum" ${dis} value="${esc(rf.num || '')}" placeholder="26-25-08-RIR-QC-0000-022" autocapitalize="characters"></label>
+   <label class="fld"><span>Tipo${lido('tipo')}</span><select id="rfTipo" ${dis}>${REL_TIPOS.map(([k, n]) => `<option value="${k}"${k === tipoSel ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+   <label class="fld"><span>Data de emissão (cabeçalho)${lido('data')}</span><input type="date" id="rfData" ${dis} value="${esc(dia || (novo ? h : ''))}"></label>
    <div class="fld" style="grid-column:1/-1"><span>Laudo</span><div class="seg" role="group" aria-label="Laudo" style="display:grid;grid-template-columns:repeat(3,1fr)">${[['Aprovado', 'Aprovado'], ['Reprovado', 'Reprovado'], ['', 'A informar']].map(([k, n]) => `<button type="button" data-lz="${k}" aria-pressed="${laudo === k}" ${dis}>${n}</button>`).join('')}</div></div>
+   <label class="fld" id="rfDLW" style="grid-column:1/-1;${laudo ? '' : 'display:none'}"><span>Data do laudo <i style="font-style:normal;font-weight:400">· quando avaliei</i></span><input type="date" id="rfDL" ${dis} value="${esc(rf.dataLaudo || (laudo ? (novo ? h : (rf.data || h)) : ''))}"><span class="note" style="margin-top:4px">Vem com a data de hoje; mude se avaliou em outro dia. É a data usada no RDO, na etapa do TAG e no Excel.</span></label>
    <label class="fld" id="rfRncW" style="grid-column:1/-1;${laudo === 'Reprovado' ? '' : 'display:none'}"><span>RNC nº (se houver)</span><input id="rfRnc" ${dis} value="${esc(rf.rnc || '')}"></label>
    <label class="fld" style="grid-column:1/-1"><span>Descrição (material, serviço ou local)</span><input id="rfDesc" ${dis} value="${esc(rf.desc || '')}" placeholder="Ex.: Cabo de cobre nu 70 mm²"></label>
    <label class="fld" style="grid-column:1/-1"><span>TAGs (separe por vírgula; vários podem ser do mesmo relatório)</span><input id="rfTags" ${dis} value="${esc((rf.tags || []).join(', '))}" placeholder="Ex.: 08-0000-PIT-001, PIT-003"></label>
-   <label class="fld"><span>Fornecedor</span><input id="rfForn" ${dis} value="${esc(rf.forn || '')}"></label>
+   <label class="fld"><span>Fornecedor${lido('forn')}</span><input id="rfForn" ${dis} value="${esc(rf.forn || '')}"></label>
    <label class="fld"><span>Nota fiscal</span><input id="rfNf" ${dis} value="${esc(rf.nf || '')}"></label>
    <label class="fld"><span>Emitido por</span><input id="rfEmi" ${dis} value="${esc(rf.emissor || '')}"></label>
    <label class="fld"><span>Revisão</span><input id="rfRev" ${dis} value="${esc(rf.rev || '')}"></label>
@@ -3815,7 +3874,7 @@ function vRelatForm() {
    <label class="chk" id="rfLigW" style="display:none"><input type="checkbox" id="rfLig" ${dis}${rf.ligar === false ? '' : ' checked'}> <span><b>Registrar na etapa do TAG</b><br><span class="note" id="rfLigT"></span></span></label></section>
   <section class="card" style="margin-top:12px"><b>No RDO</b>
    <label class="chk"><input type="checkbox" id="rfRdo" ${dis}${rf.rdo ? ' checked' : ''}> <span><b>Aparece no RDO</b><br><span class="note">Entra em "${REL_TITULO}" em todos os tipos de RDO. Dá para desligar quando quiser.</span></span></label>
-   <div id="rfRdoW" style="${rf.rdo ? '' : 'display:none'}"><label class="fld" style="margin-top:8px"><span>Em qual dia</span><input type="date" id="rfRdoDia" ${dis} value="${esc(rf.rdoDia || dia || h)}"></label>
+   <div id="rfRdoW" style="${rf.rdo ? '' : 'display:none'}"><label class="fld" style="margin-top:8px"><span>Em qual dia</span><input type="date" id="rfRdoDia" ${dis} value="${esc(rf.rdoDia || rf.dataLaudo || dia || h)}"></label>
    <label class="fld" style="margin-top:8px"><span>Descrição no RDO (opcional; em branco usa a descrição e os TAGs)</span><input id="rfRdoTxt" ${dis} value="${esc(rf.rdoTxt || '')}"></label></div></section>
   ${ed ? `<div class="row" style="margin-top:14px"><button class="btn pri" type="button" id="rfSalva" style="flex:1">${novo ? 'Salvar relatório' : 'Salvar alterações'}</button><button class="btn" type="button" id="rfCanc">${novo ? 'Cancelar' : 'Voltar'}</button></div>` : ''}
   ${ed && !novo && pode('admin') ? '<p style="margin-top:16px"><button class="btn sm del" type="button" id="rfDel">Excluir relatório</button></p>' : ''}`;
@@ -3827,33 +3886,45 @@ function vRelatForm() {
   };
   atualizaLig();
   q('#rfTipo').onchange = atualizaLig; q('#rfTags').oninput = atualizaLig;
-  for (const b of V.querySelectorAll('[data-lz]')) b.onclick = () => { lz = b.dataset.lz; for (const x of V.querySelectorAll('[data-lz]')) x.setAttribute('aria-pressed', x === b); q('#rfRncW').style.display = lz === 'Reprovado' ? '' : 'none'; atualizaLig(); };
-  q('#rfRdo').onchange = e => { q('#rfRdoW').style.display = e.target.checked ? '' : 'none'; if (e.target.checked && !q('#rfRdoDia').value) q('#rfRdoDia').value = q('#rfData').value || h; };
-  const lerRf = () => ({ num: relNum(val('#rfNum')), tipo: q('#rfTipo').value, data: q('#rfData').value, laudo: lz, rnc: val('#rfRnc'), desc: val('#rfDesc'), tags: val('#rfTags').split(/[,;\n]+/).map(t => t.trim()).filter(Boolean), forn: val('#rfForn'), nf: val('#rfNf'), emissor: val('#rfEmi'), rev: val('#rfRev'), obs: val('#rfObs'), ligar: q('#rfLig') ? q('#rfLig').checked : true, rdo: q('#rfRdo').checked ? 1 : 0, rdoDia: q('#rfRdoDia').value, rdoTxt: val('#rfRdoTxt') });
+  for (const b of V.querySelectorAll('[data-lz]')) b.onclick = () => { lz = b.dataset.lz; for (const x of V.querySelectorAll('[data-lz]')) x.setAttribute('aria-pressed', x === b); q('#rfRncW').style.display = lz === 'Reprovado' ? '' : 'none'; q('#rfDLW').style.display = lz ? '' : 'none'; if (lz && !q('#rfDL').value) q('#rfDL').value = h; atualizaLig(); };
+  q('#rfRdo').onchange = e => { q('#rfRdoW').style.display = e.target.checked ? '' : 'none'; if (e.target.checked && !q('#rfRdoDia').value) q('#rfRdoDia').value = (lz && q('#rfDL').value) || q('#rfData').value || h; };
+  const lerRf = () => ({ num: relNum(val('#rfNum')), tipo: q('#rfTipo').value, data: q('#rfData').value, laudo: lz, dataLaudo: lz ? q('#rfDL').value : '', rnc: val('#rfRnc'), desc: val('#rfDesc'), tags: val('#rfTags').split(/[,;\n]+/).map(t => t.trim()).filter(Boolean), forn: val('#rfForn'), nf: val('#rfNf'), emissor: val('#rfEmi'), rev: val('#rfRev'), obs: val('#rfObs'), ligar: q('#rfLig') ? q('#rfLig').checked : true, rdo: q('#rfRdo').checked ? 1 : 0, rdoDia: q('#rfRdoDia').value, rdoTxt: val('#rfRdoTxt') });
   const volta = () => { S.relNovo = null; S.relId = ''; S.relTmp = null; vRelats(); window.scrollTo(0, 0); };
   q('#rfVolta').onclick = () => { if (novo) relDescarta(id); volta(); };
   if ($('#rfCanc')) $('#rfCanc').onclick = () => { if (novo) relDescarta(id); volta(); };
   for (const b of V.querySelectorAll('[data-af]')) b.onclick = () => { const f = S.fotos.find(x => x.id === b.dataset.af); if (f) relAbreArq(f); };
-  const anexa = async (files, cam) => {
+  const anexa = async (files) => {
     const fs = [...files]; if (!fs.length) return; toast('Guardando arquivo(s)…');
     const rf0 = lerRf(); S.relTmp = { id, rf: rf0 };
     await relAddArqs(fs, id, rf0.data || hoje());
-    const pdf = fs.find(f => /pdf/i.test(f.type) || /\.pdf$/i.test(f.name || ''));
+    const pdfs = fs.filter(f => /pdf/i.test(f.type) || /\.pdf$/i.test(f.name || '')), imgs = fs.filter(f => !pdfs.includes(f));
     let msg = '';
-    if (pdf && !rf0.num) { const x = await relLer(pdf); if (x && (x.num || x.data)) { const o = { ...rf0, num: x.num || rf0.num, tipo: x.tipo || rf0.tipo, data: x.data || rf0.data }; S.relTmp = { id, rf: o }; msg = `Li no PDF: ${[x.num && 'nº ' + x.num, x.data && 'data ' + brData(x.data)].filter(Boolean).join(' · ')}. Confira antes de salvar.`; } else msg = 'Não consegui ler o PDF. Digite os dados.'; }
-    else if (!pdf && !rf0.num) msg = 'Foto guardada. Digite o nº e os dados do relatório.';
-    S.relLeu = msg; vRelatForm(); const e = $('#rfLeu'); if (e) e.textContent = msg;
+    if (!rf0.num) {
+      toast('Lendo o documento… pode levar alguns segundos', 60000);
+      let x = null;
+      try { x = pdfs.length ? await relLer(pdfs[0]) : null; if (!(x && x.num) && imgs.length) x = await relLerFotos(imgs) || x; } catch (e) { x = null; }
+      toast('', 1);
+      if (x && (x.num || x.data)) {
+        const l = {}; if (x.num) l.num = 1; if (x.tipo) l.tipo = 1; if (x.data) l.data = 1; if (x.forn) l.forn = 1;
+        const o = { ...rf0, num: x.num || rf0.num, tipo: x.tipo || rf0.tipo, data: x.data || rf0.data, forn: rf0.forn || x.forn || '', _l: l }; S.relTmp = { id, rf: o };
+        const pg = x.pag ? ` (${x.pag} página${x.pag === 1 ? '' : 's'})` : '';
+        msg = `<b>✔ Leitura automática${esc(pg)} · confira antes de salvar</b><br>${[x.num && 'nº ' + esc(x.num), x.tipo && 'tipo: ' + esc(REL_NOME[x.tipo] || ''), x.data && 'emissão ' + esc(brData(x.data)), x.forn && 'fornecedor ' + esc(x.forn)].filter(Boolean).join(' · ')}${x.num && !/^\d{2}-\d{2}-\d{2}-[A-Z]{3}-[A-Z0-9]{2}-\d{4}-\d{3}$/.test(x.num) ? '<br><b>Atenção:</b> o nº não bateu com o formato esperado.' : ''}<br><span class="note">O laudo e os TAGs não são lidos: marque você.</span>`;
+      } else msg = x === null && !imgs.length && !pdfs.length ? '' : 'Arquivo guardado. Não consegui ler o nº; digite os dados.';
+    }
+    S.relLeu = msg; vRelatForm();
   };
-  if ($('#rfCam')) $('#rfCam').onchange = e => anexa(e.target.files, 1);
-  if ($('#rfAnx')) $('#rfAnx').onchange = e => anexa(e.target.files, 0);
-  if (S.relLeu) { const e = $('#rfLeu'); if (e) e.textContent = S.relLeu; S.relLeu = ''; }
+  if ($('#rfCam')) $('#rfCam').onchange = e => anexa(e.target.files);
+  if ($('#rfEsc')) $('#rfEsc').onchange = e => anexa(e.target.files);
+  if ($('#rfAnx')) $('#rfAnx').onchange = e => anexa(e.target.files);
+  if (S.relLeu) { const e = $('#rfLeu'); if (e) { e.innerHTML = S.relLeu; e.style.display = ''; } S.relLeu = ''; }
   if ($('#rfDel')) $('#rfDel').onclick = () => confirmar('Excluir este relatório do app? Os arquivos deste aparelho também são apagados.', 'Excluir', async () => { const o = S.recs.get(id); o.ref = { ...o.ref, _del: 1 }; o.refAt = Date.now(); tocar(o); const ids = relArqs(id).map(f => f.id); S.fotos = S.fotos.filter(f => f.ref !== id); await fdb.del(ids); toast('Relatório excluído'); volta(); });
   if (!$('#rfSalva')) return;
   $('#rfSalva').onclick = () => {
     const d = lerRf();
     if (!d.num) return toast('Digite o nº do relatório');
-    if (!d.data) return toast('Informe a data do relatório');
-    if (d.rdo && !d.rdoDia) d.rdoDia = d.data;
+    if (!d.data) return toast('Informe a data de emissão do relatório');
+    if (d.laudo && !d.dataLaudo) d.dataLaudo = h;
+    if (d.rdo && !d.rdoDia) d.rdoDia = d.dataLaudo || d.data;
     /* nº dos TAGs: usa a grafia do cadastro quando o TAG existe no app */
     { const I = indiceTags(), amb = []; d.tags = [...new Set(d.tags.map(t => { const T = acharTag(t.split(/\s+/), I, [...I.keys()]); if (T && T.amb) amb.push(t); return T && T.ids && !T.parcial ? S.recs.get(T.ids[0]).ref.tag : (T && T.ids ? S.recs.get(T.ids[0]).ref.tag : normTag(t)); }))]; if (amb.length) toast(`${amb.join(', ')} serve para mais de um item: digite o TAG completo se quiser um só.`, 6000); }
     relSalvar(d, novo ? null : r, id, volta);
@@ -3893,11 +3964,11 @@ function relSalvar(d, r, id, volta) {
 /* Bloco na ficha do TAG */
 function relNaFicha(r) {
   const L = relatos().filter(x => (x.ref.tags || []).some(t => tagCasa(t, r.ref.tag))).sort((a, b) => (b.ref.data || '').localeCompare(a.ref.data || '')); if (!L.length) return '';
-  return `<div style="margin:0 0 10px"><b style="font-size:14px">Relatórios deste TAG · ${L.length}</b>${L.map(x => `<a class="atf" href="#relats" data-relf="${esc(x.id)}" style="border-color:${relCorL(x)};background:#fff;margin:6px 0 0"><b>${esc(x.ref.num)}</b> <b style="color:${relCorL(x)}">· ${esc(relLaudoTxt(x))}</b><br><span class="note">${esc(REL_NOME[x.ref.tipo] || '')} · ${esc(brData(x.ref.data))}</span></a>`).join('')}</div>`;
+  return `<div style="margin:0 0 10px"><b style="font-size:14px">Relatórios deste TAG · ${L.length}</b>${L.map(x => `<a class="atf" href="#relats" data-relf="${esc(x.id)}" style="border-color:${relCorL(x)};background:#fff;margin:6px 0 0"><b>${esc(x.ref.num)}</b> <b style="color:${relCorL(x)}">· ${esc(relLaudoTxt(x))}</b><br><span class="note">${esc(REL_NOME[x.ref.tipo] || '')} · emissão ${esc(brData(x.ref.data))}${relDtLaudo(x) ? ' · laudo ' + esc(relDtLaudo(x)) : ''}</span></a>`).join('')}</div>`;
 }
 /* Excel do controle e ZIP dos arquivos */
-const REL_COLS = [['Nº do relatório', 30], ['Tipo', 22], ['Data', 11], ['Descrição', 34], ['TAGs', 30], ['Fornecedor', 22], ['NF', 12], ['Laudo', 12], ['RNC', 10], ['Revisão', 9], ['Emitido por', 18], ['No RDO de', 11], ['Observações', 30], ['Arquivos', 9]];
-const relLinhas = () => relatos().sort((a, b) => (a.ref.data || '').localeCompare(b.ref.data || '') || String(a.ref.num).localeCompare(String(b.ref.num))).map(r => [r.ref.num, REL_NOME[r.ref.tipo] || '', brData(r.ref.data), r.ref.desc || '', (r.ref.tags || []).join(', '), r.ref.forn || '', r.ref.nf || '', r.ref.laudo || 'A informar', r.ref.rnc || '', r.ref.rev || '', r.ref.emissor || '', r.ref.rdo ? brData(relDiaRDO(r)) : '', r.ref.obs || '', relArqs(r.id).length]);
+const REL_COLS = [['Nº do relatório', 30], ['Tipo', 22], ['Emissão', 11], ['Descrição', 34], ['TAGs', 30], ['Fornecedor', 22], ['NF', 12], ['Laudo', 12], ['Data do laudo', 12], ['RNC', 10], ['Revisão', 9], ['Emitido por', 18], ['No RDO de', 11], ['Observações', 30], ['Arquivos', 9]];
+const relLinhas = () => relatos().sort((a, b) => (a.ref.data || '').localeCompare(b.ref.data || '') || String(a.ref.num).localeCompare(String(b.ref.num))).map(r => [r.ref.num, REL_NOME[r.ref.tipo] || '', brData(r.ref.data), r.ref.desc || '', (r.ref.tags || []).join(', '), r.ref.forn || '', r.ref.nf || '', r.ref.laudo || 'A informar', relDtLaudo(r), r.ref.rnc || '', r.ref.rev || '', r.ref.emissor || '', r.ref.rdo ? brData(relDiaRDO(r)) : '', r.ref.obs || '', relArqs(r.id).length]);
 async function relXlsxBlob() {
   const titulo = `CONTROLE DE RELATÓRIOS - ${OBRA.toUpperCase()} - ${brData(hoje())}`, linhas = relLinhas();
   try {
@@ -3907,7 +3978,7 @@ async function relXlsxBlob() {
     ws.columns = REL_COLS.map(c => ({ width: c[1] })); ws.mergeCells(1, 1, 1, REL_COLS.length);
     const t = ws.getCell(1, 1); t.value = titulo; t.font = { ...fonte, size: 14, bold: true, color: { argb: 'FFFFFFFF' } }; t.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F2A4A' } }; t.alignment = { horizontal: 'center', vertical: 'middle' }; ws.getRow(1).height = 30;
     const hr = ws.getRow(2); hr.height = 28; REL_COLS.forEach((c, j) => { const x = hr.getCell(j + 1); x.value = c[0]; x.font = { ...fonte, bold: true, color: { argb: 'FF0F2A4A' } }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDFE6EF' } }; x.border = brd; x.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; });
-    linhas.forEach((l, i) => { const row = ws.getRow(i + 3); l.forEach((v, j) => { const x = row.getCell(j + 1); x.value = v === '' ? null : v; x.border = brd; x.alignment = { horizontal: [0, 3, 4, 12].includes(j) ? 'left' : 'center', vertical: 'middle', wrapText: true }; x.font = j === 7 ? { ...fonte, bold: true, color: { argb: v === 'Aprovado' ? 'FF1F7A3A' : v === 'Reprovado' ? 'FFC0261B' : 'FF6B6B66' } } : fonte; }); });
+    linhas.forEach((l, i) => { const row = ws.getRow(i + 3); l.forEach((v, j) => { const x = row.getCell(j + 1); x.value = v === '' ? null : v; x.border = brd; x.alignment = { horizontal: [0, 3, 4, 13].includes(j) ? 'left' : 'center', vertical: 'middle', wrapText: true }; x.font = j === 7 ? { ...fonte, bold: true, color: { argb: v === 'Aprovado' ? 'FF1F7A3A' : v === 'Reprovado' ? 'FFC0261B' : 'FF6B6B66' } } : fonte; }); });
     ws.autoFilter = { from: { row: 2, column: 1 }, to: { row: 2, column: REL_COLS.length } };
     return new Blob([await wb.xlsx.writeBuffer()], { type: XMIME });
   } catch (e) {

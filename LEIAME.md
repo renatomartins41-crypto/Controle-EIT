@@ -1,4 +1,4 @@
-# Controle de Obra · Cluster 8 — versão 10.30
+# Controle de Obra · Cluster 8 — versão 10.31
 
 App web instalável (PWA) para controle de campo de:
 
@@ -109,6 +109,13 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - As etapas e colunas são provisórias: serão ajustadas pelas planilhas de controle da obra.
 - O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
 - Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
+
+## Novidades da versão 10.31
+
+- **Data do laudo**: ao marcar Aprovado ou Reprovado aparece "Data do laudo" (vem com a data de hoje; mude se avaliou em outro dia). A data do cabeçalho do formulário passou a ser a "Data de emissão". A data do laudo é usada no RDO, na etapa do TAG e nos Excel; a lista mostra "emissão · laudo".
+- **RDO (e-mail, PDF, texto e Excel; enxuto e detalhado)**: a coluna Laudo mostra "em dd/mm/aaaa". A tabela "Status dos relatórios analisados" no e-mail agora tem a mesma faixa azul no cabeçalho do PDF.
+- **Escanear documento**: novo botão ao lado de "Tirar foto" (Escolher arquivos → ⋯ → Escanear documentos).
+- **Leitura automática** de foto ou PDF: sugere nº, tipo, data de emissão e fornecedor (se houver "Fornecedor:"). Só sugere: confira antes de salvar. Não lê laudo, TAGs nem NF. Na primeira vez precisa de internet para baixar a biblioteca de leitura.
 
 ## Novidades da versão 10.30
 
