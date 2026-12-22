@@ -1,4 +1,4 @@
-# Controle de Obra · Cluster 8 — versão 10.31
+# Controle de Obra · Cluster 8 — versão 10.33
 
 App web instalável (PWA) para controle de campo de:
 
@@ -109,6 +109,14 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - As etapas e colunas são provisórias: serão ajustadas pelas planilhas de controle da obra.
 - O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
 - Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
+
+## Novidades da versão 10.33
+
+- **Escaneador com detecção automática**: a câmera contorna a folha em amarelo e, com ela parada por cerca de 1 s, tira a foto sozinha ("Auto ✓/✕" liga e desliga; o botão manual continua). Depois vem "Ajustar cantos" (4 pontos arrastáveis) e "Recortar e endireitar" (corrige a perspectiva) ou "Usar sem recortar". Com fundo claro parecido com o papel a detecção falha: use o botão e ajuste os cantos.
+
+## Novidades da versão 10.32
+
+- **Escaneador próprio** no botão "Escanear documento" do cadastro de relatório: abre a câmera, uma página por vez, com filtros Original / Documento (fundo branco, texto escuro) / Cinza, "+ Outra página" e "Concluir". As páginas viram um único PDF e o app lê o nº, o tipo e a data (só sugere; confira). Precisa de permissão da câmera. Não recorta nem endireita a folha.
 
 ## Novidades da versão 10.31
 

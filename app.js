@@ -250,7 +250,7 @@ const LIBS = {
   tess: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.31';
+const VERSAO_APP = '10.33';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -3713,6 +3713,205 @@ async function relAddArqs(files, id, dia) {
   }
   return n;
 }
+
+/* ---- Escaneador próprio: câmera página a página, filtro "Documento" e PDF único ---- */
+function escCss() {
+  if (document.getElementById('escCss')) return;
+  const st = document.createElement('style'); st.id = 'escCss';
+  st.textContent = `#escOv{position:fixed;inset:0;z-index:200;background:#000;color:#fff;font:16px -apple-system,Helvetica,Arial,sans-serif;overflow:hidden}
+#escOv video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#escOv .esT{position:absolute;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 14px) 14px 10px;display:flex;justify-content:space-between;align-items:center;z-index:3;background:linear-gradient(#000a,#0000)}
+#escOv .esP{background:#0008;border:0;color:#fff;border-radius:20px;padding:8px 13px;font:600 14px inherit;font-family:inherit;min-height:36px}
+#escOv .esG{position:absolute;left:26px;right:26px;top:calc(env(safe-area-inset-top,0px) + 100px);bottom:190px;border:2.5px solid #ffd84d;border-radius:10px;box-shadow:0 0 0 2000px #0005;pointer-events:none}
+#escOv .esD{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 66px);text-align:center;font-size:13px;z-index:3}
+#escOv .esB{position:absolute;left:0;right:0;bottom:0;height:170px;padding:0 26px env(safe-area-inset-bottom,0px);background:#000;display:flex;align-items:center;justify-content:space-between;z-index:3}
+#escOv .esS{width:74px;height:74px;border-radius:50%;border:4px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px #000;padding:0}
+#escOv .esM{width:54px;height:70px;border-radius:6px;border:2px solid #fff;background:#222 center/cover;position:relative}
+#escOv .esM b{position:absolute;top:-8px;right:-8px;background:#ffd84d;color:#000;border-radius:10px;font-size:12px;padding:1px 6px}
+#escOv .esK{background:#fff;color:#000;border:0;border-radius:22px;padding:11px 16px;font:700 15px inherit;font-family:inherit}
+#escOv .esI{position:absolute;left:14px;right:14px;top:calc(env(safe-area-inset-top,0px) + 62px);bottom:230px;border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#escOv .esI canvas{max-width:100%;max-height:100%;object-fit:contain}
+#escOv .esF{position:absolute;left:14px;right:14px;bottom:150px;display:grid;grid-template-columns:repeat(3,1fr);background:#2a2a2a;border-radius:10px;padding:3px}
+#escOv .esF button{border:0;background:none;color:#fff;padding:9px 0;border-radius:8px;font:14px inherit;font-family:inherit}
+#escOv .esF button[aria-pressed=true]{background:#fff;color:#000;font-weight:700}
+#escOv .esR{position:absolute;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
+#escOv .esR button{border:0;border-radius:12px;padding:14px 6px;font:700 15px inherit;font-family:inherit;background:#2a2a2a;color:#fff}
+#escOv .esR .pr{background:#ffd84d;color:#000}
+#escOv .esQ{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+#escOv .esA{position:absolute;left:14px;right:14px;top:calc(env(safe-area-inset-top,0px) + 62px);bottom:150px;display:flex;align-items:center;justify-content:center;touch-action:none}
+#escOv .esA>div{position:relative;line-height:0}
+#escOv .esA canvas{max-width:calc(100vw - 28px);max-height:calc(100vh - 230px);border-radius:6px}
+#escOv .esA svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#escOv .esN{position:absolute;left:14px;right:14px;bottom:100px;text-align:center;font-size:13px;color:#bbb}
+#escOv .esMsg{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 62px);text-align:center;z-index:3;pointer-events:none}
+#escOv .esMsg span{background:#ffd84df0;color:#000;border-radius:16px;padding:6px 14px;font-weight:700;font-size:14px}`;
+  document.head.appendChild(st);
+}
+/* Filtros: 'orig' (sem mudança), 'doc' (fundo branco, texto escuro) e 'cinza' */
+function escFiltra(raw, modo) {
+  if (modo === 'orig') return raw;
+  const w = raw.width, h = raw.height, o = document.createElement('canvas'); o.width = w; o.height = h;
+  const c = o.getContext('2d'); c.drawImage(raw, 0, 0);
+  const id = c.getImageData(0, 0, w, h), d = id.data, n = w * h, g = new Uint8ClampedArray(n);
+  for (let i = 0, j = 0; i < n; i++, j += 4) g[i] = (d[j] * 0.299 + d[j + 1] * 0.587 + d[j + 2] * 0.114) | 0;
+  let bg = null;
+  if (modo === 'doc') {
+    const sw = Math.max(8, Math.round(w / 24)), sh = Math.max(8, Math.round(h / 24)), t = document.createElement('canvas'); t.width = sw; t.height = sh;
+    const tc = t.getContext('2d'); tc.drawImage(raw, 0, 0, sw, sh);
+    const sd = tc.getImageData(0, 0, sw, sh).data, sg = new Uint8ClampedArray(sw * sh), mg = new Uint8ClampedArray(sw * sh);
+    for (let i = 0; i < sw * sh; i++) sg[i] = (sd[i * 4] * 0.299 + sd[i * 4 + 1] * 0.587 + sd[i * 4 + 2] * 0.114) | 0;
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) { let m = 0; for (let yy = Math.max(0, y - 2); yy <= Math.min(sh - 1, y + 2); yy++) for (let xx = Math.max(0, x - 2); xx <= Math.min(sw - 1, x + 2); xx++) m = Math.max(m, sg[yy * sw + xx]); mg[y * sw + x] = m; }
+    const im = tc.createImageData(sw, sh); for (let i = 0; i < sw * sh; i++) { im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = mg[i]; im.data[i * 4 + 3] = 255; } tc.putImageData(im, 0, 0);
+    const b = document.createElement('canvas'); b.width = w; b.height = h; const bc = b.getContext('2d'); bc.imageSmoothingEnabled = true; bc.imageSmoothingQuality = 'high'; bc.drawImage(t, 0, 0, w, h);
+    const bd = bc.getImageData(0, 0, w, h).data; bg = new Uint8ClampedArray(n); for (let i = 0; i < n; i++) bg[i] = bd[i * 4];
+  }
+  for (let i = 0, j = 0; i < n; i++, j += 4) {
+    let v = g[i];
+    if (bg) v = Math.min(255, v / Math.max(40, bg[i]) * 255);
+    const lo = bg ? 95 : 40, hi = bg ? 215 : 225;
+    v = Math.max(0, Math.min(255, (v - lo) / (hi - lo) * 255));
+    d[j] = d[j + 1] = d[j + 2] = v;
+  }
+  c.putImageData(id, 0, 0); return o;
+}
+/* Detecção da folha: limiar de Otsu na imagem reduzida, maior área clara e seus 4 cantos. Devolve null se não for confiável. */
+function escAcha(d, w, h) {
+  const n = w * h, g = new Uint8Array(n), hist = new Array(256).fill(0);
+  for (let i = 0, j = 0; i < n; i++, j += 4) { const v = (d[j] * 0.299 + d[j + 1] * 0.587 + d[j + 2] * 0.114) | 0; g[i] = v; hist[v]++; }
+  const bl = new Uint8Array(n);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { let t = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) t += g[(y + dy) * w + x + dx]; bl[y * w + x] = (t / 9) | 0; }
+  const H2 = new Array(256).fill(0); for (let i = 0; i < n; i++) H2[bl[i]]++;
+  let sum = 0; for (let t = 0; t < 256; t++) sum += t * H2[t];
+  let sB = 0, wB = 0, mx = -1, th = 128;
+  for (let t = 0; t < 256; t++) { wB += H2[t]; if (!wB) continue; const wF = n - wB; if (!wF) break; sB += t * H2[t]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF); if (v > mx) { mx = v; th = t; } }
+  const m = new Uint8Array(n); for (let i = 0; i < n; i++) m[i] = bl[i] > th ? 1 : 0;
+  const lab = new Int32Array(n); let best = 0, bestN = 0, nl = 0; const st = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (!m[i] || lab[i]) continue; nl++; let sp = 0, c = 0; st[sp++] = i; lab[i] = nl;
+    while (sp) { const q = st[--sp]; c++; const x = q % w, y = (q / w) | 0; if (x > 0 && m[q - 1] && !lab[q - 1]) { lab[q - 1] = nl; st[sp++] = q - 1; } if (x < w - 1 && m[q + 1] && !lab[q + 1]) { lab[q + 1] = nl; st[sp++] = q + 1; } if (y > 0 && m[q - w] && !lab[q - w]) { lab[q - w] = nl; st[sp++] = q - w; } if (y < h - 1 && m[q + w] && !lab[q + w]) { lab[q + w] = nl; st[sp++] = q + w; } }
+    if (c > bestN) { bestN = c; best = nl; }
+  }
+  if (bestN < n * 0.2) return null;
+  let tl = null, tr = null, br = null, bo = null, a1 = 1e9, a2 = -1e9, a3 = -1e9, a4 = 1e9;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (lab[y * w + x] === best) { const s1 = x + y, s2 = x - y; if (s1 < a1) { a1 = s1; tl = [x, y]; } if (s1 > a3) { a3 = s1; br = [x, y]; } if (s2 > a2) { a2 = s2; tr = [x, y]; } if (s2 < a4) { a4 = s2; bo = [x, y]; } }
+  const Q = [tl, tr, br, bo]; let ar = 0; for (let i = 0; i < 4; i++) { const p1 = Q[i], p2 = Q[(i + 1) % 4]; ar += p1[0] * p2[1] - p2[0] * p1[1]; } ar = Math.abs(ar) / 2;
+  if (ar < n * 0.2 || ar > n * 0.97 || bestN / ar < 0.72) return null;
+  const e = (p1, p2) => Math.hypot(p1[0] - p2[0], p1[1] - p2[1]); if (Math.min(e(tl, tr), e(tr, br), e(br, bo), e(bo, tl)) < Math.min(w, h) * 0.25) return null;
+  return Q.map(p => [p[0] / w, p[1] / h]);
+}
+/* Perspectiva: leva o quadrilátero q (px do canvas src) para um retângulo */
+function escRecorta(src, q) {
+  const e = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  let W = Math.round((e(q[0], q[1]) + e(q[3], q[2])) / 2), Hh = Math.round((e(q[0], q[3]) + e(q[1], q[2])) / 2);
+  const k = Math.min(1, 2400 / Math.max(W, Hh)); W = Math.max(50, Math.round(W * k)); Hh = Math.max(50, Math.round(Hh * k));
+  const dst = [[0, 0], [W, 0], [W, Hh], [0, Hh]], A = [], B = [];
+  for (let i = 0; i < 4; i++) { const [x, y] = dst[i], [u, v] = q[i]; A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); B.push(u); A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); B.push(v); }
+  for (let i = 0; i < 8; i++) { let mx = i; for (let r = i + 1; r < 8; r++) if (Math.abs(A[r][i]) > Math.abs(A[mx][i])) mx = r; [A[i], A[mx]] = [A[mx], A[i]]; [B[i], B[mx]] = [B[mx], B[i]]; for (let r = i + 1; r < 8; r++) { const f = A[r][i] / A[i][i]; for (let c = i; c < 8; c++) A[r][c] -= f * A[i][c]; B[r] -= f * B[i]; } }
+  const hh = new Array(8); for (let i = 7; i >= 0; i--) { let t = B[i]; for (let c = i + 1; c < 8; c++) t -= A[i][c] * hh[c]; hh[i] = t / A[i][i]; }
+  const sc = src.getContext('2d').getImageData(0, 0, src.width, src.height), sd = sc.data, sw = src.width, sh = src.height;
+  const o = document.createElement('canvas'); o.width = W; o.height = Hh; const oc = o.getContext('2d'), od = oc.createImageData(W, Hh), dd = od.data;
+  for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+    const dn = hh[6] * x + hh[7] * y + 1, u = (hh[0] * x + hh[1] * y + hh[2]) / dn, v = (hh[3] * x + hh[4] * y + hh[5]) / dn, o4 = (y * W + x) * 4;
+    if (u < 0 || v < 0 || u >= sw - 1 || v >= sh - 1) { dd[o4] = dd[o4 + 1] = dd[o4 + 2] = 255; dd[o4 + 3] = 255; continue; }
+    const x0 = u | 0, y0 = v | 0, fx = u - x0, fy = v - y0, i0 = (y0 * sw + x0) * 4, i1 = i0 + 4, i2 = i0 + sw * 4, i3 = i2 + 4;
+    for (let c = 0; c < 3; c++) dd[o4 + c] = (sd[i0 + c] * (1 - fx) + sd[i1 + c] * fx) * (1 - fy) + (sd[i2 + c] * (1 - fx) + sd[i3 + c] * fx) * fy;
+    dd[o4 + 3] = 255;
+  }
+  oc.putImageData(od, 0, 0); return o;
+}
+async function escaneia(fim) {
+  escCss();
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { toast('A câmera não está disponível aqui. Use "Tirar foto".', 4500); const e = $('#rfCam'); if (e) e.click(); return; }
+  let stream = null;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false }); }
+  catch (e) { toast('Sem acesso à câmera. Permita a câmera para este app ou use "Tirar foto".', 5500); return; }
+  const ov = document.createElement('div'); ov.id = 'escOv'; document.body.appendChild(ov);
+  const pags = []; let atual = null, modo = 'doc', torch = false, auto = true, loop = null;
+  const trk = stream.getVideoTracks()[0], caps = (trk && trk.getCapabilities) ? trk.getCapabilities() : {}, temFlash = !!caps.torch;
+  const para = () => { if (loop) { clearInterval(loop); loop = null; } };
+  const fecha = () => { para(); try { stream.getTracks().forEach(t => t.stop()); } catch (e) {} ov.remove(); };
+  const miniUrl = p => p.out.toDataURL('image/jpeg', 0.4);
+  const telaCam = () => {
+    para(); atual = null;
+    ov.innerHTML = `<video id="escV" playsinline muted autoplay></video><svg class="esQ" id="escQ"></svg><div class="esT"><button class="esP" type="button" id="escX">✕ Cancelar</button><span class="esP">Página ${pags.length + 1}</span><span style="display:flex;gap:6px">${temFlash ? '<button class="esP" type="button" id="escFl">⚡</button>' : ''}<button class="esP" type="button" id="escAu">Auto ${auto ? '✓' : '✕'}</button></span></div><div class="esMsg" id="escMsg"></div>
+    <div class="esB">${pags.length ? `<div class="esM" style="background-image:url(${miniUrl(pags[pags.length - 1])})"><b>${pags.length}</b></div>` : '<span style="width:54px"></span>'}<button class="esS" type="button" id="escSh" aria-label="Tirar foto"></button>${pags.length ? '<button class="esK" type="button" id="escOk">Concluir</button>' : '<span style="width:80px"></span>'}</div>`;
+    const v = ov.querySelector('#escV'), svg = ov.querySelector('#escQ'), msg = ov.querySelector('#escMsg'); v.srcObject = stream; const pl = v.play(); if (pl && pl.catch) pl.catch(() => {});
+    ov.querySelector('#escX').onclick = () => { if (!pags.length || confirm('Descartar as páginas escaneadas?')) fecha(); };
+    if (temFlash) ov.querySelector('#escFl').onclick = async () => { torch = !torch; try { await trk.applyConstraints({ advanced: [{ torch }] }); } catch (e) {} };
+    ov.querySelector('#escAu').onclick = e => { auto = !auto; e.target.textContent = 'Auto ' + (auto ? '✓' : '✕'); };
+    if (pags.length) ov.querySelector('#escOk').onclick = () => concluir();
+    const tira = (q) => {
+      const w = v.videoWidth, h = v.videoHeight; if (!w) return toast('Aguarde a câmera abrir');
+      para(); const k = Math.min(1, 2400 / Math.max(w, h)), cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k); cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+      const f = 0.04, qq = q ? q.map(p => [p[0] * cv.width, p[1] * cv.height]) : [[cv.width * f, cv.height * f], [cv.width * (1 - f), cv.height * f], [cv.width * (1 - f), cv.height * (1 - f)], [cv.width * f, cv.height * (1 - f)]];
+      atual = { raw: cv, q: qq, achou: !!q }; telaAjuste();
+    };
+    ov.querySelector('#escSh').onclick = () => tira(ult);
+    let ult = null, est = 0, ant = null; const tc = document.createElement('canvas'), tx = tc.getContext('2d', { willReadFrequently: true });
+    loop = setInterval(() => {
+      if (!v.videoWidth) return; const cw = 200, ch = Math.max(60, Math.round(200 * v.videoHeight / v.videoWidth)); tc.width = cw; tc.height = ch; tx.drawImage(v, 0, 0, cw, ch);
+      let q = null; try { q = escAcha(tx.getImageData(0, 0, cw, ch).data, cw, ch); } catch (e) {}
+      if (q && ant && q.every((p, i) => Math.hypot(p[0] - ant[i][0], p[1] - ant[i][1]) < 0.03)) est++; else est = 0;
+      ant = q; ult = q;
+      const bw = ov.clientWidth, bh = ov.clientHeight, sc = Math.max(bw / v.videoWidth, bh / v.videoHeight), ox = (bw - v.videoWidth * sc) / 2, oy = (bh - v.videoHeight * sc) / 2;
+      svg.setAttribute('viewBox', `0 0 ${bw} ${bh}`);
+      svg.innerHTML = q ? `<polygon points="${q.map(p => `${(ox + p[0] * v.videoWidth * sc).toFixed(1)},${(oy + p[1] * v.videoHeight * sc).toFixed(1)}`).join(' ')}" fill="#ffd84d33" stroke="#ffd84d" stroke-width="4" stroke-linejoin="round"/>` : '';
+      msg.innerHTML = q ? `<span>Folha detectada${auto ? ' · segure parado…' : ''}</span>` : '<span style="background:#0008;color:#fff">Enquadre a folha inteira, com a luz por cima</span>';
+      if (q && auto && est >= 6) tira(q);
+    }, 160);
+  };
+  const telaAjuste = () => {
+    para(); const cv = atual.raw;
+    ov.innerHTML = `<div class="esT" style="background:none"><button class="esP" type="button" id="escRf">‹ Refazer</button><span class="esP">Ajustar cantos</span><span style="width:70px"></span></div><div class="esA"><div id="escW"></div></div><div class="esN">${atual.achou ? 'Folha detectada. Confira os 4 pontos' : 'Arraste os 4 pontos até os cantos da folha'}</div>
+    <div class="esR"><button type="button" id="escSem">Usar sem recortar</button><button type="button" class="pr" id="escCr">Recortar e endireitar</button></div>`;
+    const w = ov.querySelector('#escW'); w.appendChild(cv);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); w.appendChild(svg);
+    const desenha = () => {
+      const r = cv.getBoundingClientRect(), kx = r.width / cv.width, ky = r.height / cv.height, P = atual.q.map(p => [p[0] * kx, p[1] * ky]);
+      svg.setAttribute('viewBox', `0 0 ${r.width} ${r.height}`);
+      svg.innerHTML = `<polygon points="${P.map(p => p.join(',')).join(' ')}" fill="#ffd84d22" stroke="#ffd84d" stroke-width="3"/>` + P.map((p, i) => `<circle data-i="${i}" cx="${p[0]}" cy="${p[1]}" r="15" fill="#fff" stroke="#ffd84d" stroke-width="4" style="touch-action:none;cursor:grab"/>`).join('');
+      for (const c of svg.querySelectorAll('circle')) {
+        c.onpointerdown = ev => { ev.preventDefault(); c.setPointerCapture(ev.pointerId); const i = +c.dataset.i;
+          c.onpointermove = e2 => { const rr = cv.getBoundingClientRect(); atual.q[i] = [Math.max(0, Math.min(cv.width, (e2.clientX - rr.left) / rr.width * cv.width)), Math.max(0, Math.min(cv.height, (e2.clientY - rr.top) / rr.height * cv.height))]; desenha2(); };
+          c.onpointerup = () => { c.onpointermove = null; }; };
+      }
+    };
+    const desenha2 = () => { const r = cv.getBoundingClientRect(), kx = r.width / cv.width, ky = r.height / cv.height; const P = atual.q.map(p => [p[0] * kx, p[1] * ky]); svg.querySelector('polygon').setAttribute('points', P.map(p => p.join(',')).join(' ')); svg.querySelectorAll('circle').forEach((c, i) => { c.setAttribute('cx', P[i][0]); c.setAttribute('cy', P[i][1]); }); };
+    requestAnimationFrame(desenha);
+    ov.querySelector('#escRf').onclick = () => { telaCam(); };
+    ov.querySelector('#escSem').onclick = () => { atual.base = atual.raw; telaRev(); };
+    ov.querySelector('#escCr').onclick = () => { atual.base = escRecorta(cv, atual.q); telaRev(); };
+  };
+  const telaRev = () => {
+    atual.out = escFiltra(atual.base, modo); const total = pags.length + 1;
+    ov.innerHTML = `<div class="esT" style="background:none"><button class="esP" type="button" id="escRf">‹ Ajustar cantos</button><span class="esP">Página ${total}</span><span style="width:70px"></span></div><div class="esI" id="escI"></div>
+    <div class="esF">${[['orig', 'Original'], ['doc', 'Documento'], ['cinza', 'Cinza']].map(([k, n]) => `<button type="button" data-fm="${k}" aria-pressed="${modo === k}">${n}</button>`).join('')}</div>
+    <div class="esR"><button type="button" id="escMais"${total >= 12 ? ' disabled' : ''}>+ Outra página</button><button type="button" class="pr" id="escFim">Concluir (${total} página${total === 1 ? '' : 's'})</button></div>`;
+    ov.querySelector('#escI').appendChild(atual.out);
+    ov.querySelector('#escRf').onclick = () => telaAjuste();
+    for (const b of ov.querySelectorAll('[data-fm]')) b.onclick = () => { modo = b.dataset.fm; telaRev(); };
+    ov.querySelector('#escMais').onclick = () => { pags.push(atual); telaCam(); };
+    ov.querySelector('#escFim').onclick = () => { pags.push(atual); atual = null; concluir(); };
+  };
+  const concluir = async () => {
+    para(); ov.innerHTML = '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:600">Montando o PDF…</div>';
+    const stamp = new Date().toISOString().slice(2, 16).replace(/[-:T]/g, ''), ocr = [];
+    for (let i = 0; i < pags.length; i++) { const b = await new Promise(ok => pags[i].out.toBlob(ok, 'image/jpeg', 0.9)); ocr.push(new File([b], `pagina_${i + 1}.jpg`, { type: 'image/jpeg' })); }
+    let arqs;
+    try {
+      await load('jspdf'); const { jsPDF } = window.jspdf; let doc = null;
+      for (const p of pags) {
+        const cv = p.out, land = cv.width > cv.height, o = land ? 'l' : 'p';
+        if (!doc) doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: o }); else doc.addPage('a4', o);
+        const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), k = Math.min(W / cv.width, H / cv.height), iw = cv.width * k, ih = cv.height * k;
+        doc.addImage(cv.toDataURL('image/jpeg', 0.78), 'JPEG', (W - iw) / 2, (H - ih) / 2, iw, ih);
+      }
+      arqs = [new File([doc.output('blob')], `Relatorio_escaneado_${stamp}.pdf`, { type: 'application/pdf' })];
+    } catch (e) { arqs = ocr.map((f, i) => new File([f], `Relatorio_escaneado_${stamp}_${i + 1}.jpg`, { type: 'image/jpeg' })); toast('Não consegui montar o PDF; guardei as páginas como imagens.', 4500); }
+    fecha(); fim(arqs, ocr);
+  };
+  telaCam();
+}
 /* Leitura automática (sugestão): PDF com texto ou foto (OCR no aparelho). Nunca grava sozinha. */
 const REL_SIGLAS = { RIR: 'rir', RIE: 'mont', RTO: 'topo', REE: 'teste', CER: 'calib', RTE: 'teste', RTT: 'tubing', RTA: 'aterr' };
 function relAcha(txt) {
@@ -3854,7 +4053,7 @@ function vRelatForm() {
   <h1 style="font-size:24px">${novo ? 'Novo relatório' : esc(rf.num)}</h1>
   ${!novo ? `<p class="note">Cadastrado${rf.criadoPor ? ' por ' + esc(rf.criadoPor) : ''}${rf.reem ? ` · reemitido ${rf.reem}×` : ''}</p>` : ''}
   <section class="card" style="margin-top:10px"><b>Arquivos</b>
-   ${ed ? `<div class="row" style="margin-top:8px"><label class="btn pri" style="cursor:pointer;flex:1;text-align:center">📷 Tirar foto<input type="file" accept="image/*" capture="environment" hidden id="rfCam"></label><label class="btn pri" style="cursor:pointer;flex:1;text-align:center">📄 Escanear documento<input type="file" accept="image/*,application/pdf" multiple hidden id="rfEsc"></label></div><div class="row" style="margin-top:8px"><label class="btn" style="cursor:pointer;flex:1;text-align:center">📎 Anexar PDF ou imagem<input type="file" accept="image/*,application/pdf" multiple hidden id="rfAnx"></label></div><p class="note" style="margin:6px 0 0">Para escanear: toque em "Escanear documento" → Escolher arquivos → ⋯ (canto da janela) → Escanear documentos. O app lê o nº, o tipo e a data para você conferir.</p>` : ''}
+   ${ed ? `<div class="row" style="margin-top:8px"><label class="btn pri" style="cursor:pointer;flex:1;text-align:center">📷 Tirar foto<input type="file" accept="image/*" capture="environment" hidden id="rfCam"></label><button class="btn pri" type="button" id="rfEsc" style="flex:1">📄 Escanear documento</button></div><div class="row" style="margin-top:8px"><label class="btn" style="cursor:pointer;flex:1;text-align:center">📎 Anexar PDF ou imagem<input type="file" accept="image/*,application/pdf" multiple hidden id="rfAnx"></label></div><p class="note" style="margin:6px 0 0">"Escanear documento" abre a câmera, uma página por vez, e junta tudo num PDF. O app lê o nº, o tipo e a data para você conferir.</p>` : ''}
    ${arq.length ? `<div class="chips" style="justify-content:flex-start;margin-top:8px">${arq.map((f, i) => `<button type="button" class="chip" data-af="${esc(f.id)}" style="min-height:40px;font-size:14px">${f.tipo === 'pdf' ? '📄' : '🖼'} ${esc(f.nome || ('Arquivo ' + (i + 1)))}</button>`).join('')}</div>` : '<p class="note" style="margin:8px 0 0">Nenhum arquivo. Tire uma foto de cada página ou anexe o PDF.</p>'}
    <div id="rfLeu" class="rfleu" style="display:none"></div></section>
   <section class="card" style="margin-top:12px"><div class="fields">
@@ -3893,7 +4092,7 @@ function vRelatForm() {
   q('#rfVolta').onclick = () => { if (novo) relDescarta(id); volta(); };
   if ($('#rfCanc')) $('#rfCanc').onclick = () => { if (novo) relDescarta(id); volta(); };
   for (const b of V.querySelectorAll('[data-af]')) b.onclick = () => { const f = S.fotos.find(x => x.id === b.dataset.af); if (f) relAbreArq(f); };
-  const anexa = async (files) => {
+  const anexa = async (files, ocr) => {
     const fs = [...files]; if (!fs.length) return; toast('Guardando arquivo(s)…');
     const rf0 = lerRf(); S.relTmp = { id, rf: rf0 };
     await relAddArqs(fs, id, rf0.data || hoje());
@@ -3902,7 +4101,7 @@ function vRelatForm() {
     if (!rf0.num) {
       toast('Lendo o documento… pode levar alguns segundos', 60000);
       let x = null;
-      try { x = pdfs.length ? await relLer(pdfs[0]) : null; if (!(x && x.num) && imgs.length) x = await relLerFotos(imgs) || x; } catch (e) { x = null; }
+      try { x = (!ocr && pdfs.length) ? await relLer(pdfs[0]) : null; const im2 = ocr || imgs; if (!(x && x.num) && im2.length) x = await relLerFotos(im2) || x; } catch (e) { x = null; }
       toast('', 1);
       if (x && (x.num || x.data)) {
         const l = {}; if (x.num) l.num = 1; if (x.tipo) l.tipo = 1; if (x.data) l.data = 1; if (x.forn) l.forn = 1;
@@ -3914,7 +4113,7 @@ function vRelatForm() {
     S.relLeu = msg; vRelatForm();
   };
   if ($('#rfCam')) $('#rfCam').onchange = e => anexa(e.target.files);
-  if ($('#rfEsc')) $('#rfEsc').onchange = e => anexa(e.target.files);
+  if ($('#rfEsc')) $('#rfEsc').onclick = () => escaneia((fs, ocr) => anexa(fs, ocr));
   if ($('#rfAnx')) $('#rfAnx').onchange = e => anexa(e.target.files);
   if (S.relLeu) { const e = $('#rfLeu'); if (e) { e.innerHTML = S.relLeu; e.style.display = ''; } S.relLeu = ''; }
   if ($('#rfDel')) $('#rfDel').onclick = () => confirmar('Excluir este relatório do app? Os arquivos deste aparelho também são apagados.', 'Excluir', async () => { const o = S.recs.get(id); o.ref = { ...o.ref, _del: 1 }; o.refAt = Date.now(); tocar(o); const ids = relArqs(id).map(f => f.id); S.fotos = S.fotos.filter(f => f.ref !== id); await fdb.del(ids); toast('Relatório excluído'); volta(); });
