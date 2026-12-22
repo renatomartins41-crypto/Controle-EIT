@@ -1,4 +1,4 @@
-# Controle de Obra · Cluster 8 — versão 10.29
+# Controle de Obra · Cluster 8 — versão 10.30
 
 App web instalável (PWA) para controle de campo de:
 
@@ -109,6 +109,11 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - As etapas e colunas são provisórias: serão ajustadas pelas planilhas de controle da obra.
 - O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
 - Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
+
+## Novidades da versão 10.30
+
+- **Controle de Relatórios** (novo nome do módulo): sai do menu "Mais" e ganha um cartão na tela **Itens**, com cadastrados, aprovados, reprovados, quantos estão no RDO e a barra de situação.
+- **Botão "+ Lançar"**: abre uma janela com Avanço de um item, Mensagem do WhatsApp, **Relatório** (já abre o cadastro) e Ponto de atenção. Perfil de consulta continua indo direto à tela de lançar.
 
 ## Novidades da versão 10.29
 

@@ -249,7 +249,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.29';
+const VERSAO_APP = '10.30';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -2188,7 +2188,7 @@ function docModal(num) {
 }
 
 function vMais() {
-  const L = [...(pode('editar') ? [['#msg', 'Lançar por mensagem', 'Cole o avanço mandado no WhatsApp e lance vários itens de uma vez']] : []), ['#relats', 'Relatórios', 'RIR, inspeções, testes e calibração: cadastro por foto ou PDF; você escolhe quais entram no RDO'], ['#aten', 'Pontos de atenção', 'Avisos ao gestor com tratativas e resolução; saem no RDO'], ['#pend', 'Pendências', 'Pendências automáticas e cadastradas, com exportação'], ['#prog', 'Programação × executado', 'Programação semanal da contratada, aderência e atividades fora da programação'], ['#docs', 'Documentos de referência', 'Plantas e listas usadas nos itens, revisão do levantamento e aviso de revisão nova'], ['#itens', 'Itens por atividade', 'Cabos, instrumentos, infraestrutura, equipamentos, aterramento, SPDA, iluminação, fibra óptica e CFTV'], ['#obras', 'Minhas obras', 'Situação de cada obra, trocar de obra ou criar uma nova'], ['#obra', 'Dados da obra', 'Cliente e contratada (aparecem no RDO)'], ...(pode('admin') ? [['#importar', 'Importar listas', 'Listas de cabos e de instrumentos da obra']] : []), ['#ajustes', 'Ajustes', 'Equipe, integrantes, logo e cópia de segurança']];
+  const L = [...(pode('editar') ? [['#msg', 'Lançar por mensagem', 'Cole o avanço mandado no WhatsApp e lance vários itens de uma vez']] : []), ['#aten', 'Pontos de atenção', 'Avisos ao gestor com tratativas e resolução; saem no RDO'], ['#pend', 'Pendências', 'Pendências automáticas e cadastradas, com exportação'], ['#prog', 'Programação × executado', 'Programação semanal da contratada, aderência e atividades fora da programação'], ['#docs', 'Documentos de referência', 'Plantas e listas usadas nos itens, revisão do levantamento e aviso de revisão nova'], ['#itens', 'Itens por atividade', 'Cabos, instrumentos, infraestrutura, equipamentos, aterramento, SPDA, iluminação, fibra óptica e CFTV'], ['#obras', 'Minhas obras', 'Situação de cada obra, trocar de obra ou criar uma nova'], ['#obra', 'Dados da obra', 'Cliente e contratada (aparecem no RDO)'], ...(pode('admin') ? [['#importar', 'Importar listas', 'Listas de cabos e de instrumentos da obra']] : []), ['#ajustes', 'Ajustes', 'Equipe, integrantes, logo e cópia de segurança']];
   V.innerHTML = `<div class="h"><div><h1>Mais</h1><p class="sub">${esc(OBRA)}</p></div></div><div class="list">${L.map(([h, t, d]) => `<a class="it" href="${h}" style="text-decoration:none;color:inherit"><span><b>${t}</b><span class="d">${d}</span></span><span class="seta">›</span></a>`).join('')}</div>`;
 }
 
@@ -3759,7 +3759,7 @@ function vRelats() {
   const t = norm(RQ.t), gs = RQ.g ? RQ.g.split(',') : null;
   const L = relatos().filter(r => (!gs || gs.includes(r.ref.tipo)) && (!t || norm([r.ref.num, r.ref.desc, r.ref.forn, r.ref.nf, r.ref.emissor, (r.ref.tags || []).join(' ')].join(' ')).includes(t) || compacto(r.ref.num).includes(compacto(RQ.t)))).sort((a, b) => (b.ref.data || '').localeCompare(a.ref.data || '') || String(b.ref.num).localeCompare(String(a.ref.num)));
   const tot = relatos(), ap = tot.filter(r => r.ref.laudo === 'Aprovado').length, rp = tot.filter(r => r.ref.laudo === 'Reprovado').length;
-  V.innerHTML = `<div class="h"><div><h1>Relatórios</h1><p class="sub">${tot.length ? `${tot.length} cadastrado${tot.length === 1 ? '' : 's'} · ${ap} aprovado${ap === 1 ? '' : 's'} · ${rp} reprovado${rp === 1 ? '' : 's'} · ${tot.length - ap - rp} sem laudo` : 'RIR, inspeções, testes e calibrações'}</p></div>${tot.length ? `<button class="btn sm" type="button" id="rlSel" aria-pressed="${RQ.sel}">${RQ.sel ? 'Sair da seleção' : 'Selecionar p/ RDO'}</button>` : ''}</div>
+  V.innerHTML = `<div class="h"><div><h1>Controle de Relatórios</h1><p class="sub">${tot.length ? `${tot.length} cadastrado${tot.length === 1 ? '' : 's'} · ${ap} aprovado${ap === 1 ? '' : 's'} · ${rp} reprovado${rp === 1 ? '' : 's'} · ${tot.length - ap - rp} sem laudo` : 'RIR, inspeções, testes e calibrações'}</p></div>${tot.length ? `<button class="btn sm" type="button" id="rlSel" aria-pressed="${RQ.sel}">${RQ.sel ? 'Sair da seleção' : 'Selecionar p/ RDO'}</button>` : ''}</div>
   ${ed ? '<button class="btn pri" type="button" id="rlNovo" style="width:100%;margin-bottom:10px">＋ Cadastrar relatório (foto ou PDF)</button>' : ''}
   <input class="inp" id="rlQ" type="search" placeholder="Buscar nº, TAG ou descrição" value="${esc(RQ.t)}" style="width:100%">
   <div class="chips" style="justify-content:flex-start;margin:10px 0">${REL_GRP.map(([k, n]) => `<button type="button" class="chip" data-rg="${k}" aria-pressed="${RQ.g === k}" style="${RQ.g === k ? 'background:#0f2a4a;color:#fff;border-color:#0f2a4a' : ''}">${n}</button>`).join('')}</div>
@@ -3792,7 +3792,7 @@ function vRelatForm() {
   const rf = S.relTmp && S.relTmp.id === id ? S.relTmp.rf : (novo ? {} : r.ref), dis = ed ? '' : 'disabled';
   const arq = relArqs(id), h = hoje(), tipoSel = rf.tipo || 'rir', laudo = rf.laudo || '';
   const dia = rf.data || '';
-  V.innerHTML = `<p style="margin:0 0 8px"><button class="btn sm" id="rfVolta" type="button">‹ Relatórios</button></p>
+  V.innerHTML = `<p style="margin:0 0 8px"><button class="btn sm" id="rfVolta" type="button">‹ Controle de Relatórios</button></p>
   <h1 style="font-size:24px">${novo ? 'Novo relatório' : esc(rf.num)}</h1>
   ${!novo ? `<p class="note">Cadastrado${rf.criadoPor ? ' por ' + esc(rf.criadoPor) : ''}${rf.reem ? ` · reemitido ${rf.reem}×` : ''}</p>` : ''}
   <section class="card" style="margin-top:10px"><b>Arquivos</b>
@@ -3923,6 +3923,41 @@ async function relZip() {
   await entregar(await z.generateAsync({ type: 'blob' }), `Relatorios_${OBRA.replace(/\s+/g, '')}_${hoje()}.zip`, false);
   toast(`ZIP com ${n} arquivo${n === 1 ? '' : 's'} e o Excel do controle`, 3500);
 }
+/* Cartão "Controle de Relatórios" (tela Itens) e janela do botão + (Lançar) */
+function relTile() {
+  const tot = relatos(), ap = tot.filter(r => r.ref.laudo === 'Aprovado').length, rp = tot.filter(r => r.ref.laudo === 'Reprovado').length, nr = tot.filter(r => r.ref.rdo).length;
+  const ult = tot.map(r => r.ref.data || '').sort().pop(), sem = tot.length - ap - rp;
+  return `<button type="button" class="rtile" id="rtile"><span class="rth">Controle de Relatórios<s>Abrir ›</s></span>${tot.length ? `<span class="rts"><span><b>${tot.length}</b>cadastrado${tot.length === 1 ? '' : 's'}</span><span><b style="color:#1f7a3a">${ap}</b>aprovado${ap === 1 ? '' : 's'}</span><span><b style="color:#c0261b">${rp}</b>reprovado${rp === 1 ? '' : 's'}</span><span><b style="color:#6d28d9">${nr}</b>no RDO</span></span>
+    <span class="rtb"><i style="width:${Math.round(ap / tot.length * 100)}%;background:#1f7a3a"></i><i style="width:${Math.round(sem / tot.length * 100)}%;background:#c9c9c2"></i><i style="width:${Math.round(rp / tot.length * 100)}%;background:#c0261b"></i></span>
+    <span class="rtn">RIR, inspeções, testes e calibrações${ult ? ' · último: ' + brData(ult).slice(0, 5) : ''}</span>` : '<span class="rtn" style="margin-top:6px">RIR, inspeções, testes e calibrações. Toque para cadastrar o primeiro relatório por foto ou PDF.</span>'}</button>`;
+}
+function relNovoAbre() { S.relNovo = { id: 'rel:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }; S.relId = ''; S.relTmp = null; if (location.hash === '#relats') vRelats(); else location.hash = 'relats'; window.scrollTo(0, 0); }
+function fechaLancar() { const x = document.getElementById('lcJan'); if (!x) return; x.classList.remove('on'); setTimeout(() => x.remove(), 220); }
+function abreLancar() {
+  if (document.getElementById('lcJan')) return fechaLancar();
+  const I = {
+    mais: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+    zap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
+    doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
+    at: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3zM12 10v4M12 17v.5"/></svg>' };
+  const el = document.createElement('div'); el.id = 'lcJan';
+  el.innerHTML = `<div class="lcd"></div><div class="lcs" role="dialog" aria-label="O que você quer lançar?"><div class="lcg"></div><h4>O que você quer lançar?</h4><div class="lcb">
+    <a href="#lancar">${I.mais}<b>Avanço de um item</b><small>Buscar o TAG e marcar a etapa</small></a>
+    <a href="#msg">${I.zap}<b>Mensagem do WhatsApp</b><small>Colar e lançar vários itens</small></a>
+    <a href="#relats" class="r" data-novo="1">${I.doc}<b>Relatório</b><small>Foto, PDF ou escaneamento</small></a>
+    <a href="#aten">${I.at}<b>Ponto de atenção</b><small>Avisar o gestor</small></a></div></div>`;
+  document.body.appendChild(el);
+  el.querySelector('.lcd').onclick = fechaLancar;
+  for (const a of el.querySelectorAll('a')) a.onclick = ev => { ev.preventDefault(); fechaLancar(); if (a.dataset.novo) relNovoAbre(); else if (location.hash === a.getAttribute('href')) render(); else location.hash = a.getAttribute('href').slice(1); };
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('on')));
+}
+document.addEventListener('click', ev => {
+  const rt = ev.target.closest && ev.target.closest('#rtile'); if (rt) { location.hash = 'relats'; return; }
+  const b = ev.target.closest && ev.target.closest('#nav a.lanc');
+  if (b && pode('editar')) { ev.preventDefault(); abreLancar(); }
+});
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') fechaLancar(); });
+window.addEventListener('hashchange', fechaLancar);
 /* ===== Registro fotográfico: fotos ficam só neste aparelho e entram no PDF do RDO ===== */
 S.fotos = S.fotos || [];
 const fotosDe = ref => S.fotos.filter(f => f.ref === ref).sort((a, b) => a.at - b.at);
@@ -4580,7 +4615,7 @@ function vInicio() {
   if (!nada) guardaResumo();
 }
 function vItens() {
-  V.innerHTML = `<div class="h"><div><h1>Itens</h1><p class="sub">${esc(OBRA)} · toque na atividade para ver a lista</p></div></div>${tiles(GRUPOS)}
+  V.innerHTML = `<div class="h"><div><h1>Itens</h1><p class="sub">${esc(OBRA)} · toque na atividade para ver a lista</p></div></div>${tiles(GRUPOS)}${relTile()}
   <div class="list" style="margin-top:16px">${GRUPOS.filter(g => !doGrupo(g).length).map(g => `<button type="button" class="it" data-grp="${g.k}"><span><b>${g.nome}</b><span class="d">Nenhum item cadastrado</span></span><span class="seta">›</span></button>`).join('')}</div>`;
   for (const b of V.querySelectorAll('[data-grp]')) b.onclick = () => abreGrupo(b.dataset.grp);
   for (const b of V.querySelectorAll('[data-tsts]')) b.onclick = abrirTestes;
