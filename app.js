@@ -249,7 +249,7 @@ const LIBS = {
   jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.27';
+const VERSAO_APP = '10.28';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -257,8 +257,21 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 /* Busca tolerante: ignora traços, barras, espaços e acentos (PIT001 encontra 08-0000-PIT-001) */
 const compacto = s => norm(s).replace(/ /g, '');
-const casa = (texto, q) => { const t = norm(q); if (!t) return true; return norm(texto).includes(t) || compacto(texto).includes(compacto(q)); };
-const normTag = s => String(s ?? '').trim().toUpperCase().replace(/\s+/g, ' ');
+/* Busca pelo código antigo do banco de dutos (BD-IG-S-01-01) acha o nome novo (BD de Inst S-01-01) */
+const qBD = q => String(q ?? '').replace(/\bBD[-\s]?(EA|IG|CFTV|FO)\b[-\s]?/i, (_, x) => BDN[BDSIS[x.toUpperCase()]] + ' ');
+const casa = (texto, q0) => { const q = qBD(q0), t = norm(q); if (!t) return true; return norm(texto).includes(t) || compacto(texto).includes(compacto(q)); };
+/* Bancos de dutos: nome por disciplina (ex.: "BD de Inst S-01-01"); o código antigo BD-IG-S-01-01 é convertido */
+const BDN = { 'ELET/ILUM': 'BD de Elet/Ilum', INST: 'BD de Inst', CFTV: 'BD de CFTV', FIBRA: 'BD de Fibra' }, BDSIS = { EA: 'ELET/ILUM', IG: 'INST', CFTV: 'CFTV', FO: 'FIBRA' };
+const bdTag = (sis, t) => BDN[BDSIS[sis]] + ' ' + t;
+const bdPx = px => { const m = /^BD-(EA|IG|CFTV|FO)$/.exec(px); return m ? ('BD DE ' + BDSIS[m[1]]) : px; };
+const bdNomePx = px => String(px).split('|').map(x => { const m = /^BD-(EA|IG|CFTV|FO)$/.exec(x); return m ? BDN[BDSIS[m[1]]] : x; }).join(' + ');
+const normTag = s => { const t = String(s ?? '').trim().toUpperCase().replace(/\s+/g, ' '), m = /^BD DE (ELET\/ILUM|INST|CFTV|FIBRA) (S-\d+-\d+)$/.exec(t); return m ? BDN[m[1]] + ' ' + m[2] : t; };
+function migraBD() {
+  const mud = [], now = Date.now();
+  for (const r of S.recs.values()) { if (r.mod !== 'infra' || !r.ref) continue; const m = /^BD-(EA|IG|CFTV|FO)-(S-\d+-\d+)$/i.exec(String(r.ref.tag || '').trim()); if (!m) continue; r.ref = { ...r.ref, tag: bdTag(m[1].toUpperCase(), m[2].toUpperCase()) }; r.refAt = now; r.upd = now; r.dirty = 1; mud.push(r); }
+  if (mud.length) { persist(mud); agendaSync(); }
+  return mud.length;
+}
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 /* Período do RDO: 'AAAA-MM-DD' (um dia) ou 'FIM|d1,d2,…' (vários dias) ou 'FIM|*' (geral até FIM) */
 const ehPer = p => String(p || '').length > 10;
@@ -327,6 +340,7 @@ async function abrirObra(id) {
   S.recs = new Map(); S.imp = null; S.dia = ''; S.syncErr = ''; S.progSeg = ''; S.progDia = '';
   for (const k of Object.keys(S.q)) S.q[k] = k === 'pend' ? { t: '', st: 'Aberta', or: '', mo: '', pr: '' } : { t: '', f: k === 'cabos' || k === 'instr' ? 'pend' : '', d: '' };
   for (const r of await idb.all('rec')) S.recs.set(r.id, r);
+  migraBD();
   const c = (await idb.all('kv')).find(x => x.k === 'cfg'); S.cfg.lastSrv = 0; S.cfg.lastSync = 0;
   if (c) for (const [k, v] of Object.entries(c.v)) if (!IDENT.includes(k)) S.cfg[k] = v;
   const b = $('#brandTxt'); if (b) b.textContent = OBRA;
@@ -513,7 +527,7 @@ function metros(m, dia) {
 const fm = v => fmt(Math.round(v * 10) / 10, 1);
 /* Sistema do banco de dutos conforme a disciplina do cabo: a numeração S-xx-xx se repete entre os documentos */
 const sisCabo = c => /fibra/i.test(c.ref.disc || '') ? 'FO' : /instrum|autom/i.test(c.ref.disc || '') ? 'IG' : /cftv/i.test((c.ref.disc || '') + ' ' + (c.ref.destino || '')) ? 'CFTV' : 'EA';
-const idTrecho = (c, p) => { if (p.tipo !== 'Banco de dutos') return 'infra:' + p.t; const n = 'infra:BD-' + sisCabo(c) + '-' + p.t; return vivo(S.recs.get(n)) || !vivo(S.recs.get('infra:' + p.t)) ? n : 'infra:' + p.t; };
+const idTrecho = (c, p) => { if (p.tipo !== 'Banco de dutos') return 'infra:' + p.t; const n = 'infra:BD-' + sisCabo(c) + '-' + p.t, n2 = 'infra:' + normTag(bdTag(sisCabo(c), p.t)); if (!vivo(S.recs.get(n)) && vivo(S.recs.get(n2))) return n2; return vivo(S.recs.get(n)) || !vivo(S.recs.get('infra:' + p.t)) ? n : 'infra:' + p.t; };
 /* Trechos da rota de um cabo: S-xx-xx banco de dutos, EC-... eletrocalha, ELE-xx eletroduto; "ELETRODUTO" sem número = eletroduto exposto sem identificação */
 function partesRota(rota) {
   return String(rota || '').split('/').map(x => normTag(x)).filter(Boolean).map(t =>
@@ -533,16 +547,16 @@ function aplicaNaTipo(r, now, quem) {
 /* Cria os trechos identificados a partir das rotas da lista de cabos (sem apagar nada) */
 function gerarTrechos() {
   const now = Date.now(), mud = [], usos = {};
-  for (const c of doMod('cabos')) for (const p of partesRota(c.ref.rota)) if (p.tipo !== 'exposto') { const t = p.tipo === 'Banco de dutos' ? 'BD-' + sisCabo(c) + '-' + p.t : p.t; usos[t] = usos[t] || { tipo: p.tipo, n: 0 }; usos[t].n++; }
+  for (const c of doMod('cabos')) for (const p of partesRota(c.ref.rota)) if (p.tipo !== 'exposto') { const bd = p.tipo === 'Banco de dutos', t = bd ? 'BD-' + sisCabo(c) + '-' + p.t : p.t; usos[t] = usos[t] || { tipo: p.tipo, n: 0, tag: bd ? bdTag(sisCabo(c), p.t) : p.t }; usos[t].n++; }
   for (const [t, u] of Object.entries(usos)) {
-    const id = 'infra:' + t, old = S.recs.get(id); if (vivo(old)) continue;
-    const r = { id, mod: 'infra', ref: { tag: t, tipo: u.tipo, doc: 'Rotas da lista de cabos' }, refAt: now, et: old ? old.et : {}, upd: now, dirty: 1 };
+    const id = 'infra:' + t, old = S.recs.get(id); if (vivo(old) || (u.tag !== t && vivo(S.recs.get('infra:' + normTag(u.tag))))) continue;
+    const r = { id, mod: 'infra', ref: { tag: u.tag, tipo: u.tipo, doc: 'Rotas da lista de cabos' }, refAt: now, et: old ? old.et : {}, upd: now, dirty: 1 };
     aplicaNaTipo(r, now, S.cfg.user); S.recs.set(id, r); mud.push(r);
   }
   if (mud.length) { persist(mud); agendaSync(); }
   return mud.length;
 }
-const cabosDoTrecho = t => { const m = /^BD-(EA|IG|CFTV|FO)-(S-\d+-\d+)$/.exec(t); return doMod('cabos').filter(c => partesRota(c.ref.rota).some(p => m ? p.t === m[2] && sisCabo(c) === m[1] : p.t === t)).sort(porTag); };
+const cabosDoTrecho = t => { let m = /^BD-(EA|IG|CFTV|FO)-(S-\d+-\d+)$/.exec(t); if (!m) { const n = /^BD DE (ELET\/ILUM|INST|CFTV|FIBRA) (S-\d+-\d+)$/i.exec(String(t).toUpperCase()); if (n) m = [0, Object.keys(BDSIS).find(k => BDSIS[k] === n[1]), n[2]]; } return doMod('cabos').filter(c => partesRota(c.ref.rota).some(p => m ? p.t === m[2] && sisCabo(c) === m[1] : p.t === t)).sort(porTag); };
 function proximoExp() { let n = 0; for (const r of doMod('infra')) { const m = /^EXP-(\d+)$/.exec(r.ref.tag); if (m) n = Math.max(n, +m[1]); } return 'EXP-' + String(n + 1).padStart(3, '0'); }
 
 /* ================= TELAS ================= */
@@ -824,7 +838,7 @@ function vLista(m) {
     if (q.f.startsWith('et:')) { const et = M.etapas.find(e => e.k === q.f.slice(3)); if (feita(estado(et, r.et[et.k]))) return false; }
     return true;
   });
-  if (t) { const c = compacto(q.t), pos = r => { const x = compacto(r.ref.tag); return x === c ? 0 : x.endsWith(c) ? 1 : x.includes(c) ? 2 : 3; }; rs.sort((a, b) => pos(a) - pos(b) || porTag(a, b)); } else rs.sort(porTag);
+  if (t) { const c = compacto(qBD(q.t)), pos = r => { const x = compacto(r.ref.tag); return x === c ? 0 : x.endsWith(c) ? 1 : x.includes(c) ? 2 : 3; }; rs.sort((a, b) => pos(a) - pos(b) || porTag(a, b)); } else rs.sort(porTag);
   const tot = rs.length; rs = rs.slice(0, S.lim);
   const GQ = m === 'equip' && q.g ? grupo(q.g) : null;
   V.innerHTML = `<div class="h"><div><h1>${GQ ? GQ.nome : M.nome}</h1><p class="sub">${s.total} ${M.ums} · ${s.conc} concluídos · ${s.pend} pendentes${m === 'cabos' ? ` · <b>${fm(s.mt.feito)}</b> de ${fm(s.mt.prev)} m lançados` : m === 'infra' ? ` · <b>${fm(s.mt.feito)} m</b> montados${s.mt.un ? ` · ${fm(s.mt.un)} un` : ''}` : m === 'equip' ? ` · <b>${fm(s.mt.un)}</b> de ${fm(s.mt.prev)} un montadas` : ''}</p></div>${pode('editar') ? `<button class="btn pri" id="novo" type="button">+ Cadastrar ${GQ && GQ.k !== 'equip' ? 'item' : M.um}</button>` : ''}</div>
@@ -1020,7 +1034,7 @@ function blocoRota(r) {
   ${sr.temExp ? '<p class="note" style="margin:6px 0 0">O eletroduto exposto final não tem identificação: confira no campo ou cadastre o trecho em Infraestrutura.</p>' : ''}</div>`;
 }
 function blocoInfra(r) {
-  const ms = meds(r), x = metrosItem(r), cab = /^(S-|EC-|ELE-|BD-)/.test(r.ref.tag) ? cabosDoTrecho(r.ref.tag) : [];
+  const ms = meds(r), x = metrosItem(r), cab = /^(S-|EC-|ELE-|BD-|BD DE )/i.test(r.ref.tag) ? cabosDoTrecho(r.ref.tag) : [];
   const eq = r.mod === 'equip';
   const fo = METROS_TIPO.includes(r.ref.tipo);
   if (['Malha de aterramento', 'Luminárias', 'Poste de iluminação'].includes(r.ref.tipo) || porUn(r).length) return '';
@@ -1443,13 +1457,14 @@ function vRel() {
     ${c.modo === 'esc' ? `<div class="chips" style="justify-content:flex-start;margin-top:8px">${L.map(g => chipS(c.sel.includes(g.k), `data-pk="${esc(g.k)}"`, `<i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${g.cor};margin-right:5px"></i>${esc(g.curto || g.nome)}`)).join('')}</div><p class="note" style="margin:6px 0 0">${c.sel.length ? c.sel.length + ' escolhido(s)' : 'Nenhum escolhido: o RDO sai sem gráficos'} · a escolha fica guardada para os próximos RDOs</p>` : c.modo === 'nenhum' ? '<p class="note" style="margin:6px 0 0">O RDO sai sem o panorama e sem os testes em rosca.</p>' : ''}</div>`; })()}
    <label class="chk" style="margin-top:12px;justify-content:space-between"><span><b>RDO enxuto</b><br><span class="note">Só o que avançou, com o panorama em gráficos. Desmarque para o RDO completo.</span></span><input type="checkbox" id="rEnx"${R.enx ? ' checked' : ''} style="width:24px;height:24px"></label>
    <p style="margin:10px 0 0"><b>Relatório:</b> ${esc(R.modo === 'semana' && R.seg ? `Semana ${rotSem(R.seg)} (${rotP(dia)})${R.inclDia && R.diaDet ? ' + dia ' + brData(R.diaDet).slice(0, 5) : ''}` : rotP(dia))}</p></section>
-  ${fotosHTML('rdo:' + (ehPer(dia) ? fimP(dia) : dia), 'Registro fotográfico do dia', 'Fotos gerais das atividades. Entram no PDF, 4 por página. Desmarque "No RDO" para deixar uma foto de fora.')}
+  ${fotosHTML('rdo:' + (ehPer(dia) ? fimP(dia) : dia), 'Registro fotográfico do dia', 'Fotos gerais das atividades. Entram no PDF, 6 por página. Desmarque "No RDO" para deixar uma foto de fora.')}
   <section class="card" style="margin-top:16px"><h2 style="font-size:21px">E-mail para o gestor</h2><p class="sub">Toque em <b>Copiar para e-mail</b> e cole no corpo do e-mail: tabelas, cores e barras vão junto.</p>
    <div class="assunto"><span class="note">Assunto</span><b id="rAss">${esc(assuntoRel(dia, D))}</b><button class="btn sm" type="button" id="rAssC">Copiar</button></div>
    <div class="row" style="margin-top:12px"><button class="btn pri" type="button" id="rMail">Copiar para e-mail</button><button class="btn" type="button" id="rTxt">Copiar texto simples</button></div>
    <div class="mailprev scroll" id="emailPrev">${D ? emailEnxuto(D) : emailRDOx(dia)}</div></section>
   <section class="card" style="margin-top:16px"><h2 style="font-size:21px">Arquivos</h2><p class="sub">${D ? 'PDF no mesmo formato do e-mail. O Excel traz o detalhe completo de cada item.' : `PDF e Excel com resumo, avanço ${esc(nd(dia))} e o detalhe de cada item.`}</p>
    <div class="row" style="margin-top:12px"><button class="btn pri" type="button" data-g="pdf" data-s="1">Compartilhar PDF</button><button class="btn" type="button" data-g="pdf">Baixar PDF</button><button class="btn" type="button" data-g="xlsx" data-s="1">Excel</button></div>
+   ${(F2 => F2.ger.length + F2.at.length)(fotosRDO(D ? (D.semana ? D.semana.pw : D.p) : dia, atenDoPeriodo(D ? (D.semana ? D.semana.pw : D.p) : dia))) ? `<p class="note" style="margin:12px 0 4px">Só o registro fotográfico, sem o RDO — para anexar ao e-mail quando o RDO for colado no corpo.</p><div class="row"><button class="btn pri" type="button" data-gf="1">📷 Compartilhar registro fotográfico</button><button class="btn" type="button" data-gf="0">Baixar</button></div>` : ''}
    ${D ? '' : '<label class="chk"><input type="checkbox" id="rPend"> Incluir no PDF a lista de pendências por TAG</label>'}</section>
   <section class="card" style="margin-top:16px"><h2 style="font-size:21px">Planilhas de controle no formato da obra</h2><p class="sub">OK / N/A / Aprovado por etapa, status e observações, com uma aba das datas de execução.</p>
    <div class="row" style="margin-top:12px"><button class="btn pri" type="button" data-c="cabos" data-s="1">Controle de cabos</button><button class="btn" type="button" data-c="cabos">Baixar</button><button class="btn pri" type="button" data-c="instr" data-s="1">Controle de instrumentos</button><button class="btn" type="button" data-c="instr">Baixar</button><button class="btn pri" type="button" data-c="infra" data-s="1">Controle de infraestrutura</button><button class="btn" type="button" data-c="infra">Baixar</button></div></section>
@@ -1480,6 +1495,7 @@ function vRel() {
   $('#rAssC').onclick = async () => { try { await navigator.clipboard.writeText(assuntoRel(dia, D)); toast('Assunto copiado'); } catch (e) { toast('Não foi possível copiar'); } };
   $('#rTxt').onclick = async () => { const t = D ? textoEnxuto(D) : textoRDO(dia); try { await navigator.clipboard.writeText(t); toast('Texto copiado'); } catch (e) { const d = $('#rdoTxt').closest('details'); d.open = true; const sel = getSelection(), rg = document.createRange(); rg.selectNodeContents($('#rdoTxt')); sel.removeAllRanges(); sel.addRange(rg); toast('Texto selecionado — use Copiar do aparelho'); } };
   for (const b of V.querySelectorAll('[data-c]')) b.onclick = async () => { b.disabled = true; const t = b.textContent; b.textContent = 'Gerando…'; try { await gerarControle(b.dataset.c, !!b.dataset.s); } catch (e) { toast(e.message, 5000); } b.disabled = false; b.textContent = t; };
+  for (const b of V.querySelectorAll('[data-gf]')) b.onclick = async () => { b.disabled = true; const t = b.textContent; b.textContent = 'Gerando…'; try { await gerarPdfFotos(D ? (D.semana ? D.semana.pw : D.p) : dia, b.dataset.gf === '1'); } catch (e) { toast(e.message, 5000); } b.disabled = false; b.textContent = t; };
   for (const b of V.querySelectorAll('[data-g]')) b.onclick = async () => { b.disabled = true; const t = b.textContent; b.textContent = 'Gerando…'; try { await (b.dataset.g === 'pdf' ? (D ? pdfEnxuto(D, !!b.dataset.s) : gerarPdf(dia, $('#rPend').checked, !!b.dataset.s)) : gerarXlsx(dia, !!b.dataset.s)); } catch (e) { toast(e.message, 5000); } b.disabled = false; b.textContent = t; };
 }
 function linhasDetalhe(m) {
@@ -1723,28 +1739,39 @@ async function fundoPDF(doc) {
 }
 function rodapePDF(doc) {
   const n = doc.getNumberOfPages(), w = doc.internal.pageSize.getWidth(), h = doc.internal.pageSize.getHeight();
-  for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(110); doc.text(pdfTxt(`Controle de Obra · ${OBRA}`), 12, h - 6); doc.text(`Página ${i} de ${n}`, w - 12, h - 6, { align: 'right' }); }
+  const FP = doc.__fotoPgs || new Set();
+  for (let i = 1; i <= n; i++) {
+    doc.setPage(i);
+    if (FP.has(i)) { doc.setFontSize(8); doc.setTextColor(255, 255, 255); doc.text(`Página ${i} de ${n}`, w - 12, h - 4.2, { align: 'right' }); continue; } /* páginas do registro fotográfico: número no rodapé azul */
+    doc.setFontSize(7.5); doc.setTextColor(110); doc.text(pdfTxt(`Controle de Obra · ${OBRA}`), 12, h - 6); doc.text(`Página ${i} de ${n}`, w - 12, h - 6, { align: 'right' });
+  }
   doc.setTextColor(20);
 }
-/* Registro fotográfico no fim do PDF: 4 fotos por página, com legenda e data */
-function pdfFotos(doc, F, novaPag) {
+/* Registro fotográfico no fim do PDF: 6 fotos por página (2 colunas x 3 linhas), faixa azul no topo e rodapé, com legenda e data */
+function pdfFotos(doc, F, novaPag, solo) {
   const L = [...F.at, ...F.ger]; if (!L.length) return;
-  const w = doc.internal.pageSize.getWidth(), M = 12, gw = (w - 2 * M - 6) / 2, bh = gw * 0.75;
-  let i = 0, y = 0;
-  const pag = () => { novaPag(); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(15, 42, 74); doc.text(pdfTxt('REGISTRO FOTOGRÁFICO'), M, y0()); doc.setTextColor(20); y = y0() + 5; };
-  const y0 = () => 30;
-  pag();
+  const PER = 6, W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 12, gap = 6, gw = (W - 2 * M - gap) / 2, bh = 68, rowH = bh + 15, yIni = 26, nPag = Math.ceil(L.length / PER);
+  const AZ = [30, 90, 168], dias = [...new Set(L.map(f => f.dia).filter(Boolean))].sort();
+  const per = dias.length === 0 ? '' : dias.length === 1 ? brData(dias[0]) : `${brData(dias[0])} a ${brData(dias[dias.length - 1])}`;
+  const pag = n => {
+    doc.addPage(); (doc.__fotoPgs = doc.__fotoPgs || new Set()).add(doc.getNumberOfPages());
+    doc.setFillColor(...AZ); doc.rect(0, 0, W, 17, 'F');
+    doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(pdfTxt('REGISTRO FOTOGRÁFICO'), M, 10.8);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.text(pdfTxt(`${OBRA}${per ? ' · ' + per : ''}`), W - M, 10.8, { align: 'right' });
+    doc.setFillColor(...AZ); doc.rect(0, H - 11, W, 11, 'F');
+    if (solo) { doc.setFontSize(8); doc.text(pdfTxt(`Página ${n} de ${nPag}`), W - 12, H - 4.2, { align: 'right' }); }
+    doc.setTextColor(20, 20, 20);
+  };
   L.forEach((f, k) => {
-    if (i === 4) { pag(); i = 0; }
-    const col = i % 2, x = M + col * (gw + 6); if (col === 0 && i) y += bh + 16;
+    const i = k % PER; if (i === 0) pag(Math.floor(k / PER) + 1);
+    const col = i % 2, row = Math.floor(i / 2), x = M + col * (gw + gap), y = yIni + row * rowH;
     const r = (f.w && f.h) ? f.w / f.h : 4 / 3; let iw = gw, ih = gw / r; if (ih > bh) { ih = bh; iw = bh * r; }
-    doc.setFillColor(255, 255, 255); doc.rect(x, y, gw, bh, 'F');
+    doc.setFillColor(244, 246, 250); doc.setDrawColor(210, 222, 238); doc.setLineWidth(0.25); doc.rect(x, y, gw, bh, 'FD');
     try { doc.addImage(f.src, 'JPEG', x + (gw - iw) / 2, y + (bh - ih) / 2, iw, ih); } catch (e) {}
     if (f.aten) { const P = PRIO[f.aten.ref.prio] || PRIO['Média'], c = P[1].match(/\w\w/g).map(h => parseInt(h, 16)); doc.setFillColor(...c); doc.rect(x, y, 1.6, bh, 'F'); }
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.text(doc.splitTextToSize(pdfTxt(legFoto(f, k)), gw)[0] || '', x, y + bh + 4.5);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(90);
-    doc.text(pdfTxt(f.aten ? `Ponto de atenção · ${(f.aten.ref.tags || []).join(', ') || 'geral'} · ${brData(f.dia)}` : `Registro do dia · ${brData(f.dia)}`), x, y + bh + 8.5); doc.setTextColor(20);
-    i++;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(20, 20, 20); doc.text(doc.splitTextToSize(pdfTxt(legFoto(f, k)), gw)[0] || '', x, y + bh + 5);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(90, 90, 85);
+    doc.text(pdfTxt(f.aten ? `Ponto de atenção · ${(f.aten.ref.tags || []).join(', ') || 'geral'} · ${brData(f.dia)}` : `Registro do dia · ${brData(f.dia)}`), x, y + bh + 9.5); doc.setTextColor(20, 20, 20);
   });
 }
 const fotosLinha = n => n ? `Registro fotográfico: ${n} foto${n === 1 ? '' : 's'} (ver PDF anexo)` : '';
@@ -1905,6 +1932,15 @@ function pdfDiaDet(doc, y, dia, ADp, nova) {
     } else y = pdfNota(doc, y + 1, `Sem avanço registrado ${ND}.`, { nova, fs: 9, c: C_MU, gap: 3 });
   }
   return y;
+}
+/* PDF só do registro fotográfico (para anexar ao e-mail quando o RDO é colado no corpo) */
+async function gerarPdfFotos(p, share) {
+  const F = fotosRDO(p, atenDoPeriodo(p)); if (!F.ger.length && !F.at.length) { toast('Sem fotos marcadas "No RDO" neste período.', 4000); return; }
+  await load('jspdf');
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+  pdfFotos(doc, F, () => {}, true); doc.deletePage(1);
+  const ds = diasP(p) || [], nome = `Registro fotografico ${ds.length > 1 ? brData(ds[0]).replace(/\//g, '-') + ' a ' + brData(ds[ds.length - 1]).replace(/\//g, '-') : brData(ds[0] || hoje()).replace(/\//g, '-')}.pdf`;
+  await entregar(doc.output('blob'), nome, share);
 }
 async function gerarPdf(dia, comPend, share) {
   const ND = nd(dia);
@@ -2207,11 +2243,11 @@ function fontesDisp() {
   F.push(['equip_u', 'Equipamentos: unidades montadas (produção)']);
   for (const t of TIPOS_EQ) F.push(['equip_u:' + t, 'Equipamentos: unidades montadas de ' + t.toLowerCase()]);
   for (const m of Object.keys(MODS)) for (const e of MODS[m].etapas) F.push([`etapa:${m}:${e.k}`, `${MODS[m].curto}: ${e.l} (nº de itens)`]);
-  for (const k of ['vala', 'forma', 'concr', 'reat']) { const e = MODS.infra.etapas.find(x => x.k === k); if (e) for (const [px, l] of [['BD-EA', 'elétrica e iluminação'], ['BD-IG', 'instrumentação']]) F.push([`etapa:infra:${k}:~${px}`, `Banco de dutos: ${e.l} · só bancos ${px} (${l})`]); }
+  for (const k of ['vala', 'forma', 'concr', 'reat']) { const e = MODS.infra.etapas.find(x => x.k === k); if (e) for (const [px, l] of [['BD-EA', 'elétrica e iluminação'], ['BD-IG', 'instrumentação']]) F.push([`etapa:infra:${k}:~${px}`, `Banco de dutos: ${e.l} · só ${bdNomePx(px)} (${l})`]); }
   F.push(['etapa:equip:base:Poste de iluminação', 'Postes: base / fundação liberada (nº)'], ['etapa:equip:mont:Poste de iluminação', 'Postes: montagem (nº)'], ['etapa:cabos:teste:Fibra óptica', 'Fibra óptica: cabos testados / OTDR (nº)']);
   return F;
 }
-const rotFonte = f => { if (String(f).startsWith('tag:')) { const r = S.recs.get(f.slice(4)); return vivo(r) ? `Item do app ${r.ref.tag} (montagem completa${r.mod === 'instr' ? ', exceto teste de malha' : ''})` : 'Item do app (não encontrado)'; } const m = /^(.*):~(.+)$/.exec(f); if (m) { const b = (fontesDisp().find(x => x[0] === m[1]) || [m[1], m[1]])[1]; return `${b} · só bancos ${m[2]}${m[2] === 'BD-EA' ? ' (elétrica e iluminação)' : m[2] === 'BD-IG' ? ' (instrumentação)' : ''}`; } return (fontesDisp().find(x => x[0] === f) || [f, f])[1]; };
+const rotFonte = f => { if (String(f).startsWith('tag:')) { const r = S.recs.get(f.slice(4)); return vivo(r) ? `Item do app ${r.ref.tag} (montagem completa${r.mod === 'instr' ? ', exceto teste de malha' : ''})` : 'Item do app (não encontrado)'; } const m = /^(.*):~(.+)$/.exec(f); if (m) { const b = (fontesDisp().find(x => x[0] === m[1]) || [m[1], m[1]])[1]; return `${b} · só ${bdNomePx(m[2])}${m[2] === 'BD-EA' ? ' (elétrica e iluminação)' : m[2] === 'BD-IG' ? ' (instrumentação)' : ''}`; } return (fontesDisp().find(x => x[0] === f) || [f, f])[1]; };
 function sugerirFonte(a, pai = '') {
   const ft = fonteTag(a); if (ft) return ft;
   const t = norm(a), tpai = norm(pai);
@@ -2243,7 +2279,7 @@ function sugerirFonte(a, pai = '') {
   return 'manual';
 }
 /* Filtro da fonte: tipo, disciplina ou, com "~", o início da TAG (ex.: ~BD-EA = bancos de elétrica) */
-const casaC = (r, c) => !c || r.ref.tipo === c || r.ref.disc === c || (c[0] === '~' && c.slice(1).split('|').some(px => String(r.ref.tag || '').toUpperCase().startsWith(px)));
+const casaC = (r, c) => !c || r.ref.tipo === c || r.ref.disc === c || (c[0] === '~' && c.slice(1).split('|').some(px => { const T = String(r.ref.tag || '').toUpperCase(); return T.startsWith(bdPx(px)) || T.startsWith(px); }));
 function realAuto(f, d, un) {
   if (!f || f === 'manual') return null;
   if (f.startsWith('tag:')) { const i = infoTag(f, d); return i ? i.real : 0; }
@@ -2803,7 +2839,7 @@ function vAjustes() {
   on('aTudo', async () => { S.cfg.lastSrv = 0; saveCfg(); await sync(); toast(S.syncErr ? 'Erro: ' + S.syncErr : 'Dados da equipe baixados'); });
   on('aSair', () => confirmar(pend ? `Há ${pend} registro(s) ainda não enviados. Saindo da equipe eles ficam só neste aparelho. Sair mesmo assim?` : 'Sair da equipe neste aparelho? Os dados continuam aqui e no servidor.', 'Sair', () => { Object.assign(S.cfg, { url: '', codigo: '', perfil: '', bloq: false, lastSrv: 0 }); saveCfg(); setSyncUI(); navPerfil(); vAjustes(); }));
   on('bExp', () => entregar(new Blob([JSON.stringify({ app: 'controle-ei', v: 2, em: Date.now(), recs: [...S.recs.values()] })], { type: 'application/json' }), `Backup_ControleEI_${hoje()}.json`));
-  const bi = $('#bImp'); if (bi) bi.onchange = async e => { try { const d = JSON.parse(await e.target.files[0].text()); if (d.app !== 'controle-ei' || d.v !== 2) throw new Error('Arquivo não é uma cópia desta versão do app'); const mud = [], agora = Date.now(); for (const r0 of d.recs) { const r = d.atualizacao ? { ...r0, refAt: agora, upd: agora } : r0; const m = merge(S.recs.get(r.id), r); m.dirty = 1; S.recs.set(m.id, m); mud.push(m); } await persist(mud); agendaSync(); toast(`${mud.length} registros restaurados`); vAjustes(); } catch (err) { toast(err.message, 5000); } };
+  const bi = $('#bImp'); if (bi) bi.onchange = async e => { try { const d = JSON.parse(await e.target.files[0].text()); if (d.app !== 'controle-ei' || d.v !== 2) throw new Error('Arquivo não é uma cópia desta versão do app'); const mud = [], agora = Date.now(); for (const r0 of d.recs) { const r = d.atualizacao ? { ...r0, refAt: agora, upd: agora } : r0; const m = merge(S.recs.get(r.id), r); m.dirty = 1; S.recs.set(m.id, m); mud.push(m); } await persist(mud); migraBD(); agendaSync(); toast(`${mud.length} registros restaurados`); vAjustes(); } catch (err) { toast(err.message, 5000); } };
   on('exA', exemplo);
   const lg = $('#lgArq'); if (lg) lg.onchange = async e => { try { const f = e.target.files[0]; if (!f) return; const d = await lerLogo(f); const old = S.recs.get('cfg:logo'); tocar({ id: 'cfg:logo', mod: 'cfg', ref: { tag: '', ...d }, refAt: Date.now(), et: {}, srv: old ? old.srv : 0 }); toast('Logo salvo'); vAjustes(); } catch (err) { toast(err.message, 5000); } };
   on('lgDel', () => { const r = S.recs.get('cfg:logo') || { id: 'cfg:logo', mod: 'cfg', et: {} }; r.ref = { tag: '', _del: 1 }; r.refAt = Date.now(); tocar(r); toast('Logo removido dos relatórios'); vAjustes(); });
@@ -2859,7 +2895,7 @@ async function sync() {
     const p = await api({ action: 'pull', since: S.cfg.lastSrv || 0 });
     if (OB.atual !== ob) throw new Error('obra trocada durante a sincronização');
     for (const rr of p.records || []) { const loc = S.recs.get(rr.id), m = merge(loc, rr); m.dirty = loc && loc.dirty ? 1 : 0; S.recs.set(m.id, m); mud.push(m); }
-    await persist(mud);
+    await persist(mud); migraBD();
     S.cfg.lastSrv = p.now; S.cfg.lastSync = Date.now(); S.syncErr = ''; saveCfg();
     if (!$('#sheet').classList.contains('open') && !$('#modal').classList.contains('open') && (p.records || []).length && !['#importar', '#ajustes'].includes(location.hash)) render();
   } catch (e) { S.syncErr = e.name === 'AbortError' ? 'tempo esgotado' : /obra trocada/.test(e.message) ? '' : e.message; }

@@ -1,4 +1,4 @@
-# Controle de Obra · Cluster 8 — versão 10.19
+# Controle de Obra · Cluster 8 — versão 10.28
 
 App web instalável (PWA) para controle de campo de:
 
@@ -109,6 +109,12 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - As etapas e colunas são provisórias: serão ajustadas pelas planilhas de controle da obra.
 - O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
 - Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
+
+## Novidades da versão 10.28
+
+- **Registro fotográfico**: 6 fotos por página (2 colunas × 3 linhas), faixa azul no topo com o título e faixa azul no rodapé com o número da página (à direita). No PDF completo do RDO o registro continua no fim, com a numeração seguindo o PDF todo.
+- **Só o registro fotográfico**: na tela do RDO (dia, vários dias, período e semana) há os botões "Compartilhar registro fotográfico" e "Baixar", que geram um PDF só com as fotos, para anexar ao e-mail quando o RDO for colado no corpo.
+- **Bancos de dutos com nome por disciplina**: BD de Inst, BD de Elet/Ilum, BD de CFTV e BD de Fibra + S-xx-xx (ex.: BD de Inst S-01-01), com o documento de referência ao lado. O app converte sozinho o que já estava lançado (BD-IG-S-01-01 vira BD de Inst S-01-01), inclusive cópias de segurança antigas. A busca pelo código antigo continua achando o banco.
 
 ## Novidades da versão 10.27
 - RDO: nas "Atividades não programadas", cada item mostra o seu desenho de referência ("· ref. ...") quando os itens do grupo têm documentos diferentes (antes só aparecia se todos fossem iguais). E-mail e PDF; texto simples já mostrava.

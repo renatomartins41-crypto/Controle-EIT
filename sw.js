@@ -1,6 +1,6 @@
 /* Service worker: guarda o app e as bibliotecas no aparelho para abrir sem internet.
    Ao publicar uma nova versão do app, aumente o número em VERSAO. */
-const VERSAO = 'controle-ei-v10-27';
+const VERSAO = 'controle-ei-v10-28';
 const APP = ['./', './index.html', './app.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './logo-rdo.png'];
 const CDN = [
   'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
