@@ -1,4 +1,4 @@
-# Controle de Obra · Cluster 8 — versão 10.33
+# Controle de Obra · Cluster 8 — versão 10.35
 
 App web instalável (PWA) para controle de campo de:
 
@@ -109,6 +109,18 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - As etapas e colunas são provisórias: serão ajustadas pelas planilhas de controle da obra.
 - O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
 - Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
+
+## Novidades da versão 10.35
+
+- **RDO detalhado: não programadas em tabela própria, em todas as disciplinas.** Civil, Mecânica (e E&I, que já era assim) mostram "Programação × executado" só com o que veio da programação e, logo abaixo, "Atividades não programadas (disciplina)" com Atividade, Qtd e Avanço, sem etiqueta. Fora da aderência e dos percentuais. Vale para e-mail, PDF e texto, em dia, vários dias, período, semana e geral. Sem não programadas, o título não aparece.
+
+## Novidades da versão 10.34
+
+- **Atividade não programada sem etiqueta.** O formulário "+ Registrar atividade não programada" agora tem Dia, Disciplina, Atividade, Quantidade/Unidade, Avanço (Concluída / Em andamento) e Observação. Sempre cria uma atividade não programada (não lança mais dentro de uma atividade programada de mesmo nome).
+- **"Adicionar e lançar outra"** salva e deixa o formulário aberto, mantendo o dia, para a próxima.
+- No RDO (e-mail, PDF, texto, Excel; enxuto e detalhado) as não programadas aparecem só com o avanço, sem "atividade principal" nem outra marca. A programação recebida por e-mail segue como antes (principal / se houver oportunidade).
+- Programação lançada à mão não pergunta mais a prioridade.
+- Atividades já lançadas antes como "principal" continuam como estão.
 
 ## Novidades da versão 10.33
 
