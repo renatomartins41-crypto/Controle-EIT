@@ -1,4 +1,4 @@
-# Controle de Obra · Cluster 8 — versão 10.35
+# Controle de Obra · Cluster 8 — versão 10.36
 
 App web instalável (PWA) para controle de campo de:
 
@@ -109,6 +109,12 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - As etapas e colunas são provisórias: serão ajustadas pelas planilhas de controle da obra.
 - O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
 - Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
+
+## Novidades da versão 10.36
+
+- **Atividade sem meta (oportunidade ou principal sem meta):** no dia, escolha a situação (Não executado / Em andamento / Concluído) e use "O que foi feito no dia" para lançar vários itens (ex.: cada banco de dutos montado), cada um com quantidade opcional, avanço (Concluído / Em andamento) e observação. "Salvar e adicionar outro" agiliza. O nome sugere os bancos de dutos do cadastro, mas aceita qualquer texto.
+- **Atividade principal com meta:** novo campo "Observação do dia".
+- No RDO (e-mail, PDF e texto; enxuto e detalhado; todos os períodos) os itens e a observação saem abaixo da atividade, com seta. A atividade sem meta com avanço "Em andamento" aparece na tabela.
 
 ## Novidades da versão 10.35
 
