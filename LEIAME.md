@@ -1,4 +1,4 @@
-# Controle de Obra · Cluster 8 — versão 10.36
+# Controle de Obra · Cluster 8 — versão 10.37
 
 App web instalável (PWA) para controle de campo de:
 
@@ -109,6 +109,10 @@ Os campos ficam no início do `app.js`, no bloco `MODS`: `ref` (colunas da lista
 - As etapas e colunas são provisórias: serão ajustadas pelas planilhas de controle da obra.
 - O Excel gerado é uma planilha nova a cada vez (ainda não preenche um modelo seu já formatado).
 - Dados da versão 1 não são aproveitados (a estrutura das etapas mudou).
+
+## Novidades da versão 10.37
+
+- **RDO: itens feitos e observações separados.** Cada item feito de uma atividade sem meta aparece com marcador (•) e a observação desse item logo abaixo, com a seta (↳). A observação do dia da atividade com meta continua com a seta direto sob a atividade. E-mail, PDF e texto, enxuto e detalhado, todos os períodos.
 
 ## Novidades da versão 10.36
 

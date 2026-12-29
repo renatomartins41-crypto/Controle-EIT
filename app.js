@@ -250,7 +250,7 @@ const LIBS = {
   tess: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'
 };
 let OBRA = 'Cluster 8';
-const VERSAO_APP = '10.36';
+const VERSAO_APP = '10.37';
 
 /* ================= UTILIDADES ================= */
 const $ = s => document.querySelector(s);
@@ -1840,7 +1840,7 @@ function pdfSecDet(doc, D, y, nova, parte, AD) {
     if (pr.cron.length || pr.nd.length) {
       if (pr.ader.n) { if (y > 258) y = nova(); y = pdfAder(doc, y, pr.ader, D.semRot, ctx); }
       if (pr.motG) { doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(138, 28, 18); const ls = doc.splitTextToSize(pdfTxt('Motivo das não atendidas: ' + pr.motG), 184); doc.text(ls, M + 3, y); doc.setTextColor(0); y += ls.length * 4.5 + 3; }
-      const cel = x => x.l + (x.mot ? '\nMotivo: ' + x.mot : '') + detLinhas(x).map(t => '\n> ' + t).join('');
+      const cel = x => x.l + (x.mot ? '\nMotivo: ' + x.mot : '') + detLinhas(x).map(detPdfT).join('');
       tit(pr.email ? 'Atividade principal' : `Programadas ${D.semRot} · itens do cronograma`); if (pr.cron.length) tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.cron.map(x => [cel(x), x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev), fm(x.real), x.un, x.txt]), { columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' } } }); else vaz(`Nenhuma atividade de E&I programada ${ctx}.`);
       tit(pr.email ? 'Se houver oportunidade' : `Programadas ${D.semRot} · não detalhadas no cronograma`); if (pr.nd.length) tab(['Atividade', 'Prog.', 'Real', 'Un', 'Situação'], pr.nd.map(x => [cel(x), x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev), fm(x.real), x.un, x.txt]), { columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' } } }); else vaz(pr.email ? `Nenhuma atividade por oportunidade ${ctx}.` : `Nenhuma atividade não detalhada programada ${ctx}.`);
     } else vaz(temProgE(0, {}, D) ? `Nenhuma atividade de E&I programada ${ctx}: avanço registrado sem comparação com o programado.` : `Sem programação semanal importada ${ctx}: avanço registrado sem comparação com o programado.`);
@@ -1918,7 +1918,7 @@ function pdfDiaDet(doc, y, dia, ADp, nova) {
       y = pdfTable(doc, y, { nova, cols: [{ h: 'Atividade programada' }, { h: 'Prog.', a: 'r', w: 22 }, { h: 'Real', a: 'r', w: 20 }, { h: 'Un', w: 14 }, { h: 'Situação', w: 32 }], rows: LP.map(x => {
         const sub = x.per ? [x.r.ref.desc, rotPrio(x)].filter(Boolean).join(' · ') : [x.r.ref.pai, x.r.ref.disc].filter(Boolean).join(' · ');
         const ls = [[{ t: x.r.ref.atividade }], [{ t: sub, c: C_MU, fs: 7.5 }]]; if ((x.st === 'nao' || x.st === 'parc') && motP(x.r, dia)) ls.push([{ t: 'Motivo:', b: 1, c: RED, fs: 8 }, { t: ' ' + motP(x.r, dia), c: RED, fs: 8 }]);
-        for (const t of detLinhas(x)) ls.push(rt('↳ ' + t, { c: C_MU, fs: 8 }));
+        for (const l of detLinhas(x)) ls.push(detSegs(l));
         return { cells: [{ lines: ls }, x.per ? (x.meta ? { lines: [[{ t: fm(x.meta) }], [{ t: 'meta', c: C_MU, fs: 6.5 }]] } : '—') : fm(x.prev), { lines: [[{ t: fm(x.real), b: 1 }]] }, x.r.ref.un || x.un || '', { lines: [[{ t: x.per ? linhaAtiv(x).txt : (x.st === 'rep' ? linhaAtiv(x).txt : TXT_A[x.st]), b: 1, c: stCorP(x.st) }]] }] };
       }), gap: 2 });
     }
@@ -1926,7 +1926,7 @@ function pdfDiaDet(doc, y, dia, ADp, nova) {
   }
   if ((Dx.av || []).length) { const sg = []; Dx.av.forEach((a, i) => { if (i) sg.push({ t: '  |  ' }); sg.push({ t: 'Avanço ' }, { t: a.g, b: 1 }, { t: ' (programação): dia ' }, { t: fmt(a.dia, 1) + '%', b: 1, c: [30, 90, 168] }, { t: ' · acumulado ' }, { t: fmt(a.acum, 1) + '%', b: 1, c: [30, 90, 168] }); }); y = pdfLines(doc, y + 2, [{ segs: sg }], { ...o, fs: 9 }) + 2; }
   doc_ = doc;
-  for (const G of Dx.outras || []) { if (G.L.length) { y = pdfH2(doc, y, `Programação × executado (${G.g})`, { nova, cor: [122, 122, 114] }); y = pdfTable(doc, y - 3, { nova, cols: [{ h: 'Atividade programada' }, { h: 'Meta / Prog.', a: 'r', w: 24 }, { h: 'Real', a: 'r', w: 20 }, { h: 'Un', w: 14 }, { h: 'Situação', w: 32 }], rows: G.L.map(x => { const ls = [[{ t: x.l }]]; if (x.per && rotPrio(x)) ls.push([{ t: rotPrio(x), c: C_MU, fs: 7.5 }]); if (x.mot) ls.push([{ t: 'Motivo:', b: 1, c: RED, fs: 8 }, { t: ' ' + x.mot, c: RED, fs: 8 }]); for (const t of detLinhas(x)) ls.push(rt('↳ ' + t, { c: C_MU, fs: 8 })); return { cells: [{ lines: ls }, x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev), { lines: [[{ t: fm(x.real), b: 1 }]] }, x.un || '', { lines: [[{ t: x.txt, b: 1, c: stCorP(x.st) }]] }] }; }) }); } y = pdfNPOut(doc, y, G, nova); }
+  for (const G of Dx.outras || []) { if (G.L.length) { y = pdfH2(doc, y, `Programação × executado (${G.g})`, { nova, cor: [122, 122, 114] }); y = pdfTable(doc, y - 3, { nova, cols: [{ h: 'Atividade programada' }, { h: 'Meta / Prog.', a: 'r', w: 24 }, { h: 'Real', a: 'r', w: 20 }, { h: 'Un', w: 14 }, { h: 'Situação', w: 32 }], rows: G.L.map(x => { const ls = [[{ t: x.l }]]; if (x.per && rotPrio(x)) ls.push([{ t: rotPrio(x), c: C_MU, fs: 7.5 }]); if (x.mot) ls.push([{ t: 'Motivo:', b: 1, c: RED, fs: 8 }, { t: ' ' + x.mot, c: RED, fs: 8 }]); for (const l of detLinhas(x)) ls.push(detSegs(l)); return { cells: [{ lines: ls }, x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev), { lines: [[{ t: fm(x.real), b: 1 }]] }, x.un || '', { lines: [[{ t: x.txt, b: 1, c: stCorP(x.st) }]] }] }; }) }); } y = pdfNPOut(doc, y, G, nova); }
   if ((Dx.base || []).length) y = pdfNota(doc, y, `Programação base: ${Dx.base.join(' + ')}`, { nova, fs: 8 });
   for (const m of modsAtivos()) {
     const s = stats(m, dia), M = MODS[m], cm = rgbH(COR[m]);
@@ -2388,9 +2388,13 @@ function foraAutoP(p) {
   return [...A.values()];
 }
 const npOutTxt = G => (G.NP || []).map(x => `- ${x.l}${x.obs ? ' (' + x.obs + ')' : ''}${x.qt !== '—' ? ': ' + x.qt : ''} - ${x.av.toLowerCase()}`);
-const detLinhas = x => { const I = x.itens || [], O = x.obs || [], ds = new Set([...I, ...O].map(i => i.d).filter(Boolean)), pf = d => ds.size > 1 && d ? brData(d).slice(0, 5) + ': ' : '';
-  return [...I.map(i => pf(i.d) + i.l + (i.q ? ` · ${fm(nn(i.q))} ${i.un || ''}`.trimEnd() : '') + ' — ' + String(i.av || 'Concluído').toLowerCase() + (i.obs ? ` (${i.obs})` : '')), ...O.map(o => pf(o.d) + o.tx)]; };
-const detH = x => detLinhas(x).map(t => `<br><span style="font-size:12px;color:#57574f">↳ ${esc(t)}</span>`).join('');
+const detLinhas = x => { const I = x.itens || [], O = x.obs || [], ds = new Set([...I, ...O].map(i => i.d).filter(Boolean)), pf = d => ds.size > 1 && d ? brData(d).slice(0, 5) + ': ' : '', R = [];
+  for (const i of I) { R.push({ k: 'i', t: pf(i.d) + i.l + (i.q ? ` · ${fm(nn(i.q))} ${i.un || ''}`.trimEnd() : '') + ' — ' + String(i.av || 'Concluído').toLowerCase() }); if (i.obs) R.push({ k: 'o', t: i.obs }); }
+  for (const o of O) R.push({ k: 'a', t: pf(o.d) + o.tx }); return R; };
+const detH = x => detLinhas(x).map(l => l.k === 'i' ? `<br><span style="font-size:12px;color:#2b2b28">&#8226; ${esc(l.t)}</span>` : `<br><span style="font-size:12px;color:#57574f${l.k === 'o' ? ';margin-left:14px;display:inline-block' : ''}">↳ ${esc(l.t)}</span>`).join('');
+const detSegs = l => l.k === 'i' ? [{ ic: 'dot', c: [20, 20, 20] }, { t: ' ' + l.t, c: [40, 40, 40], fs: 8 }] : rt((l.k === 'o' ? '    ↳ ' : '↳ ') + l.t, { c: C_MU, fs: 8 });
+const detTxt = l => l.k === 'i' ? '     • ' + l.t : l.k === 'o' ? '         ↳ ' + l.t : '     ↳ ' + l.t;
+const detPdfT = l => l.k === 'i' ? '\n> ' + l.t : l.k === 'o' ? '\n    -> ' + l.t : '\n-> ' + l.t;
 const rotPrio = x => x.prio === 'O' ? 'se houver oportunidade' : (x.prio === 'F' || x.prio === 'M') ? '' : 'atividade principal';
 const rotPrioT = x => x.prio === 'O' ? ' [oportunidade]' : (x.prio === 'F' || x.prio === 'M') ? '' : ' [principal]';
 const foraManualP = p => doMod('prog').filter(r => r.ref.tipo === 'fora' && noDia(r.ref.data, p));
@@ -3512,7 +3516,7 @@ function pdfProgRows(L, sem, MX, AD, nova) {
   return L.map(x => {
     const mot = [155, 28, 18], act = [[{ t: x.l }, ...(x.per ? [x.prio === 'O' ? { pl: 'Oport.', bg: [255, 243, 196], c: [122, 92, 0] } : (x.prio === 'F' || x.prio === 'M' ? null : { pl: 'Princ.', bg: [253, 227, 214], c: [168, 70, 28] })].filter(Boolean) : [])]];
     if (x.mot) act.push([{ t: 'Motivo:', b: 1, c: [138, 28, 18], fs: 8 }, { t: ' ' + x.mot, c: [138, 28, 18], fs: 8 }]);
-    for (const t of detLinhas(x)) act.push(rt('↳ ' + t, { c: C_MU, fs: 8 }));
+    for (const l of detLinhas(x)) act.push(detSegs(l));
     const prog = x.per ? (x.meta ? { lines: [[{ t: fm(x.meta) }], [{ t: 'meta do período', c: C_MU, fs: 6.5 }]] } : '—') : fm(x.prev);
     return { cells: [{ lines: act }, prog, { lines: [[{ t: fm(x.real), b: 1 }]] }, x.un || '', { lines: [[{ t: x.txt, b: 1, c: stCorP(x.st) }]] }],
       after: y => { if (x.tagApp) y = pdfAtenTag(doc_, y, AD, x.tagApp, nova, 12, 210, 3); if (MX && MX.by.has(x.i)) for (const o of MX.by.get(x.i)) y = pdfCardIt(doc_, y + 1, o.it, rgbH(o.g.cor), true, x.fonte === 'mont:instr', AD, nova); return y; } };
@@ -4744,7 +4748,7 @@ function textoEnxuto(D) {
   const itL = (it, ind, ref) => { L.push(`${ind}* ${it.tag} (${it.st})${(ref ? it.pref : it.refI) ? ' · ref. ' + (ref ? it.pref : it.refI) : ''}`); for (const c of etLin(it, !(S.rdo && S.rdo.enx === false))) { L.push(`${ind}  - ${c.lb} — ${c.s}`); if (c.obs) L.push(`${ind}      > ${c.obs}`); } if (it.pend.length) L.push(`${ind}  ⚠ Pendência: ${it.pend.join('; ')}`); if (it.cabo) L.push(`${ind}  Cabo: ${it.cabo}`); };
   const ativ = (X, ctx, sem) => {
     const pr = X.prog, MX = mesclaAv(X), semAv = A => A.length && A.every(x => !(nn(x.real) > 0)) ? ' - SEM AVANÇO' : '';
-    const lin = x => { if (x.per && x.prio === 'O' && x.st === 'nao') return; L.push(x.per ? `- ${x.l}${rotPrioT(x)}: ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}` : `- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}`); for (const t of detLinhas(x)) L.push('     ↳ ' + t); if (MX && MX.by.has(x.i)) for (const o of MX.by.get(x.i)) { itL(o.it, '   ', true); if (x.fonte === 'mont:instr' && o.it.rest.length) L.push(`     Pendente (a definir com a contratada): ${o.it.rest.join(', ')}`); } };
+    const lin = x => { if (x.per && x.prio === 'O' && x.st === 'nao') return; L.push(x.per ? `- ${x.l}${rotPrioT(x)}: ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}` : `- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}`); for (const l of detLinhas(x)) L.push(detTxt(l)); if (MX && MX.by.has(x.i)) for (const o of MX.by.get(x.i)) { itL(o.it, '   ', true); if (x.fonte === 'mont:instr' && o.it.rest.length) L.push(`     Pendente (a definir com a contratada): ${o.it.rest.join(', ')}`); } };
     const foraL = vz => { if (MX) { if (!MX.n) return L.push(vz); for (const g of MX.np) { L.push(`${g.nome}${g.ref ? ' (ref. ' + g.ref + ')' : ''}`); for (const it of g.itens) itL(it, ''); } for (const x of MX.man) L.push(`- ${x.l}: ${x.q} ${x.un} (${x.sub})`); } else if (X.fora.length) for (const x of X.fora) L.push(`- ${x.l}: ${x.q} ${x.un} (${x.sub})`); else L.push(vz); };
     const opK = A => { const K = A.filter(x => x.per && x.prio === 'O' && x.st === 'nao'); if (K.length) L.push(`- Oportunidades sem avanço (${K.length}): ${K.map(x => x.l + (x.mot ? ' — ' + x.mot : '')).join(' · ')}`); };
     L.push('', 'PROGRAMADO X EXECUTADO');
@@ -4762,7 +4766,7 @@ function textoEnxuto(D) {
     }
   };
   const av = X => { for (const g of X.grupos) { L.push('', g.nome.toUpperCase()); if (g.ref) L.push(`Projeto de referência: ${g.ref}`); for (const it of g.itens) { L.push(`* ${it.tag} (${it.st})${it.refI ? ' · ref. ' + it.refI : ''}`, `  Concluído: ${it.conc.map(c => c.l).join(', ') || '—'}`); if ((it.andam || []).length) L.push(`  Em andamento: ${it.andam.map(c => c.l).join(', ')}`); if (it.pend.length) L.push(`  ⚠ Pendência: ${it.pend.join('; ')}`); if (it.cabo) L.push(`  Cabo: ${it.cabo}`); } } };
-  const outT = X => { for (const G of X.outras || []) { L.push('', `ATIVIDADES - ${G.g.toUpperCase()}`); for (const x of G.L) if (!(x.per && x.prio === 'O' && x.st === 'nao')) { L.push(x.per ? `- ${x.l}${rotPrioT(x)}: ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}` : `- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}`); for (const t of detLinhas(x)) L.push('     ↳ ' + t); } const K = G.L.filter(x => x.per && x.prio === 'O' && x.st === 'nao'); if (K.length) L.push(`- Oportunidades sem avanço (${K.length}): ${K.map(x => x.l + (x.mot ? ' — ' + x.mot : '')).join(' · ')}`); if ((G.NP || []).length) L.push('', `ATIVIDADES NÃO PROGRAMADAS - ${G.g.toUpperCase()}`, ...npOutTxt(G)); } };
+  const outT = X => { for (const G of X.outras || []) { L.push('', `ATIVIDADES - ${G.g.toUpperCase()}`); for (const x of G.L) if (!(x.per && x.prio === 'O' && x.st === 'nao')) { L.push(x.per ? `- ${x.l}${rotPrioT(x)}: ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}` : `- ${x.l}: ${fm(x.real)} de ${fm(x.prev)} ${x.un} - ${x.txt}${x.mot ? ' · Motivo: ' + x.mot : ''}`); for (const l of detLinhas(x)) L.push(detTxt(l)); } const K = G.L.filter(x => x.per && x.prio === 'O' && x.st === 'nao'); if (K.length) L.push(`- Oportunidades sem avanço (${K.length}): ${K.map(x => x.l + (x.mot ? ' — ' + x.mot : '')).join(' · ')}`); if ((G.NP || []).length) L.push('', `ATIVIDADES NÃO PROGRAMADAS - ${G.g.toUpperCase()}`, ...npOutTxt(G)); } };
   if (D.semana) {
     if (D.o.diaDet) { L.push('', '=== ATIVIDADES DO DIA ' + brData(D.o.diaDet.p) + ' ==='); ativ(D.o.diaDet, 'no dia', false); }
     const W = D.semana; L.push('', `=== AVANÇO DA SEMANA ${W.rot} ===`, `Aderência da semana: ${W.prog.ader.n ? Math.round(W.prog.ader.pAtiv) + '%' : '—'}`);
@@ -4803,7 +4807,7 @@ async function pdfEnxutoSem(D, share) {
   const itP = it => `${it.tag}: ` + [etLin(it, !(S.rdo && S.rdo.enx === false)).map(c => '\n   - ' + c.lb + ' — ' + c.s + (c.obs ? ' (' + c.obs + ')' : '')).join(''), it.pend.length ? 'PENDÊNCIA: ' + it.pend.join('; ') : ''].filter(Boolean).join(' · ');
   const ativ = (X, ctx) => {
     const pr = X.prog, MX = mesclaAv(X), semAv = A => A.length && A.every(x => !(nn(x.real) > 0)) ? ' · sem avanço' : '';
-    const cel = x => x.l + (x.mot ? '\nMotivo: ' + x.mot : '') + detLinhas(x).map(t => '\n> ' + t).join('') + (MX && MX.by.has(x.i) ? MX.by.get(x.i).map(o => '\n> ' + itP(o.it) + (x.fonte === 'mont:instr' && o.it.rest.length ? '\n   pendente (a definir com a contratada): ' + o.it.rest.join(', ') : '')).join('') : '');
+    const cel = x => x.l + (x.mot ? '\nMotivo: ' + x.mot : '') + detLinhas(x).map(detPdfT).join('') + (MX && MX.by.has(x.i) ? MX.by.get(x.i).map(o => '\n> ' + itP(o.it) + (x.fonte === 'mont:instr' && o.it.rest.length ? '\n   pendente (a definir com a contratada): ' + o.it.rest.join(', ') : '')).join('') : '');
     const npPdf = MX => { y = pdfNP(doc, MX, y, AT, M, W, (it, yy) => pdfAtenTag(doc, yy, AD, it.tag, novaE, M, W), novaE); };
     const progAten = L => { for (const x of L) if (MX && MX.by.has(x.i)) for (const o of MX.by.get(x.i)) y = pdfAtenTag(doc, y, AD, o.it.tag, novaE, M, W, 3, true); };
     const foraP = vz => { if (!MX) { if (X.fora.length) tab(['Atividade', 'Real', 'Un', 'Origem'], X.fora.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); else vazP(vz); return; } if (!MX.n) return vazP(vz); return npPdf(MX); for (const g of MX.np) { const c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); tab([g.nome + (g.ref ? '  ·  ref. ' + g.ref : ''), 'Etapas concluídas', 'Em andamento / Pendência', 'Situação'], g.itens.map(it => [it.tag + (it.desc ? '\n' + it.desc : '') + (it.refI ? '\nref. ' + it.refI : ''), it.conc.map(x => x.l + (x.obs ? ` (obs.: ${x.obs})` : '')).join(', '), ((it.andam || []).length ? (it.andam.length > 1 ? 'Etapas em andamento:' : 'Etapa em andamento:') + it.andam.map(x => '\n- ' + x.l + (x.ini ? ` (desde ${brData(x.ini).slice(0, 5)})` : '') + (x.obs ? '\n   > ' + x.obs : '')).join('') + (it.pend.length ? '\n' : '') : '') + (it.pend.length ? 'Pendência: ' + it.pend.join('; ') : '') + (it.cabo ? '\nCabo: ' + it.cabo : ''), it.st]), { columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 24 } } }); } if (MX.man.length) tab(['Atividade', 'Real', 'Un', 'Origem'], MX.man.map(x => [x.l + '\n' + x.sub, x.q, x.un, x.origem])); };
@@ -4821,7 +4825,7 @@ async function pdfEnxutoSem(D, share) {
     } else { vazP(`${temProgE(sem, X, D) ? 'Nenhuma atividade de E&I programada' : 'Sem programação semanal importada'} ${ctx}: avanço registrado sem comparação com o programado.`); tit('Executado (sem programação)'); foraP(`Nenhum avanço registrado ${ctx}.`); }
   };
   const av = X => { if (!X.grupos.length) return; tit('Avanço por atividade'); y += 1; for (const g of X.grupos) { const c = g.cor.match(/\w\w/g).map(h => parseInt(h, 16)); tit(g.nome + (g.ref ? '  ·  ref. ' + g.ref : ''), c); tab(['TAG', 'Concluído', 'Em andamento / Pendência', 'Situação'], g.itens.map(it => [it.tag + (it.desc ? '\n' + it.desc : '') + (it.refI ? '\nref. ' + it.refI : ''), it.conc.map(x => x.l + (x.obs ? ` (obs.: ${x.obs})` : '')).join(', '), ((it.andam || []).length ? (it.andam.length > 1 ? 'Etapas em andamento:' : 'Etapa em andamento:') + it.andam.map(x => '\n- ' + x.l + (x.ini ? ` (desde ${brData(x.ini).slice(0, 5)})` : '') + (x.obs ? '\n   > ' + x.obs : '')).join('') + (it.pend.length ? '\n' : '') : '') + (it.pend.length ? 'Pendência: ' + it.pend.join('; ') : '') + (it.cabo ? (it.pend.length ? '\n' : '') + 'Cabo: ' + it.cabo : ''), it.st]), { columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 24 } } }); } };
-  const outP = X => { for (const G of X.outras || []) { tit(`Atividades – ${G.g}`, [90, 90, 84]); tab(['Atividade', 'Meta / Prog.', 'Real', 'Un', 'Situação'], G.L.map(x => [x.l + (x.per ? rotPrioT(x) : '') + (x.mot ? '\nMotivo: ' + x.mot : '') + detLinhas(x).map(t => '\n> ' + t).join(''), x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev), fm(x.real), x.un, x.txt])); if ((G.NP || []).length) { tit(`Atividades não programadas – ${G.g}`, [90, 90, 84]); tab(['Atividade', 'Qtd', 'Avanço'], G.NP.map(x => [x.l + (x.obs ? '\n' + x.obs : ''), x.qt, x.av])); } } };
+  const outP = X => { for (const G of X.outras || []) { tit(`Atividades – ${G.g}`, [90, 90, 84]); tab(['Atividade', 'Meta / Prog.', 'Real', 'Un', 'Situação'], G.L.map(x => [x.l + (x.per ? rotPrioT(x) : '') + (x.mot ? '\nMotivo: ' + x.mot : '') + detLinhas(x).map(detPdfT).join(''), x.per ? (x.meta ? fm(x.meta) : '—') : fm(x.prev), fm(x.real), x.un, x.txt])); if ((G.NP || []).length) { tit(`Atividades não programadas – ${G.g}`, [90, 90, 84]); tab(['Atividade', 'Qtd', 'Avanço'], G.NP.map(x => [x.l + (x.obs ? '\n' + x.obs : ''), x.qt, x.av])); } } };
   if (D.semana) {
     if (D.o.diaDet) { tit('Parte 1 · Atividades do dia ' + brData(D.o.diaDet.p)); y += 2; ativ(D.o.diaDet, 'no dia'); }
     const Wk = D.semana; tit(`${D.o.diaDet ? 'Parte 2 · ' : ''}Avanço da semana ${Wk.rot}: aderência ${Wk.prog.ader.n ? Math.round(Wk.prog.ader.pAtiv) + '%' : '—'}`, [37, 87, 214]); y += 2;
